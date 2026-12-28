@@ -93,12 +93,13 @@ const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp, atk = () => 12 + 3 * (S.
 const bladeCost = () => 45 + S.blade * 65;
 
 /* ---------- Sound (all synthesised) ---------- */
+const MUSIC = window.SKYMUSIC; // music.js: the recorded themes
 let AC = null, master, muted = false, noteT = 0;
 const initAudio = () => {
   if (AC) { AC.resume && AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination);
+    master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination); if (MUSIC) MUSIC.init(AC, master);
   } catch (e) { AC = null; }
 };
 const tone = (f, d = .2, type = 'sine', v = .2, to = f, at = 0) => {
@@ -125,7 +126,10 @@ const sfx = {
   level: () => [392, 494, 587, 784].forEach((f, i) => tone(f, .4, 'triangle', .18, f, i * .1)), no: () => tone(170, .12, 'square', .06),
 };
 const bell = (v, n) => { for (let i = 0; i < n; i++) [[220, .5, 3.2], [440, .28, 2.4], [523, .16, 1.8], [659, .12, 1.3], [880, .07, .9]].forEach(([f, a, d]) => tone(f, d, 'sine', a * v * .4, f, i * 1.5)); };
-const music = dt => { // a slow, never-repeating pluck over a drone
+// Each place has its own theme. A guardian fight, or a theme that could not load, falls back to a pluck over a drone.
+const themeHere = () => boss && boss.awake ? null : inTown() ? CITY.night > (MUSIC.key === 'town-night' ? .4 : .6) ? 'town-night' : 'town' : 'isle' + S.isle;
+const music = dt => {
+  if (MUSIC && MUSIC.want(themeHere())) return;
   if (!AC || (noteT -= dt) > 0) return;
   const fight = boss && boss.awake, root = [196, 174.6, 220, 164.8][S.isle], sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
   tone(root * pick(sc) * (Math.random() < .3 ? 2 : 1), fight ? .5 : 1.8, 'triangle', .05);
@@ -1382,7 +1386,7 @@ const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch'
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 // Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
 const resume = (grab = true) => { talking = null; if (MAPS.isOpen) MAPS.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button>${MUSIC ? `<button data-a="music">Music: ${MUSIC.on ? 'on' : 'off'}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
 const useStone = () => { // the first click wakes it, then the list opens. After that the list opens straight away
   if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
 };
@@ -1431,6 +1435,7 @@ $('panel').onclick = ev => {
   if (a === 'resume') resume(); if (a === 'brave') { if (boss) boss.brave = true; resume(); } if (a === 'revive') { enter(S.isle, S.town); resume(); }
   if (a === 'map') { resume(false); return openMap(); }
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
+  if (a === 'music') ev.target.textContent = 'Music: ' + (MUSIC.toggle() ? 'on' : 'off');
   if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
   if (a === 'blade' && S.coin >= bladeCost() && S.blade < 6) { S.coin -= bladeCost(); S.blade++; sfx.parry(); store(); shop(); }
   if (a === 'tonic' && S.coin >= 15 && S.tonic < 9) { S.coin -= 15; S.tonic++; sfx.coin(); store(); shop(); }

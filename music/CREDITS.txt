@@ -1,0 +1,4 @@
+Skyloom music
+All six themes are original compositions made for Skyloom. No melody or recording from any other game is used.
+Played with recorded instruments from MuseScore_General (S. Christian Collins, MIT licence), which builds on
+Fluid (R3) GM by Frank Wen (MIT), and Versilian Studios Chamber Orchestra / Community Sample Library (CC0).
