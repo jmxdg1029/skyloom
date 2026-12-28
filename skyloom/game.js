@@ -28,12 +28,12 @@ const ISLES = [ // boss.lvl: the level a guardian is best fought at; below it yo
     ground: 0xeaf4f7, high: 0xffffff, path: 0xb9d4de, rock: 0x7f9db5, leaf: [0x5c9aa0, 0x86bcc0, 0xc8e4e8], tree: 'pine', bump: 7,
     sky: [0x5b8fc7, 0xf6dfe6], fog: 0xdde6f0, sun: 0xffeae4, amb: 0xc6dcf5, sunI: 0.85,
     boss: { name: 'Rimehorn', hp: 7600, lvl: 10, color: 0x9dbbd2, glow: 0x5fe0ff, top: 'horns', moves: ['charge', 'ring', 'rain', 'sweep'] },
-    hello: 'Those lizards hide behind shields. Finish your combo or use an art to get through.' },
+    hello: 'Those lizards hide behind shields. Finish your combo or use a skill to get through.' },
   { name: 'The Last Loom', sub: 'Only one thread left to cut', need: 12, foes: ['bones'], tint: [0x8a3f5c],
     ground: 0x3f6f78, high: 0x5e9a94, path: 0xd8b7a8, rock: 0x3a4460, leaf: [0xe46a8e, 0xf0a0a8, 0x6fd0c0], tree: 'round', bump: 5,
     sky: [0x1f2f5c, 0xe08a93], fog: 0x7f6f8f, sun: 0xffc3b0, amb: 0x9fb4e8, sunI: 0.95,
     boss: { name: 'The Unraveller', hp: 14000, lvl: 14, color: 0x35305c, glow: 0xff5f8a, top: 'crown', moves: ['fan', 'rain', 'ring', 'charge', 'sweep', 'slam3'] },
-    hello: 'The Bonewardens pull themselves back together, so finish them with a heavy blow or an art. This is the last knot before the way out.' },
+    hello: 'The Bonewardens pull themselves back together, so finish them with a heavy blow or a skill. This is the last knot before the way out.' },
 ];
 const FOES = { // hp and damage are multiplied per isle. New enemies get sword cuts and the glass shatter by themselves (see damage and tickFoes)
   boar: { name: 'Tuskback', hp: 50, dmg: 11, spd: 3.2, reach: 6, rad: 1, wind: .85, poise: 60, tall: 2.25 },
@@ -46,13 +46,16 @@ const FOES = { // hp and damage are multiplied per isle. New enemies get sword c
   golem: { name: 'Cairn Walker', hp: 74, dmg: 14, spd: 2.2, reach: 3.4, rad: 1.1, wind: 1, poise: 95 },
 };
 const SCALE = [1.15, 2.6, 4.6, 7], HURT = [1.1, 1.9, 2.9, 4];
+// The skill tree. You start with none of these: each level gives one point, and a point buys one rank.
+// after: the skills that must be learned first. at: column and row in the tree (drawn on a 3 by 3 grid).
 const ARTS = [
-  { name: 'Crescent Reel', lvl: 1, cost: 22, cd: 4 },
-  { name: 'Needle Dash', lvl: 2, cost: 26, cd: 6 },
-  { name: 'Whirling Hem', lvl: 4, cost: 36, cd: 9 },
-  { name: 'Skyfall Stitch', lvl: 6, cost: 48, cd: 14 },
-  { name: 'Link Strike', lvl: 1, cost: 0, cd: 0, key: 'R' },
+  { name: 'Crescent Reel', cost: 22, cd: 4, after: [], at: [1, 0], info: 'A wide, heavy slash that hits everything in front of you.' },
+  { name: 'Needle Dash', cost: 26, cd: 6, after: [0], at: [0, 1], info: 'Dash straight through enemies, cutting each one. Nothing can hurt you on the way.' },
+  { name: 'Whirling Hem', cost: 36, cd: 9, after: [0], at: [1, 1], info: 'Spin with your blade out and hit everything around you four times.' },
+  { name: 'Skyfall Stitch', cost: 48, cd: 14, after: [1, 2], at: [.5, 2], info: 'Leap up and crash down for the biggest single hit you have.' },
+  { name: 'Link Strike', cost: 0, cd: 0, key: 'R', after: [0], at: [2, 1], info: 'Attack together with your companions and recover health. Needs a companion and a full link gauge.' },
 ];
+const RANKS = 3; // each rank after the first adds 20% damage and takes 10% off the cooldown
 // a/b: arm pitch, arm yaw, body twist, blade tilt at the start and end of the swing
 const MOVES = {
   s1: { dur: .4, hits: [[.15, 2.9, 2.4, 1]], lunge: 3.5, a: [-1.7, -1.5, -.7, 0], b: [-1.35, 1.4, .6, 0], next: 's2' },
@@ -64,20 +67,23 @@ const MOVES = {
   art3: { dur: 1.05, hits: [[.74, 6, 7, 5]], lunge: 6, leap: 4.2, safe: 1, a: [-3.2, 0, 0, .3], b: [-.7, 0, .1, 0], heavy: 1, wave: 6 },
   link: { dur: 1.15, hits: [[.3, 7, 7, 2.2], [.6, 7, 7, 2.2], [.92, 8, 7, 5]], lunge: 1, spin: 2, safe: 1, a: [-1.6, -1.6, -1, 0], b: [-1.6, 1.6, 1, 0], heavy: 1, wave: 8 },
 };
-const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'arts'], ['R', 'Link Strike'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['M', 'sound'], ['Esc', 'pause']];
+const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['M', 'sound'], ['Esc', 'pause']];
 const keysHTML = KEYS.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
 $('keys').innerHTML = keysHTML;
 
 /* ---------- Save ---------- */
 const SAVE_KEY = 'skyloom-save-1';
-const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [] });
+const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0) });
 let S = newSave(), hasSave = false;
 const store = () => { hasSave = true; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
 const load = d => {
   let s = d && d.save;
   if (!s) try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
-  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); hasSave = true; }
+  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); hasSave = true; }
 };
+// Points are worked out from your level, so saves from before the skill tree get theirs back to spend.
+const points = () => S.lvl - 1 - S.skills.reduce((a, b) => a + b, 0), opened = i => ARTS[i].after.every(k => S.skills[k]), canLearn = i => points() > 0 && S.skills[i] < RANKS && opened(i);
+const power = r => 1 + .2 * (r - 1), cdOf = (i, r = S.skills[i]) => ARTS[i].cd * (1 - .1 * Math.max(0, r - 1)), linkHeal = r => .2 + .05 * r;
 const maxHp = () => 100 + 18 * (S.lvl - 1), atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade, need = () => 30 + S.lvl * 32;
 const bladeCost = () => 45 + S.blade * 65;
 
@@ -876,10 +882,10 @@ const startMove = k => {
 const slash = () => { if (state !== 'play' || P.dodge > 0) return; if (P.mv) { P.queue = 1; return; } startMove(P.combo > 0 && P.nextK ? P.nextK : 's1'); };
 const art = i => {
   if (state !== 'play' || P.dodge > 0 || (P.mv && P.mt < P.mv.dur * .45)) return; const A = ARTS[i];
-  if (i === 4) { if (P.link < 100) return sfx.no(); if (!standing().length || duel) { say(duel ? 'A duel is one on one. No Link Strikes.' : party.length ? 'Your companions need a moment to recover first.' : 'You need a companion in your party for a Link Strike.', 2.5); return sfx.no(); } if (!nearest(9)) { say('Get closer to an enemy first.', 2); return; } P.link = 0; const e = target || nearest(9); standing().forEach((c, i) => { const a = Math.atan2(P.x - e.x, P.z - e.z) + [1.6, -1.6, 3.1][i], q = e.rad + 1.6; place(c, e.x + Math.sin(a) * q, e.z + Math.cos(a) * q, a + Math.PI); c.key = 'art0'; c.dur = c.at = 1; c.hit = null; c.roll = 0; burst(c.x, P.y + 1, c.z, 14, c.d.glow, 5); }); P.hp = Math.min(maxHp(), P.hp + maxHp() * .25); banner('Link Strike', '', 1.1); startMove('link'); return; }
-  if (S.lvl < A.lvl) { say(`${A.name} unlocks at level ${A.lvl}.`, 2); return sfx.no(); }
+  if (!S.skills[i]) { say(`You haven't learned ${A.name} yet. ${points() > 0 ? 'You have a skill point to spend' + (touch ? '.' : ', press K.') : 'Level up to earn skill points.'}`, 2.5); return sfx.no(); }
+  if (i === 4) { if (P.link < 100) return sfx.no(); if (!standing().length || duel) { say(duel ? 'A duel is one on one. No Link Strikes.' : party.length ? 'Your companions need a moment to recover first.' : 'You need a companion in your party for a Link Strike.', 2.5); return sfx.no(); } if (!nearest(9)) { say('Get closer to an enemy first.', 2); return; } P.link = 0; const e = target || nearest(9); standing().forEach((c, i) => { const a = Math.atan2(P.x - e.x, P.z - e.z) + [1.6, -1.6, 3.1][i], q = e.rad + 1.6; place(c, e.x + Math.sin(a) * q, e.z + Math.cos(a) * q, a + Math.PI); c.key = 'art0'; c.dur = c.at = 1; c.hit = null; c.roll = 0; burst(c.x, P.y + 1, c.z, 14, c.d.glow, 5); }); P.hp = Math.min(maxHp(), P.hp + maxHp() * linkHeal(S.skills[4])); banner('Link Strike', '', 1.1); startMove('link'); return; }
   if (P.cds[i] > 0 || P.en < A.cost) return sfx.no();
-  P.en -= A.cost; P.cds[i] = A.cd; startMove('art' + i);
+  P.en -= A.cost; P.cds[i] = cdOf(i); startMove('art' + i);
 };
 const dodge = () => { if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .42; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
 const guardOn = v => { if (v && !P.guard && state === 'play' && !P.mv) { P.guard = 1; P.gt = time; } if (!v) P.guard = 0; };
@@ -896,12 +902,12 @@ const hurt = (d, src) => { // true when the attack is used up
 };
 const gain = (xp, coin) => {
   S.xp += xp; S.coin += coin; sfx.coin();
-  while (S.xp >= need()) { S.xp -= need(); S.lvl++; P.hp = maxHp(); P.en = 100; sfx.level(); burst(P.x, P.y + 1, P.z, 40, 0xffe08a, 7, .15, 4); const a = ARTS.find(q => q.lvl === S.lvl && !q.key); banner('Level ' + S.lvl, a ? 'New art: ' + a.name : 'Stronger and fully healed', 2.6); drawArts(); }
+  while (S.xp >= need()) { S.xp -= need(); S.lvl++; P.hp = maxHp(); P.en = 100; sfx.level(); burst(P.x, P.y + 1, P.z, 40, 0xffe08a, 7, .15, 4); banner('Level ' + S.lvl, ARTS.some((a, i) => canLearn(i)) ? 'You earned a skill point' + (touch ? '' : '. Press K to spend it') : 'Stronger and fully healed', 3.2); drawArts(); }
   store();
 };
 const addPoise = (e, n) => { if (e.stag > 0 || e.hp <= 0) return; e.poise += n; if (e.poise >= e.poiseM) { e.poise = 0; e.stag = e.boss ? 4 : 2.6; e.wind = 0; e.charge = 0; e.then = null; clearHaz(e); number(e.x, e.y + e.tall, e.z, 'Stance broken', 'big'); if (e.boss) talk('Its stance is broken. Hit it now!', 3); } };
 const damage = (e, mult, from, heavy) => {
-  if (e.hp <= 0) return; let block = false;
+  if (e.hp <= 0) return; let block = false; if (from === P) { const k = P.key === 'link' ? 4 : /^art\d$/.test(P.key) ? +P.key[3] : -1; if (k >= 0) mult *= power(S.skills[k] || 1); }
   if (e.F && e.F.shield && !heavy && e.stag <= 0 && e.wind <= 0 && Math.abs(angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face)) < 1.1) { mult *= .3; block = true; if (from === P) { number(e.x, e.y + e.tall + .3, e.z, 'Blocked'); tone(520, .12, 'square', .07, 300); } }
   const crit = Math.random() < .12, d = Math.max(1, Math.round(atk() * mult * rand(1.12, .9) * (crit ? 1.6 : 1) * (e.stag > 0 ? 1.5 : 1)));
   e.hp -= d; e.flash = .12; e.aggro = 1; e.fl = 1; e.fs = angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face); number(e.x, e.y + e.tall * .8, e.z, d, crit || heavy ? 'big' : ''); if (FX) FX.hit(e, from, heavy || crit, from === P ? P.key : '', !block && (!from.d || from.d.weapon !== 'hammer')); else burst(lerp(e.x, from.x, .3), e.y + e.tall * .5, lerp(e.z, from.z, .3), heavy ? 12 : 6, crit ? 0xffe08a : 0xffffff, 6);
@@ -1229,11 +1235,24 @@ const talkShot = c => { // over the hero's shoulder, companion in focus
 /* ---------- Drawing ---------- */
 const dummy = () => dummy.o || (dummy.o = new T.Object3D()), look = {}; let vw = 0, vh = 0, artEls = [];
 const ICONS = ['<path class="f" d="M4 20A15 15 0 0 1 20 4 32 32 0 0 0 4 20Z"/><path d="M10 20A11 11 0 0 1 20 10"/>', '<path d="M20 4 9.5 14.500M7 12l5 5M8.500 15.500 4 20M20 4l-1.500 4.500-7 7M20 4l-4.500 1.500-7 7"/>', '<path d="M4 12a8 8 0 0 1 14-5.300M20 12a8 8 0 0 1-14 5.300M18.500 2.500v4.500H14M5.500 21.500V17H10"/><circle class="f" cx="12" cy="12" r="2"/>', '<path d="M12 2v13M7 10.500l5 5.500 5-5.500M3 20.500h18M4 15l-1.500-2M20 15l1.500-2"/>', '<circle class="f" cx="12" cy="6" r="3"/><circle class="f" cx="4.500" cy="8.500" r="2.200"/><circle class="f" cx="19.500" cy="8.500" r="2.200"/><path class="f" d="M7.500 20v-6.500a4.500 4 0 0 1 9 0V20ZM1 19v-4.500a3.300 3 0 0 1 5.300-2.300V19ZM23 19v-4.500a3.300 3 0 0 0-5.300-2.300V19Z"/>', '<path d="M9 3h6M10 3v6a6.300 6.300 0 1 0 4 0V3"/><path class="f" d="M7 14.500h10a5 5 0 0 1-10 0Z"/>'];
-const slotHTML = (id, name, key, icon, lock) => `<button class="art" id="${id}" aria-label="${name}" title="${name}"><svg class="dia" viewBox="0 0 72 72" aria-hidden="true"><path class="bg" d="M36 2 70 36 36 70 2 36Z"/><path class="in" d="M36 8 64 36 36 64 8 36Z"/>${lock ? '' : `<g transform="translate(21 21) scale(1.25)">${icon}</g>`}</svg><span class="cool"><i></i></span>${lock ? `<em>Lv. ${lock}</em>` : ''}<kbd>${key}</kbd></button>`;
+const LOCK = '<rect class="f" x="5" y="11" width="14" height="9" rx="1.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', diaHTML = icon => `<svg class="dia" viewBox="0 0 72 72" aria-hidden="true"><path class="bg" d="M36 2 70 36 36 70 2 36Z"/><path class="in" d="M36 8 64 36 36 64 8 36Z"/><g transform="translate(21 21) scale(1.25)">${icon}</g></svg>`;
+const slotHTML = (id, name, key, icon, lock) => `<button class="art" id="${id}" aria-label="${name}${lock ? ', not learned' : ''}" title="${name}${lock ? ' (not learned)' : ''}">${diaHTML(lock ? LOCK : icon)}<span class="cool"><i></i></span><kbd>${key}</kbd></button>`;
 const drawArts = () => {
-  $('arts').innerHTML = ARTS.map((a, i) => slotHTML('art' + i, a.name, a.key || i + 1, ICONS[i], S.lvl < a.lvl ? a.lvl : 0)).join('') + slotHTML('artT', 'Drink tonic', 'Q', ICONS[5], 0);
-  const press = (e, f) => { e.onpointerdown = ev => { ev.preventDefault(); ev.stopPropagation(); f(); }; return e; }; artEls = ARTS.map((a, i) => press($('art' + i), () => art(i))); press($('artT'), tonic);
+  $('arts').innerHTML = ARTS.map((a, i) => slotHTML('art' + i, a.name, a.key || i + 1, ICONS[i], !S.skills[i])).join('') + slotHTML('artT', 'Drink tonic', 'Q', ICONS[5], 0) + (ARTS.some((a, i) => canLearn(i)) ? `<button id="sp">${plural(points())}<b>K</b></button>` : '');
+  const press = (e, f) => { e.onpointerdown = ev => { ev.preventDefault(); ev.stopPropagation(); f(); }; return e; }; artEls = ARTS.map((a, i) => press($('art' + i), () => art(i))); press($('artT'), tonic); if ($('sp')) press($('sp'), () => skillTree());
 };
+const plural = n => n + (n === 1 ? ' skill point' : ' skill points');
+/* The skill tree screen. Picking a skill only shows it; the Learn button spends the point. */
+const skillTree = (pick = Math.max(0, ARTS.findIndex((a, i) => canLearn(i))), focus = '') => {
+  if (state !== 'play' && state !== 'pause') return; state = 'pause'; guardOn(false); unlock(); const A = ARTS[pick], r = S.skills[pick], n = points(), pct = v => Math.round(v * 100) + '%';
+  const stats = q => pick === 4 ? `${pct(power(q))} damage, heals ${pct(linkHeal(q))}` : `${pct(power(q))} damage, ${+cdOf(pick, q).toFixed(1)}s cooldown, ${A.cost} energy`, miss = A.after.filter(k => !S.skills[k]).map(k => ARTS[k].name);
+  const X = a => (a.at[0] * 2 + 1) / 6 * 100, Y = a => 39 + a.at[1] * 118, lines = ARTS.map(a => a.after.map(k => `<line x1="${X(ARTS[k])}%" y1="${Y(ARTS[k])}" x2="${X(a)}%" y2="${Y(a)}" class="${S.skills[k] ? 'lit' : ''}"/>`).join('')).join('');
+  const why = r >= RANKS ? 'Fully ranked' : miss.length ? 'Learn ' + miss.join(' and ') + ' first' : n < 1 ? 'Level up to earn a point' : r ? `Upgrade to rank ${r + 1}` : 'Learn';
+  showPanel('Skill tree', `<p class="spN">${n ? `You have <b>${plural(n)}</b> to spend.` : 'No skill points to spend. You earn one each time you level up.'}</p><div class="tree"><svg aria-hidden="true">${lines}</svg>${ARTS.map((a, i) => `<button class="node${S.skills[i] ? ' has' : ''}${canLearn(i) ? ' can' : ''}${i === pick ? ' sel' : ''}" data-a="node${i}" aria-pressed="${i === pick}" style="left:${X(a)}%;top:${Y(a) - 35}px">${diaHTML(ICONS[i])}<span>${a.name}</span><small>${S.skills[i]} / ${RANKS}</small></button>`).join('')}</div>
+    <div class="pick"><h3>${A.name}</h3><p>${A.info}</p><p>${r ? `Rank ${r}: ${stats(r)}` : `Rank 1: ${stats(1)}`}${r && r < RANKS ? `<br>Rank ${r + 1}: ${stats(r + 1)}` : ''}</p></div><div class="row"><button class="go" data-a="learn${pick}" ${canLearn(pick) ? '' : 'disabled'}>${why}</button><button data-a="resume">Close</button></div>`);
+  const b = $('pB').querySelector(`[data-a="${focus || 'learn' + pick}"]:not(:disabled)`) || $('pB').querySelector(`[data-a="node${pick}"]`); b && b.focus({ preventScroll: true });
+};
+const learn = i => { if (!canLearn(i)) return sfx.no(); S.skills[i]++; sfx.level(); store(); drawArts(); skillTree(i); };
 /* Face portraits, photographed once each from the game's own characters. */
 const faces = {};
 const portrait = d => {
@@ -1251,7 +1270,7 @@ const hudTick = () => {
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
   const [qt, qn] = duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? [i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : S.kills[i] < I.need ? ['Loosen the gate', `${S.kills[i]} / ${I.need}`] : [`Defeat ${I.boss.name}` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''), '0 / 1'];
   txt('questT', qt); txt('questN', qn);
-  artEls.forEach((e, k) => { const a = ARTS[k], f = k === 4 ? 1 - P.link / 100 : P.cds[k] / a.cd; e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', S.lvl < a.lvl || P.en < a.cost); e.classList.toggle('full', k === 4 && P.link >= 100); }); $('artT').classList.toggle('off', !S.tonic);
+  artEls.forEach((e, k) => { const a = ARTS[k], has = S.skills[k] > 0, f = !has ? 0 : k === 4 ? 1 - P.link / 100 : P.cds[k] / cdOf(k); e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', !has || P.en < a.cost); e.classList.toggle('full', has && k === 4 && P.link >= 100); }); $('artT').classList.toggle('off', !S.tonic);
   const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.boss ? `Lv. ${I.boss.lvl}  ${b.name}` : b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
   $('prompt').hidden = !near; if (near) txt('prompt', (touch ? '' : 'E: ') + (near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
   const c = $('map').getContext('2d'), s = 1.72, X = x => 132 + x * s, dot = (x, z, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fill(); };
@@ -1300,7 +1319,7 @@ const unlock = () => { if (document.pointerLockElement) document.exitPointerLock
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 const resume = () => { talking = null; bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.lvl < a.lvl ? ` (level ${a.lvl})` : ''}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
 const shop = () => {
   state = 'pause'; unlock(); P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); const w = (t, d, a, c, ok = 1) => `<div class="ware"><div>${t}<small>${d}</small></div><button data-a="${a}" ${ok && S.coin >= c ? '' : 'disabled'}>${ok ? c + ' coins' : 'Finished'}</button></div>`;
   const w2 = c => `<div class="ware"><div>${c.name}<small>In your party. They go home to ${ISLES[c.d.isle].name} if you part ways</small></div><button data-a="bye-${c.d.id}">Part ways</button></div>`;
@@ -1320,6 +1339,7 @@ const begin = () => { initAudio(); $('title').hidden = true; $('hud').hidden = f
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
+  if (a === 'skills') return skillTree(); if (a.startsWith('node')) return skillTree(+a[4], a); if (a.startsWith('learn')) return learn(+a[5]);
   if (a === 'resume') resume(); if (a === 'brave') { if (boss) boss.brave = true; resume(); } if (a === 'revive') { enter(S.isle); resume(); }
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
   if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
@@ -1331,10 +1351,10 @@ const mute = () => { muted = !muted; if (master) master.gain.value = muted ? 0 :
 const bindInput = () => {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
-    if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP') && !e.repeat) resume(); return; } if (state !== 'play') return;
+    if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (/^Digit[1-4]$/.test(k)) art(+k[5] - 1);
-    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: mute, KeyJ: slash, Escape: pause, KeyP: pause }[k]; f && f();
+    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: mute, KeyJ: slash, KeyK: () => skillTree(), Escape: pause, KeyP: pause }[k]; f && f();
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') guardOn(false); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; guardOn(false); });
@@ -1374,7 +1394,7 @@ const start = d => {
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (BOAR) BOAR.init(kit);
   hero = makeFolk(HERO); scene.add(hero.g);
   load(d); size(); enter(S.isle); bindInput(); $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys };
+  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
 else { const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ save: hasSave ? S : null })); if (hot && hot.ready) hot.ready(d => start(d || {})); else start((hot && hot.data) || {}); }
