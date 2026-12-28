@@ -83,6 +83,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 @media(max-width:560px){#map{width:96px;height:96px}#north{right:57px}#quest{top:128px;right:12px;width:134px;padding:6px 9px;gap:0 6px;font-size:14px}.card{padding:0 20px 22px}.art{width:58px}.art .dia,.art .cool{width:58px;height:58px}.art{height:84px}}
 @media(max-height:500px){.tch #quest{left:clamp(12px,2vw,28px);right:auto;top:164px;width:250px}.tch #say{left:160px;right:276px;bottom:20px;transform:none;max-width:none;padding:10px 14px;font-size:14px}.tch #prompt{left:160px;right:276px;bottom:112px;transform:none}}
 </style>
+<link rel="stylesheet" href="worldmap.css">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Skyloom game view"></canvas>
@@ -90,6 +91,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
   <div id="hurt"></div><div id="nums"></div>
   <canvas id="map" width="264" height="264" aria-label="Isle map"></canvas>
   <span id="north" aria-hidden="true">N</span>
+  <button id="mapB" aria-label="Open the full map"><span>M</span><span>Map</span></button>
   <div id="quest"><span id="questT"></span><span id="questN"></span></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
   <div id="boss" hidden><h2 id="bossN"></h2><div class="bar"><span><i id="bossH"></i></span></div><div class="bar st"><span><i id="bossS"></i></span></div></div>
@@ -101,12 +103,18 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <div id="touch" hidden><div id="stick"><i></i></div><div id="pads">
   <button id="pT">Tonic</button><button id="pL">Target</button><button id="pM">Menu</button>
   <button id="pG">Guard</button><button id="pD">Dodge</button><button id="pA">Slash</button></div></div>
+<div id="warp"></div>
 <section id="title" class="screen"><div>
   <h1>Skyloom</h1>
   <p id="intro">You've logged in to a world of drifting isles held up by thread. The guardians have tied the way out shut. Cut through all four to go home. You start alone, but there are fighters scattered across the isles. Beat one in a duel and they'll join your party.</p>
   <div class="row"><button id="play" class="go" disabled>Loading</button><button id="fresh" hidden>New game</button></div>
   <div class="keys" id="keys"></div>
 </div></section>
+<section id="wmap" role="dialog" aria-labelledby="wmT" tabindex="-1" hidden>
+  <header><h2 id="wmT"></h2><button id="wmX">Close</button></header>
+  <div id="wmV"><canvas id="wmC" aria-label="Full map. Drag to move, pinch or scroll to zoom"></canvas><div id="wmZ"><button id="wmIn" aria-label="Zoom in">+</button><button id="wmOut" aria-label="Zoom out">&minus;</button><button id="wmMe">You</button></div></div>
+  <nav id="wmL" aria-label="Places on the map"></nav>
+</section>
 <section id="panel" class="screen shade" hidden><div class="card patch"><h2 id="pH"></h2><div id="pB"></div></div></section>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="impact.js"></script>
@@ -116,6 +124,11 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <script src="warlord-data.js"></script>
 <script src="warlord.js"></script>
 <script src="warlord-fx.js"></script>
+<script src="hero-data.js"></script>
+<script src="hero.js"></script>
+<script src="city.js"></script>
+<script src="waystone.js"></script>
+<script src="worldmap.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

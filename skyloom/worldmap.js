@@ -1,0 +1,91 @@
+'use strict';
+/* The full map (M, or a tap on the corner map) and the shop and quest icons on both maps.
+   game.js passes in what it knows through init(). The city's own places come from CITY.marks(). */
+window.SKYMAP = (() => {
+const $ = id => document.getElementById(id), TAU = Math.PI * 2; let K = null;
+const svg = d => new Path2D(d);
+// glyphs are drawn in a box from -10 to 10
+const GLYPH = {
+  sword: svg('M7.500-8.500 8.500-7.500 7.500-4-1 4.500-4.500 1 4-7.500ZM-5.700.8-.8 5.700-2.200 7.100-3.700 5.600-6.400 8.300-8.300 6.400-5.600 3.700-7.100 2.200Z'),
+  shield: svg('M0-8.500 7.500-6V0C7.500 4.500 4 7.300 0 9-4 7.300-7.500 4.500-7.500 0V-6Z'),
+  coat: svg('M-3-8Q0-5 3-8L9-4.500 7 .5 4.800-.6V8.500H-4.800V-.6L-7 .5-9-4.500Z'),
+  anvil: svg('M-9-5.500H8.500V-3Q4-2.500 3 1V3H6V7H-6V3H-3V1Q-3.500-1-6-1.500-9-2-9-5.500Z'),
+  flask: svg('M-3-8.500H3V-6.500H2V-2.500L7 5Q8 8 5 8H-5Q-8 8-7 5L-2-2.500V-6.500H-3Z'),
+  bread: svg('M-9 1Q-9-5.500 0-5.500 9-5.500 9 1 9 2.500 7.500 2.500V6H-7.500V2.500Q-9 2.500-9 1Z'),
+  mug: svg('M-7-6H4V-4H6.500Q9-4 9-1.500V1.500Q9 4 6.500 4H4V7H-7ZM4-1.800V1.800H6.200Q6.800 1.800 6.800 1.200V-1.200Q6.800-1.800 6.200-1.800Z'),
+  tent: svg('M0-8 9-1.500H7.500V7H2.500V1.500H-2.500V7H-7.500V-1.500H-9Z'),
+  gate: svg('M-8 8V-1Q-8-8 0-8 8-8 8-1V8H4V-1Q4-4 0-4-4-4-4-1V8Z'),
+  way: svg('M-3.500-9H3.500V-7H5.500V-4.500H3.500V4.500H5.500V6.500H7V9H-7V6.500H-5.500V4.500H-3.500V-4.500H-5.500V-7H-3.500ZM-1-3V-1H1V-3ZM-1 .8V2.800H1V.8Z'),
+  duel: svg('M-8-8-5-7 8 6 6 8-7-5ZM8-8 7-5-6 8-8 6 5-7Z'),
+  boss: svg('M0-8.500Q8-8.500 8-1.500 8 2 5 3.500V7.500H-5V3.500Q-8 2-8-1.500-8-8.500 0-8.500ZM-5-1.500A2 2 0 1 0-1-1.500 2 2 0 1 0-5-1.500ZM1-1.500A2 2 0 1 0 5-1.500 2 2 0 1 0 1-1.500Z'),
+  clock: svg('M0-9 4-4.500V8.500H-4V-4.500ZM-1.700-2A1.700 1.700 0 1 0 1.700-2 1.700 1.700 0 1 0-1.700-2Z'),
+  church: svg('M-1-9H1V-7H3V-5H1V-3L4 0H8V8H2V4H-2V8H-8V0H-4L-1-3V-5H-3V-7H-1Z'),
+  tree: svg('M0-9 6-1H3.500L7.500 5H1.500V8.500H-1.500V5H-7.500L-3.500-1H-6Z'),
+  help: svg('M-1.800-8H1.800V-4.400H-1.800ZM-3-2H1.800V5H3.500V8H-3.500V5H-1.800V1H-3Z'),
+};
+const TONE = { shop: ['#123a63', '#ffd45a'], place: ['#123a63', '#e8f5ff'], gate: ['#0e5136', '#b5ffd0'], boss: ['#5e1018', '#ffd9d6'], duel: ['#6b3a12', '#ffe2c2'], way: ['#4a2a86', '#e6d2ff'] };
+const badge = (c, x, y, r, q) => { // quests: gold ! = someone has work, gold ? = collect your reward, cyan dot = go here
+  c.save(); c.translate(x, y); const s = r * 1.25; c.beginPath(); c.moveTo(0, -s); c.lineTo(s, 0); c.lineTo(0, s); c.lineTo(-s, 0); c.closePath(); c.lineJoin = 'round'; c.lineWidth = r * .5; c.strokeStyle = '#1b1405'; c.stroke(); c.fillStyle = q === 'active' ? '#5fe3ff' : '#ffcf33'; c.fill();
+  c.fillStyle = '#1b1405'; if (q === 'active') { c.beginPath(); c.arc(0, 0, r * .36, 0, TAU); c.fill(); } else { c.font = `700 ${r * 1.7}px "Barlow Semi Condensed",Bahnschrift,Arial,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(q === 'ready' ? '?' : '!', 0, r * .1); } c.restore();
+};
+const icon = (c, m, x, y, r, sel) => { // m.icon picks the glyph; a person who only has a quest is just the quest sign
+  if (!m.icon) return badge(c, x, y, r * .95, m.quest);
+  const [bg, fg] = TONE[m.tone] || TONE.place; c.save(); c.translate(x, y); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fillStyle = bg; c.fill(); c.lineWidth = r * (sel ? .26 : .15); c.strokeStyle = sel ? '#fff' : fg; c.stroke(); c.scale(r * .066, r * .066); c.fillStyle = fg; c.fill(GLYPH[m.icon], 'evenodd'); c.restore();
+  if (m.quest) badge(c, x + r * .78, y - r * .78, r * .56, m.quest);
+};
+// moves crowded icons apart a little so each one can be read
+const spread = (l, gap) => { for (let n = 0; n < 12; n++) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j]; let x = b.px - a.px, y = b.py - a.py, d = Math.hypot(x, y); if (d >= gap) continue; if (d < .01) { x = 1; y = 0; d = 1; } const k = (gap - d) / 2 / d; a.px -= x * k; a.py -= y * k; b.px += x * k; b.py += y * k; } return l; };
+
+/* ---------- What is on the map ---------- */
+const isle = () => {
+  const S = K.S, I = K.ISLES[S.isle], open = S.open > S.isle, left = Math.max(0, I.need - S.kills[S.isle]), jobs = K.CITY ? K.CITY.jobs(S) : [], tam = { id: 'tam', icon: 'tent', tone: 'shop', group: 'Shops', name: "Tam's stall", sub: 'Rest, tonics, blade honing and travel', x: K.CAMP.x + 6, z: K.CAMP.z - 4 }, l = [tam];
+  const lord = { id: 'boss', icon: open ? 'gate' : 'boss', tone: open ? 'gate' : 'boss', x: K.ARENA.x, z: K.ARENA.z, group: 'Quests' };
+  if (open) Object.assign(lord, { name: S.isle < 3 ? 'Thread to ' + K.ISLES[S.isle + 1].name : 'The last thread home', sub: 'The way onward is open', quest: 'active' }); else Object.assign(lord, { name: I.boss.name, sub: left ? `Defeat ${left} more ${left === 1 ? 'enemy' : 'enemies'} to loosen the gate` : `Guardian, level ${I.boss.lvl} advised`, quest: 'active' });
+  l.push(lord); jobs.forEach(j => { if (j.state === 'ready') { tam.quest = 'ready'; tam.sub = `${j.name} done. Tam can take you back to ${j.who}`; } else if (S.isle === 0 && j.id === 'boar') l.push({ id: 'job', quest: 'active', group: 'Quests', name: j.name, sub: j.text + '. They are the red dots' }); });
+  K.npcs.forEach((n, i) => l.push({ id: 'npc' + i, icon: 'duel', tone: 'duel', group: 'Fighters', name: n.name, sub: 'Win a duel and they can join you', x: n.x, z: n.z })); return l;
+};
+const marks = () => { const l = K.inTown() ? K.CITY.marks(K.S) : isle(), w = K.stone; if (w) l.push({ id: 'way', icon: 'way', tone: 'way', group: 'Waystones', name: 'Waystone', sub: w.lit ? 'Unlocked. Teleport to others from here' : 'Click it to unlock', x: w.x, z: w.z }); return l; };
+const arrow = (c, x, y, face, r) => { c.save(); c.translate(x, y); c.rotate(-face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = r * .22; c.lineJoin = 'round'; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .68, r * .75); c.lineTo(0, r * .4); c.lineTo(-r * .68, r * .75); c.closePath(); c.stroke(); c.fill(); c.restore(); };
+
+/* ---------- Corner map: icons inside its circle; quests beyond it wait on the rim ---------- */
+const corner = (c, P) => {
+  const town = K.inTown(), s = town ? 1.8 : 1.72, ox = town ? P.x : 0, oz = town ? P.z : 0, small = $('map').clientWidth < 120, r = small ? 21 : 17, rim = 128 - r, l = [];
+  marks().forEach(m => { if (m.x === undefined || (town && m.group === 'Places')) return; let x = (m.x - ox) * s, y = (m.z - oz) * s; const d = Math.hypot(x, y), far = d > rim; if (far) { if (!m.quest) return; x *= rim / d; y *= rim / d; } l.push({ m: far && m.icon && m.tone !== 'gate' ? { quest: m.quest } : m, px: 132 + x, py: 132 + y }); });
+  spread(l, r * 1.9).forEach(q => { const x = q.px - 132, y = q.py - 132, d = Math.hypot(x, y); if (d > rim) { q.px = 132 + x * rim / d; q.py = 132 + y * rim / d; } icon(c, q.m, q.px, q.py, q.m.tone === 'duel' ? r * .8 : r); });
+};
+
+/* ---------- Full map ---------- */
+let open = false, list = [], sel = null, view = { x: 0, z: 0, k: 1 }, fit = 1, half = 200, pic = null, hits = [], w = 0, h = 0, pr = 1; const pics = {};
+const photo = () => { const id = K.inTown() ? 'town' : 'isle' + K.S.isle; half = K.inTown() ? 215 : 84; if (!pics[id] || pics[id].world !== K.world) { const cv = pics[id] = K.photo(half, K.small() ? 1024 : 1536), c = cv.getContext('2d'), n = cv.width / 2, g = c.createRadialGradient(n, n, n * .92, n, n, n); g.addColorStop(0, '#000'); g.addColorStop(1, 'transparent'); c.globalCompositeOperation = 'destination-in'; c.fillStyle = g; c.fillRect(0, 0, n * 2, n * 2); cv.world = K.world; } return pics[id]; }; // the clouds fade out around the land
+const limit = () => { view.k = Math.max(fit, Math.min(fit * 7, view.k)); const mx = Math.max(0, half - w / 2 / view.k), mz = Math.max(0, half - h / 2 / view.k); view.x = Math.max(-mx, Math.min(mx, view.x)); view.z = Math.max(-mz, Math.min(mz, view.z)); };
+const draw = () => {
+  if (!open) return; const cv = $('wmC'), c = cv.getContext('2d'), k = view.k, X = x => (x - view.x) * k + w / 2, Y = z => (z - view.z) * k + h / 2, r = Math.min(w, h) < 420 ? 10.5 : 15;
+  c.setTransform(pr, 0, 0, pr, 0, 0); c.fillStyle = '#0c2440'; c.fillRect(0, 0, w, h); c.imageSmoothingQuality = 'high'; c.drawImage(pic, X(-half), Y(-half), half * 2 * k, half * 2 * k);
+  const dot = (o, q, f) => { c.beginPath(); c.arc(X(o.x), Y(o.z), q, 0, TAU); c.fillStyle = f; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#10151c'; c.stroke(); };
+  if (!K.inTown()) K.foes.forEach(e => { if (!e.boss && e.hp > 0) dot(e, 4.5, '#ff4a3d'); }); K.standing().forEach(a => dot(a, 5, '#8cf04a'));
+  hits = spread(list.filter(m => m.x !== undefined).map(m => ({ m, px: X(m.x), py: Y(m.z) })), r * 2.1);
+  hits.forEach(q => { const x = X(q.m.x), y = Y(q.m.z); if (Math.hypot(q.px - x, q.py - y) > r * .7) { c.beginPath(); c.moveTo(q.px, q.py); c.lineTo(x, y); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke(); c.beginPath(); c.arc(x, y, 2.5, 0, TAU); c.fillStyle = '#fff'; c.fill(); } });
+  hits.forEach(q => { if (q.m !== sel) icon(c, q.m, q.px, q.py, r); });
+  // names, where there is room for them
+  const used = hits.map(q => [q.px - r, q.py - r, q.px + r, q.py + r]); c.font = '600 14px "Barlow Semi Condensed",Bahnschrift,"Arial Narrow",Arial,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const name = (q, must) => { const tw = c.measureText(q.m.name).width / 2 + 4; for (const dy of [r + 11, -r - 12]) { const cx = Math.max(tw, Math.min(w - tw, q.px)), b = [cx - tw, q.py + dy - 9, cx + tw, q.py + dy + 9]; if (!must && (b[1] < 0 || b[3] > h || used.some(u => u[0] < b[2] && u[2] > b[0] && u[1] < b[3] && u[3] > b[1]))) continue; used.push(b); c.lineWidth = 4; c.strokeStyle = 'rgba(6,18,36,.92)'; c.strokeText(q.m.name, cx, q.py + dy); c.fillStyle = '#fff'; c.fillText(q.m.name, cx, q.py + dy); return; } };
+  const on = hits.find(q => q.m === sel); if (on) { icon(c, on.m, on.px, on.py, r * 1.3, true); name(on, true); } [...hits].sort((a, b) => !!b.m.quest - !!a.m.quest).forEach(q => q !== on && name(q)); arrow(c, X(K.P.x), Y(K.P.z), K.P.face, r * 1.05);
+};
+const pick = (m, go) => { sel = m; $('wmL').querySelectorAll('button').forEach(b => { const on = list[+b.dataset.i] === m; b.setAttribute('aria-pressed', on); if (on && !go) b.scrollIntoView({ block: 'nearest' }); }); if (m && go && m.x !== undefined) { view.k = Math.max(view.k, fit * 2.2); view.x = m.x; view.z = m.z; limit(); } draw(); };
+const zoom = (f, x = w / 2, y = h / 2) => { const a = view.x + (x - w / 2) / view.k, b = view.z + (y - h / 2) / view.k; view.k *= f; view.k = Math.max(fit, Math.min(fit * 7, view.k)); view.x = a - (x - w / 2) / view.k; view.z = b - (y - h / 2) / view.k; limit(); draw(); };
+const measure = first => { const cv = $('wmC'), b = cv.parentElement.getBoundingClientRect(), z = view.k / fit; w = b.width; h = b.height; pr = Math.min(devicePixelRatio || 1, 2); cv.width = w * pr; cv.height = h * pr; fit = Math.min(w, h) / (half * 2); view.k = first ? fit : fit * z; limit(); draw(); };
+const listing = () => { const box = $('wmL'); box.textContent = ''; ['Quests', 'Waystones', 'Shops', 'Fighters', 'Exits', 'Places'].forEach(g => { const l = list.filter(m => m.group === g || (g === 'Quests' && m.quest && m.group !== 'Quests')); if (!l.length) return; const t = document.createElement('h3'); t.textContent = g; box.append(t);
+  l.forEach(m => { const b = document.createElement('button'), cv = document.createElement('canvas'), d = document.createElement('div'), s = document.createElement('small'), q = g === 'Quests' && m.quest; b.dataset.i = list.indexOf(m); cv.width = cv.height = 60; const c = cv.getContext('2d'); icon(c, q ? { quest: m.quest } : Object.assign({}, m, { quest: 0 }), 30, 30, q ? 21 : 24); d.textContent = q && m.job || m.name; s.textContent = q && m.jobSub || m.sub; d.append(s); b.append(cv, d); b.setAttribute('aria-pressed', false); b.onclick = () => pick(m, true); box.append(b); }); }); };
+const show = () => { pic = photo(); open = true; list = marks(); sel = null; $('wmT').textContent = K.inTown() ? K.CITY.NAME : K.ISLES[K.S.isle].name; view = { x: 0, z: 0, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); $('wmap').focus({ preventScroll: true }); };
+const hide = () => { open = false; $('wmap').hidden = true; };
+const key = e => { const k = e.code, step = 40 / view.k, mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (k === 'Tab' || k === 'Enter' || k === 'Space') return; e.preventDefault(); if ((k === 'KeyM' || k === 'Escape') && !e.repeat) return K.close(k !== 'Escape'); if (k === 'Equal' || k === 'NumpadAdd') zoom(1.4); if (k === 'Minus' || k === 'NumpadSubtract') zoom(1 / 1.4); if (mv) { view.x += mv[0] * step; view.z += mv[1] * step; limit(); draw(); } };
+const init = k => {
+  K = k; const cv = $('wmC'), pts = new Map(); let moved = 0; const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); if (!pts.size) moved = 0; pts.set(e.pointerId, at(e)); };
+  cv.onpointermove = e => { const o = pts.get(e.pointerId); if (!o) return; const n = at(e); if (pts.size === 2) { const q = [...pts].find(p => p[0] !== e.pointerId)[1], d0 = Math.hypot(o[0] - q[0], o[1] - q[1]), d1 = Math.hypot(n[0] - q[0], n[1] - q[1]); moved = 99; pts.set(e.pointerId, n); if (d0 > 5) zoom(d1 / d0, (n[0] + q[0]) / 2, (n[1] + q[1]) / 2); return; } moved += Math.hypot(n[0] - o[0], n[1] - o[1]); pts.set(e.pointerId, n); if (moved < 6) return; view.x -= (n[0] - o[0]) / view.k; view.z -= (n[1] - o[1]) / view.k; limit(); draw(); };
+  cv.onpointerup = e => { if (pts.delete(e.pointerId) && moved < 6 && !pts.size) { const p = at(e); let b = null, m = 26; hits.forEach(q => { const d = Math.hypot(q.px - p[0], q.py - p[1]); if (d < m) { m = d; b = q.m; } }); pick(b); } }; cv.onpointercancel = e => pts.delete(e.pointerId);
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...at(e)); }, { passive: false });
+  $('wmIn').onclick = () => zoom(1.6); $('wmOut').onclick = () => zoom(1 / 1.6); $('wmMe').onclick = () => { view.k = Math.max(view.k, fit * 2.2); view.x = K.P.x; view.z = K.P.z; limit(); draw(); }; $('wmX').onclick = () => K.close(true); $('map').onclick = $('mapB').onclick = () => K.open(); addEventListener('resize', () => open && measure());
+};
+return { init, show, hide, key, corner, arrow, marks, get isOpen() { return open; }, get list() { return list; }, get hits() { return hits; }, get view() { return view; } };
+})();

@@ -1,6 +1,10 @@
 'use strict';
 {
 const $ = id => document.getElementById(id);
+const CITY = window.CITY; // CITY (city.js) is the starting city: S.town is true while you are inside it
+const WAY = window.WAYSTONE, WAY_AT = { x: -6.5, z: 38.5 }; // where each isle's waystone stands
+let stone = null, wayT = 0;
+const MAPS = window.SKYMAP; // the full map and the icons on both maps (worldmap.js)
 const T = window.THREE, FX = window.IMPACT, BOAR = window.BOAR; // FX (impact.js): sword cuts, hit flashes and the glass shatter, for everyone. // BOAR (boar.js) is the sculpted boar; without it the simple one below is used
 const fail = m => { $('intro').textContent = m; $('play').textContent = 'Unavailable'; };
 const rand = (a = 1, b = 0) => b + Math.random() * (a - b);
@@ -67,24 +71,25 @@ const MOVES = {
   art3: { dur: 1.05, hits: [[.74, 6, 7, 5]], lunge: 6, leap: 4.2, safe: 1, a: [-3.2, 0, 0, .3], b: [-.7, 0, .1, 0], heavy: 1, wave: 6 },
   link: { dur: 1.15, hits: [[.3, 7, 7, 2.2], [.6, 7, 7, 2.2], [.92, 8, 7, 5]], lunge: 1, spin: 2, safe: 1, a: [-1.6, -1.6, -1, 0], b: [-1.6, 1.6, 1, 0], heavy: 1, wave: 8 },
 };
-const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['M', 'sound'], ['Esc', 'pause']];
+const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['M', 'full map'], ['N', 'sound'], ['Esc', 'pause']];
 const keysHTML = KEYS.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
 $('keys').innerHTML = keysHTML;
 
 /* ---------- Save ---------- */
 const SAVE_KEY = 'skyloom-save-1';
-const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0) });
+const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), town: !!CITY, gear: null, way: [] }); // way: the waystones you have unlocked, 'town' or an isle's number
 let S = newSave(), hasSave = false;
 const store = () => { hasSave = true; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
 const load = d => {
   let s = d && d.save;
   if (!s) try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
-  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); hasSave = true; }
+  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q]) && l.indexOf(q) === i); hasSave = true; }
 };
 // Points are worked out from your level, so saves from before the skill tree get theirs back to spend.
 const points = () => S.lvl - 1 - S.skills.reduce((a, b) => a + b, 0), opened = i => ARTS[i].after.every(k => S.skills[k]), canLearn = i => points() > 0 && S.skills[i] < RANKS && opened(i);
 const power = r => 1 + .2 * (r - 1), cdOf = (i, r = S.skills[i]) => ARTS[i].cd * (1 - .1 * Math.max(0, r - 1)), linkHeal = r => .2 + .05 * r;
-const maxHp = () => 100 + 18 * (S.lvl - 1), atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade, need = () => 30 + S.lvl * 32;
+const inTown = () => !!(CITY && S.town), gear = () => CITY ? CITY.gearStats(S) : { atk: 0, def: 0, hp: 0, en: 0 };
+const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp, atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade + gear().atk, need = () => 30 + S.lvl * 32;
 const bladeCost = () => 45 + S.blade * 65;
 
 /* ---------- Sound (all synthesised) ---------- */
@@ -119,6 +124,7 @@ const sfx = {
   coin: () => { tone(880, .09, 'triangle', .1); tone(1320, .15, 'triangle', .1, 1320, .07); },
   level: () => [392, 494, 587, 784].forEach((f, i) => tone(f, .4, 'triangle', .18, f, i * .1)), no: () => tone(170, .12, 'square', .06),
 };
+const bell = (v, n) => { for (let i = 0; i < n; i++) [[220, .5, 3.2], [440, .28, 2.4], [523, .16, 1.8], [659, .12, 1.3], [880, .07, .9]].forEach(([f, a, d]) => tone(f, d, 'sine', a * v * .4, f, i * 1.5)); };
 const music = dt => { // a slow, never-repeating pluck over a drone
   if (!AC || (noteT -= dt) > 0) return;
   const fight = boss && boss.awake, root = [196, 174.6, 220, 164.8][S.isle], sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
@@ -290,16 +296,35 @@ const vnoise = (x, y) => {
   const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j);
   return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v);
 };
-const edge = a => R * (.9 + .1 * Math.sin(a * 3 + S.isle) * Math.cos(a * 2 + 1));
+const edge = a => inTown() ? CITY.edge(a) : R * (.9 + .1 * Math.sin(a * 3 + S.isle) * Math.cos(a * 2 + 1));
 const pathD = (x, z) => Math.abs(x - Math.sin(z * .07) * 9 * smooth((44 - Math.abs(z)) / 24)) + (Math.abs(z) > 52 ? 50 : 0);
 const height = (x, z) => {
+  if (inTown()) return CITY.height(x, z);
   const n = vnoise(x * .05 + 9, z * .05 + 9) * .7 + vnoise(x * .13, z * .13) * .3;
   const f = Math.min(smooth((Math.hypot(x - CAMP.x, z - CAMP.z) - 10) / 12), smooth((Math.hypot(x - ARENA.x, z - ARENA.z) - 19) / 12));
   return n * ISLES[S.isle].bump * f * lerp(.35, 1, smooth((pathD(x, z) - 2) / 10));
 };
 let solids = [], gate, portal;
+let townWorld = null; const leaveWorld = () => { if (world && world === townWorld) scene.remove(world); else drop(world); }; // the city is built once and kept
+const buildTown = () => { // the same variables the isles use, so the rest of the game needs no special cases
+  leaveWorld(); solids = []; gate = new T.Object3D(); portal = new T.Object3D(); portal.visible = false; if (townWorld) { world = townWorld; scene.add(world); } else { world = townWorld = new T.Group(); world.userData.grass = []; scene.add(world); CITY.build(world); } raiseStone(CITY.WAYSPOT); makeMotes();
+};
+const wayId = () => inTown() ? 'town' : S.isle, wayName = id => id === 'town' ? CITY.NAME : ISLES[id].name;
+const raiseStone = at => { wayT = 0; if (stone && stone.g.parent) drop(stone.g); stone = WAY.make(world, at.x, height(at.x, at.z), at.z, S.way.includes(wayId())); };
+const townPlants = (w, trees, shrubs, blooms) => { // the isles' own trees, shrubs and flowers
+  const D = new T.Object3D(), c = new T.Color(), inst = (g, m, l, sh) => { if (!l.length) return; const o = new T.InstancedMesh(g, m, l.length); o.castShadow = sh; o.receiveShadow = false; o.frustumCulled = false; l.forEach((e, i) => { D.position.set(e[0], e[1], e[2]); D.scale.set(e[3], e[4], e[5]); D.rotation.set(0, e[6], 0); D.updateMatrix(); o.setMatrixAt(i, D.matrix); if (e[7] !== undefined) o.setColorAt(i, c.set(e[7])); }); w.add(o); return o; };
+  const mid = new T.Vector3(0, 3.8, 0), lt = leafTex('broad'), leafM = foliage(lt, 'LEAF'), cut = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: lt, alphaTest: .42 }), barkM = W_M(0x7d5c42, 'bark', .9, { vertexColors: true });
+  // trees are grouped by district so that the ones behind you cost nothing
+  const sect = {}; trees.forEach((t, i) => { const k = Math.floor(t[0] / 66) + '|' + Math.floor(t[2] / 66) + '|' + i % 3; (sect[k] = sect[k] || []).push(t); });
+  for (const k in sect) { const v = +k.split('|')[2], l = sect[k].map(t => [t[0], t[1], t[2], t[3], t[3], t[3], t[4], t[5]]), a = inst(trunk(v), barkM, l.map(q => q.slice(0, 7)), true), b = inst(crown('towncrown' + v, crownBlobs(v), 34, .56, mid), leafM, l, true); b.customDepthMaterial = cut; const s = new T.Sphere(); l.forEach((q, i) => { const p = new T.Sphere(new T.Vector3(q[0], q[1] + 3 * q[3], q[2]), 4 * q[3]); i ? s.union(p) : s.copy(p); }); [a, b].forEach(o => { o.frustumCulled = true; o.geometry = o.geometry.clone(); o.geometry.boundingSphere = s; }); }
+  inst(crown('townshrub', [[0, .75, 0, .85], [.5, .6, .2, .6], [-.5, .55, -.3, .65]], 16, .5, new T.Vector3(0, .5, 0)), leafM, shrubs, false);
+  inst(cards('bloomc', card => { for (let k = 0; k < 3; k++) { const a = k * 1.047; card(new T.Vector3(0, .95, 0), new T.Vector3(Math.cos(a), 0, Math.sin(a)), new T.Vector3(0, 1, 0), new T.Vector3(0, 1, 0), .75, 1.1); } }), foliage(leafTex('flower'), 'GRASS'), blooms, false);
+};
+const townFar = w => { const m = new T.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: .4, fog: false }); for (let i = 0; i < 9; i++) { const a = -2.5 + i * .23, cv = new T.QuadraticBezierCurve3(new T.Vector3(Math.cos(a) * 420, -60, Math.sin(a) * 420), new T.Vector3(Math.cos(a) * 260, 120, Math.sin(a) * 320), new T.Vector3(0, 440, -300)); w.add(new T.Mesh(new T.TubeGeometry(cv, 24, .6, 5), m)); }
+  const D = new T.Object3D(), n = 150, o = new T.InstancedMesh(G('puff', () => new T.IcosahedronGeometry(1, 3)), new T.MeshLambertMaterial({ color: 0xffffff }), n); o.frustumCulled = false; for (let i = 0; i < n; i++) { const a = rand(6.283), d = rand(420, 215); D.position.set(Math.cos(a) * d, rand(-30, -52), Math.sin(a) * d); D.scale.set(rand(46, 20), rand(12, 6), rand(38, 18)); D.rotation.set(0, i, 0); D.updateMatrix(); o.setMatrixAt(i, D.matrix); } w.add(o); return m; };
 const buildIsle = () => {
-  drop(world); world = new T.Group(); scene.add(world); solids = [];
+  if (inTown()) return buildTown();
+  leaveWorld(); world = new T.Group(); scene.add(world); solids = [];
   const I = ISLES[S.isle], c = new T.Color(), c2 = new T.Color();
   scene.fog.color.set(I.fog); sky.material.uniforms.a.value.set(I.sky[0]); sky.material.uniforms.b.value.set(I.sky[1]);
   sun.color.set(I.sun); sun.intensity = I.sunI * 1.02; hemi.color.set(I.amb).lerp(c.set(0xffffff), .45); hemi.groundColor.set(I.ground).lerp(c.set(0x9a8272), .6); hemi.intensity = .36;
@@ -359,7 +384,7 @@ const buildIsle = () => {
   add(stall, box(), W_M(0x9a6b4a, 'bark', .55), 0, .5, 0, 2.6, 1, .9); [-1.2, 1.2].forEach(x => add(stall, cyl(), W_M(0x7a5238, 'bark', .55), x, 1.4, -.3, .06, 2.8, .06));
   for (let i = 0; i < 5; i++) add(stall, box(), S_M(i % 2 ? 0xfff6e4 : 0xe4573d, { kind: 'cloth', sc: 1 }), -1.2 + i * .6, 2.7, .1, .6, .07, 1.9, .25);
   [[-.8, 0xe4573d], [-.3, 0x2b9c9f], [.3, 0xffe08a], [.8, 0x8f6bb0]].forEach(s => { add(stall, cyl(), M(s[1]), s[0], 1.17, .05, .16, .3, .16); add(stall, cyl(), W_M(0x9a6b4a, 'bark', .55), s[0], 1.34, .05, .2, .05, .2); });
-  const tam = world.userData.tam = makeFolk({ id: 'tam', coat: 0x7a4f86, trim: 0xffe08a, hair: 0xd9d4c8, skin: 0xb9805c, legs: 0x4a4038, style: 'short', beard: 1, apron: 1, wide: 1.1, eye: 0x6a4a2a, tails: .2 }); tam.g.position.set(0, 0, -.95); stall.add(tam.g); tam.pose(0, 0); solids.push([CAMP.x + 6, CAMP.z - 4, 1.4]);
+  const tam = world.userData.tam = makeFolk({ id: 'tam', coat: 0x7a4f86, trim: 0xffe08a, hair: 0xd9d4c8, skin: 0xb9805c, legs: 0x4a4038, style: 'short', beard: 1, apron: 1, wide: 1.1, eye: 0x6a4a2a, tails: .2 }); tam.g.position.set(0, 0, -.95); stall.add(tam.g); tam.pose(0, 0); solids.push([CAMP.x + 6, CAMP.z - 4, 1.4]); raiseStone(WAY_AT); solids.push([WAY_AT.x, WAY_AT.z, 1.05]);
   for (let i = 0; i < 7; i++) add(camp, crag(), W_M(I.rock, 'rock', .8), Math.cos(i * .9) * .9 - 2, .1, Math.sin(i * .9) * .9 - 1, .28);
   const fire = world.userData.fire = group(camp, -2, .08, -1); [0, 1, 2, 3].forEach(k => add(camp, sculpt('log', ({ loft }) => loft([[0, -.6, 0, .07, .07], [0, 0, 0, .085, .085], [0, .6, 0, .06, .06]], 0x6b4630, 0x3a2820, 10), 'fur'), S_M(0xffffff, { vertexColors: true, up: true, sc: 1.5 }), -2 + Math.sin(k * 1.57) * .22, .3, -1 + Math.cos(k * 1.57) * .22, 1, 1, 1, -Math.cos(k * 1.57) * .75, 0, Math.sin(k * 1.57) * .75));
   [[0, 0, .27, 0xf0521a, .95], [.1, .07, .19, 0xff7a20, .75], [-.11, -.05, .18, 0xf5661a, .7], [.02, .02, .13, 0xffd070, .55]].forEach(f => { add(fire, sculpt('flame', ({ loft }) => loft([[0, 0, 0, .3, .3], [.02, .22, 0, .95, .95], [-.05, .5, .04, .6, .6], [.05, .78, -.03, .25, .25], [0, 1, 0, .01, .01]], 0xffffff, 0xffffff, 14, 4)), new T.MeshBasicMaterial({ color: f[3], transparent: true, opacity: .8, depthWrite: false }), f[0], .1, f[1], f[2], f[4], f[2]).castShadow = false; });
@@ -532,7 +557,20 @@ function makeFolk(o) {
     scarf.forEach(p => { const i = p.i; p.rotation.x = (i ? .07 : .14) + fl * (i ? .1 : .95) + Math.sin(time * 5.5 - i * .9 + p.q) * (.04 + fl * .15); p.rotation.z = Math.sin(time * 3.1 - i * .7 + p.q * 2) * (.05 + fl * .08) + (i ? 0 : p.q * .12); }); pony.forEach((p, i) => { p.rotation.x = (i ? .03 : .22) + fl * (i ? .08 : .4) + Math.sin(ph - i * .7) * .14 * fl + Math.sin(time * 2 - i) * .025; p.rotation.z = Math.sin(ph * .5 - i * .6) * .16 * fl; });
     const ns = s > 0 ? 1 : -1, hit = ns !== stepS && r > .5 && !A; stepS = ns; return hit;
   };
-  return { g, b, pose, tip, base, mats };
+  return o.id === 'hero' && window.makeHero && window.HERO_DATA ? wearHero({ g, b, J, pose }) : { g, b, pose, tip, base, mats };
+}
+// The main character (hero.js): the jointed body above still works out every move, without its shapes, and the sculpted hero follows it.
+function wearHero({ g, b, J, pose }) {
+  const h = makeHero(T, HERO_DATA), shapes = []; b.traverse(q => { if (q.isMesh) shapes.push(q); }); shapes.forEach(q => q.parent.remove(q));
+  h.gear('start'); h.tone(.8, .9); h.g.visible = false; h.ready.then(() => { h.g.visible = true; }); g.add(h.g); let cb = 0, phase = 110.8, lean = 0;
+  const me = { g, b: h.g, mats: h.mats, model: h, base: h.tips.start[0], tip: h.tips.start[1],
+    gear(k) { const on = () => { h.gear(k); [me.base, me.tip] = h.tips[h.tier]; }; if (k !== 'full' || h.parts.t2) return on(); const s = document.createElement('script'); s.src = 'hero-armor.js'; s.onload = () => { h.armor(window.HERO_ARMOR); on(); }; document.head.append(s); }, // 'start' or 'full'; the armour is only downloaded when he first wears it
+    pose(spd, dt, act) {
+      act = act || {}; const step = pose(spd, dt, act), r = clamp(spd / 6, 0, 1), k = Math.min(1, dt * 6), fly = act.roll || act.ko; phase += dt * (2 + spd * 1.75); cb += ((act.combat || act.arm || act.guard ? 1 : 0) - cb) * k; lean += (clamp((act.turn || 0) * .05, -.28, .28) * r - lean) * Math.min(1, dt * 8);
+      h.follow(J, { time, ph: phase, r, cb, lean, fly, body: fly ? b : null, move: act.arm || act.guard || act.roll || act.ko || act.air || act.land || act.cheer || act.wave, roll: act.roll || 0, back: act.arm && !act.air ? act.alt ? 'L' : 'R' : '', flinch: act.flinch || 0, look: clamp(act.look || 0, -1.1, 1.1), jump: act.cheer ? Math.abs(Math.sin(time * 6)) * .16 : 0,
+        mood: act.ko || act.flinch > .25 ? 'shut' : act.cheer || act.wave ? 'grin' : act.arm && act.heavy ? 'shout' : null }, dt); return step;
+    } };
+  return me;
 }
 const HERO = { id: 'hero', coat: 0x0f0d0c, trim: 0xc79a4a, hair: 0xb5552f, skin: 0xf0b48e, legs: 0x3a3f4c, scarf: 0xe4573d, eye: 0x2f9d92, leather: 0x4f3426, braid: 1, wide: .97, weapon: 'sword', glow: 0xe4573d, tails: .5, pad: 1 };
 
@@ -540,6 +578,7 @@ const HERO = { id: 'hero', coat: 0x0f0d0c, trim: 0xc79a4a, hair: 0xb5552f, skin:
 const sculpt = (key, f, def = 'hide') => G('sc' + key, () => { // def: surface name, or a function from colour to surface name
   const pos = [], dk = [], col = [], idx = [], t = V(), X = V(), U = V(), A = V(), c = new T.Color(), c1 = new T.Color(), c2 = new T.Color();
   const loft = (pts, top, bot = top, seg = 12, sub = 3, along) => {
+    if (sculpt.light) { seg = Math.max(5, Math.round(seg * .55)); sub = Math.max(1, sub >> 1); } // people in a crowd
     const kd = loft.tex || (typeof def === 'function' ? def(top) : def), dv = [0, 0, 0, 0]; if (kd === 'metal') dv[0] = .4; else if (kd === 'skin') dv[0] = .07; else dv[KIND[kd]] = kd === 'cloth' ? .6 : 1; const p0 = pos.length;
     const R2 = [], n = pts.length, at = i => pts[clamp(i, 0, n - 1)];
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < sub; k++) R2.push([0, 1, 2, 3, 4].map(q => { const v = cat(at(i - 1)[q], at(i)[q], at(i + 1)[q], at(i + 2)[q], k / sub); return q > 2 ? Math.max(.001, v) : v; }));
@@ -879,6 +918,7 @@ const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : foes.filter(e => e.hp >
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const nearest = (r, from = P) => { let b = null, bd = r; for (const e of alive()) { const d = dist(e, from) - e.rad; if (d < bd) { bd = d; b = e; } } return b; };
 const collide = (o, rad) => {
+  if (inTown()) return CITY.collide(o, rad);
   for (const s of solids) { const dx = o.x - s[0], dz = o.z - s[1], d = Math.hypot(dx, dz), m = s[2] + rad; if (d < m && d > .001) { o.x = s[0] + dx / d * m; o.z = s[1] + dz / d * m; } }
   const d = Math.hypot(o.x, o.z), e = edge(Math.atan2(o.z, o.x)) - 1.6; if (d > e) { o.x *= e / d; o.z *= e / d; }
 };
@@ -912,7 +952,7 @@ const hurt = (d, src) => { // true when the attack is used up
     if (time - P.gt < .26) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(100, P.en + 20); P.inv = .35; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
     if (P.en >= 8) { d *= .35; P.en = Math.max(0, P.en - 12); }
   }
-  d = Math.max(1, Math.round(d * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, .3); $('hurt').style.opacity = .75; sfx.hurt(); number(P.x, P.y + 2, P.z, d, 'bad');
+  d = Math.max(1, Math.round(d * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, .3); $('hurt').style.opacity = .75; sfx.hurt(); number(P.x, P.y + 2, P.z, d, 'bad');
   P.fl = 1; if (P.hp <= 0) { if (duel) { P.hp = 1; endDuel(false); } else { P.hp = 0; die(); } } return true;
 };
 const gain = (xp, coin) => {
@@ -941,7 +981,7 @@ const kill = e => {
   if (e.boss) { sfx.level(); shake = .8; S.kills[i] = Math.max(S.kills[i], ISLES[i].need); if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(110 * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); banner(e.name + ' defeated', i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
   else { S.kills[i]++; gain(Math.round(17 * SCALE[i] * .8), Math.round(rand(12, 7) * SCALE[i] * .8)); if (S.kills[i] === ISLES[i].need && S.open <= i) { banner('The gate is loose', ISLES[i].boss.name + ' is waiting in the arena', 3.6); talk(tooLow() ? `That guardian is best fought at level ${ISLES[i].boss.lvl}, and you're level ${S.lvl}. Train a little more first.` : 'Stock up at camp first if you need tonics.', 6); } }
 };
-const die = () => { state = 'dead'; P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel('Thread snapped', `<p>${party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
+const die = () => { if (CITY) CITY.fall(S); state = 'dead'; P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel('Thread snapped', `<p>${party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
 
 /* ---------- Enemies ---------- */
 const bar = (g, y) => { const b = group(g, 0, y, 0), f = m => new T.Mesh(G('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ color: m, fog: false })); const a = f(0x17383d), c = f(0xe4573d); a.scale.set(1.3, .15, 1); c.scale.set(1.24, .09, 1); c.position.z = .01; b.add(a, c); b.visible = false; return { b, c }; };
@@ -1023,7 +1063,7 @@ const tickFoes = dt => {
     if (e.bar) { e.bar.b.visible = e.hp < e.max || e === target; const f = clamp(e.hp / e.max, 0, 1); e.bar.c.scale.x = 1.24 * f + .001; e.bar.c.position.x = -.62 * (1 - f); e.bar.b.rotation.y = yaw - e.face; }
   }
   foes = foes.filter(e => e.hp > 0 || e.deadT > 0); if (boss && !foes.includes(boss)) boss = null;
-  if (!duel && foes.filter(e => !e.boss).length < 11 && !(boss && boss.awake) && (respawn -= dt) < 0) { spawnFoe(); respawn = 5; }
+  if (!inTown() && !duel && foes.filter(e => !e.boss).length < 11 && !(boss && boss.awake) && (respawn -= dt) < 0) { spawnFoe(); respawn = 5; }
 };
 
 /* ---------- Companions: found on the isles, won over in a duel, then fight beside you ---------- */
@@ -1065,7 +1105,7 @@ const npcSpot = () => { let best = null, bs = -1; for (let q = 0; q < 160; q++) 
 const settle = () => { // called whenever an isle loads: party follows you, everyone else is scattered about
   npcs.forEach(c => drop(c.g)); npcs = []; party = party.filter(c => S.party.includes(c.d.id) || (drop(c.g), false));
   S.party.forEach(id => { if (!party.some(c => c.d.id === id)) party.push(makeAlly(byId(id))); }); party.forEach((c, i) => { standUp(c); place(c, P.x + [1.8, -1.8, -3.1][i], P.z + [.8, 1, .1][i], Math.PI); c.pose(0, 0); });
-  ROSTER.filter(r => r.isle === S.isle && !S.party.includes(r.id)).forEach(r => { const c = makeAlly(r), p = npcSpot(); place(c, p[0], p[1], rand(6.28)); mark(c); c.pose(0, 0); npcs.push(c); });
+  ROSTER.filter(r => !inTown() && r.isle === S.isle && !S.party.includes(r.id)).forEach(r => { const c = makeAlly(r), p = npcSpot(); place(c, p[0], p[1], rand(6.28)); mark(c); c.pose(0, 0); npcs.push(c); });
 };
 const swingAct = (key, p, combat) => { const m = MOVES[key], k = smooth((p - .22) / .4); return { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: key === 's2', dash: key === 'art1', combat }; };
 const SWINGS = { sword: ['s1', 's2', 's3'], spear: ['art1', 'art0'], hammer: ['s3', 'art0'] };
@@ -1124,7 +1164,7 @@ const dialog = (c, k) => { // one small conversation per companion; the choices 
   showPanel(c.name, k === 'lose' ? `<p>${c.d.lose}</p><div class="row">${b('duel', 'Try again', 1)}${b('resume', 'Not now')}</div>` : `<p>${c.d.hi}</p><p>${c.d.ask}</p><div class="row">${b('duel', `Duel ${c.name}`, 1)}${b('resume', 'Not now')}</div>`);
 };
 const join = c => { if (S.party.length >= PARTY_MAX - 1 || S.party.includes(c.d.id)) return; S.party.push(c.d.id); npcs = npcs.filter(n => n !== c); drop(c.mark); standUp(c); c.rad = .35; c.cheer = 1.2; party.push(c); store(); sfx.level(); banner(c.name + ' joined', `Party ${party.length + 1} of ${PARTY_MAX}`, 2.4); };
-const leave = id => { const c = party.find(q => q.d.id === id); S.party = S.party.filter(q => q !== id); party = party.filter(q => q !== c); if (c) { standUp(c); if (c.d.isle === S.isle) { const p = npcSpot(); place(c, p[0], p[1]); mark(c); c.seen = 0; npcs.push(c); } else drop(c.g); } store(); };
+const leave = id => { const c = party.find(q => q.d.id === id); S.party = S.party.filter(q => q !== id); party = party.filter(q => q !== c); if (c) { standUp(c); if (c.d.isle === S.isle && !inTown()) { const p = npcSpot(); place(c, p[0], p[1]); mark(c); c.seen = 0; npcs.push(c); } else drop(c.g); } store(); };
 const tickDuelist = (e, dt) => {
   e.t += dt; e.cd -= dt; e.roll -= dt; e.sw -= dt; e.block -= dt; e.rcd -= dt; e.fl = Math.max(0, e.fl - dt * 4); const d = dist(e, P), a = Math.atan2(P.x - e.x, P.z - e.z), half = e.hp < e.max * .5, f0 = e.face; let act = { combat: 1, look: 0 }, sp = 0; e.F.shield = e.block > 0;
   if (state !== 'play') act = { combat: 1 };
@@ -1155,7 +1195,7 @@ const tickDuelist = (e, dt) => {
 const tick = dt => {
   if (cine && (cine.t += dt * (cine.k === 'fall' ? 2.2 : 1)) >= cine.dur) endCine();
   time += dt; windU.value = time; const mh = maxHp();
-  P.inv -= dt; P.combo -= dt; P.seen += dt; P.cds = P.cds.map(c => Math.max(0, c - dt)); if (!P.guard) P.en = Math.min(100, P.en + dt * 13); if (P.seen > 7 && !(boss && boss.awake)) P.hp = Math.min(mh, P.hp + dt * mh * .035);
+  P.inv -= dt; P.combo -= dt; P.seen += dt; P.cds = P.cds.map(c => Math.max(0, c - dt)); if (!P.guard) P.en = Math.min(100, P.en + dt * 13 * (1 + gear().en)); if (P.seen > 7 && !(boss && boss.awake)) P.hp = Math.min(mh, P.hp + dt * mh * .035);
   const d = moveDir(); let act = null, vis = 0;
   if (state === 'play') {
     if (P.dodge > 0) { P.dodge -= dt; const v = 13.5 * clamp(P.dodge / .42 + .2, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = 0; }
@@ -1164,7 +1204,7 @@ const tick = dt => {
       const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * dt; P.z += Math.cos(P.face) * vv * dt;
       for (const h of m.hits) if (t0 < h[0] && t >= h[0]) { for (const e of alive()) if (dist(e, P) - e.rad < h[1] && (dist(e, P) < e.rad + .8 || Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), P.face)) < h[2] / 2)) damage(e, h[3], P, m.heavy); if (m.wave) { waveRing(P.x, P.z, h[1], 0xffe08a); shake = Math.max(shake, .2); } if (m.hits.length > 1) sfx.swing(); }
       if (m.dash) for (const e of alive()) if (!P.tagged.has(e) && dist(e, P) - e.rad < 1.5) { P.tagged.add(e); damage(e, m.dash, P, 1); }
-      const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash };
+      const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash, heavy: !!m.heavy };
       P.hop = m.leap ? Math.sin(clamp(t / first, 0, 1) * Math.PI) * m.leap : 0; if (m.spin) vis = k * Math.PI * 2 * m.spin;
       if (m.next && P.queue && t > m.dur * .72) startMove(m.next); else if (t >= m.dur) { P.nextK = m.next; P.combo = .5; P.mv = null; P.hop = 0; if (P.queue) startMove('s1'); }
       P.spd = 0;
@@ -1173,7 +1213,7 @@ const tick = dt => {
       if (d) P.face += angDiff(d.a, P.face) * Math.min(1, dt * 13); else if (P.guard && target) P.face += angDiff(Math.atan2(target.x - P.x, target.z - P.z), P.face) * Math.min(1, dt * 12);
       const a = d ? d.a : P.face; P.x += Math.sin(a) * P.spd * dt; P.z += Math.cos(a) * P.spd * dt; act = P.guard ? { guard: 1 } : null;
     }
-    collide(P, .35); if (duel) { const x = P.x - duelC.x, z = P.z - duelC.z, q = Math.hypot(x, z); if (q > 9.9) { P.x = duelC.x + x / q * 9.9; P.z = duelC.z + z / q * 9.9; } } else if (boss && boss.awake) keepRing(P, 17.6, true); else if (boss && boss.hp > 0 && !boss.brave && S.kills[S.isle] >= ISLES[S.isle].need && tooLow() && dist(P, ARENA) < ARENA_R + 2) warnBoss(); else if (S.open <= S.isle && S.kills[S.isle] < ISLES[S.isle].need && keepRing(P, ARENA_R + 1.8, false) && sayT <= 0) say(`The gate is tied shut. Defeat ${ISLES[S.isle].need - S.kills[S.isle]} more to loosen it.`, 2.5);
+    collide(P, .35); if (duel) { const x = P.x - duelC.x, z = P.z - duelC.z, q = Math.hypot(x, z); if (q > 9.9) { P.x = duelC.x + x / q * 9.9; P.z = duelC.z + z / q * 9.9; } } else if (boss && boss.awake) keepRing(P, 17.6, true); else if (boss && boss.hp > 0 && !boss.brave && S.kills[S.isle] >= ISLES[S.isle].need && tooLow() && dist(P, ARENA) < ARENA_R + 2) warnBoss(); else if (!inTown() && S.open <= S.isle && S.kills[S.isle] < ISLES[S.isle].need && keepRing(P, ARENA_R + 1.8, false) && sayT <= 0) say(`The gate is tied shut. Defeat ${ISLES[S.isle].need - S.kills[S.isle]} more to loosen it.`, 2.5);
     for (const e of alive()) { const q = dist(e, P), m = e.rad + .35; if (q < m && q > .01 && P.dodge <= 0 && !P.mv) { P.x = e.x + (P.x - e.x) / q * m; P.z = e.z + (P.z - e.z) / q * m; } }
   }
   P.y = height(P.x, P.z); hero.g.position.set(P.x, P.y + P.hop, P.z); hero.g.rotation.y = P.face + vis;
@@ -1183,13 +1223,16 @@ const tick = dt => {
   if (hero.pose(P.spd, dt, act)) { dust(P.x, P.z, 3); sfx.step(); }
 
   if (pend && (pend.t -= dt) <= 0) { const f = pend.f; pend = null; f(); }
-  party.forEach((c, i) => tickAlly(c, i, dt)); npcs.forEach(c => tickNpc(c, dt)); world.userData.tam.pose(0, dt, { wave: Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 7 && time % 9 < 1.6 }); tickMotes(dt);
+  party.forEach((c, i) => tickAlly(c, i, dt)); npcs.forEach(c => tickNpc(c, dt)); if (inTown()) CITY.tick(dt, P); else world.userData.tam.pose(0, dt, { wave: Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 7 && time % 9 < 1.6 }); tickMotes(dt);
   healT -= dt; if (standing().length && !duel && state === 'play' && P.hp < mh * .35 && healT <= 0) { healT = 28; const h = Math.round(mh * .3); P.hp += h; number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 16, 0x9fffc0, 3); talk('Hold still, patching you up!', 2.5); }
 
   if (target && (target.hp <= 0 || dist(target, P) > 30)) { target = null; locked = false; } if (!locked) target = nearest(12);
   tickFoes(dt); tickHaz(dt); if (FX) FX.tick(dt); if (BOAR) BOAR.tick(dt);
   // interactions
-  near = null; if (state === 'play' && !duel && !(boss && boss.awake)) { nearNpc = npcs.find(c => dist(c, P) < 2.8) || null; if (nearNpc) near = 'npc'; if (Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 4.5) near = 'shop'; else if (portal.visible && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 3.5) near = 'portal'; }
+  near = null; if (inTown()) { if (state === 'play') { townNpc = CITY.reach(P); near = townNpc ? 'town' : CITY.atGate(P) ? 'gate' : (townNpc = CITY.passer(P)) ? 'passer' : null; } }
+  else if (state === 'play' && !duel && !(boss && boss.awake)) { nearNpc = npcs.find(c => dist(c, P) < 2.8) || null; if (nearNpc) near = 'npc'; if (Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 4.5) near = 'shop'; else if (portal.visible && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 3.5) near = 'portal'; }
+  if (stone) { stone.tick(dt); if (state === 'play' && !duel && !(boss && boss.awake) && Math.hypot(P.x - stone.x, P.z - stone.z) < 3.4) near = 'stone'; if (wayT > 0 && (wayT -= dt) <= 0 && near === 'stone') wayMenu(); }
+  if (inTown()) return music(dt);
   if (S.kills[S.isle] >= ISLES[S.isle].need && !(boss && boss.awake)) gate.visible = false; else { gate.visible = true; gate.material.opacity = .16 + Math.sin(time * 2) * .05; }
   portal.children[0].rotation.y = time; world.userData.fire.children.forEach((f, i) => { if (f.isLight) f.intensity = 1.1 + Math.sin(time * 11) * .15 + Math.sin(time * 23) * .1; else { f.scale.y = [.95, .75, .7, .55][i] * (1 + Math.sin(time * (9 + i * 3) + i * 2) * .16); f.rotation.set(Math.sin(time * 5 + i) * .08, time * (1 + i * .4), Math.sin(time * 6 + i * 2) * .1); } }); if (Math.random() < dt * 3 && dist(P, CAMP) < 20) burst(CAMP.x - 2, height(CAMP.x, CAMP.z) + 1, CAMP.z - 1, 1, 0xffb04a, .8, .05, 3.5);
   music(dt);
@@ -1201,7 +1244,7 @@ const GRADE = [ // shadow tint, highlight tint, saturation, exposure
 ];
 let post = null; const FSV = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const makePost = () => {
-  const pass = (fs, un) => new T.ShaderMaterial({ vertexShader: FSV, fragmentShader: fs, uniforms: un, depthTest: false, depthWrite: false, toneMapped: false }), rt = s => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: s || 0, depthBuffer: !!s, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  const pass = (fs, un) => new T.ShaderMaterial({ vertexShader: FSV, fragmentShader: fs, uniforms: un, depthTest: false, depthWrite: false, toneMapped: false }), rt = s => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: s || 0, depthBuffer: !!s, stencilBuffer: !!s, /* gives a 24-bit depth buffer, so far walls don't flicker */ minFilter: T.LinearFilter, magFilter: T.LinearFilter });
   const q = new T.Mesh(new T.PlaneGeometry(2, 2)), sc = new T.Scene(), c = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); q.frustumCulled = false; sc.add(q);
   const p = { main: rt(4), a: [rt(), rt()], b: [rt(), rt()], ray: rt(), q, sc, c };
   p.bright = pass('varying vec2 u; uniform sampler2D t; void main(){ vec3 c = min(texture2D(t, u).rgb, vec3(4.)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(.82, 1.5, l), 1.); }', { t: { value: null } });
@@ -1218,12 +1261,12 @@ const makePost = () => {
   p.size = (w, h) => { const z = (t, k) => t.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); z(p.main, 1); p.a.forEach(t => z(t, 4)); p.b.forEach(t => z(t, 12)); z(p.ray, 4); };
   return p;
 };
-const sunV = () => sunV.v || (sunV.v = V());
+const sunV = () => sunV.v || (sunV.v = V()), sunDir = new T.Vector3(.5, .45, .35).normalize(); // where the sun (or moon) stands
 const present = () => { // scene -> bright areas -> two blurs + shafts -> graded frame
   if (!post) return ren.render(scene, cam); const p = post, G2 = GRADE[S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
   ren.setRenderTarget(p.main); ren.render(scene, cam); present.info = Object.assign({}, ren.info.render); p.bright.uniforms.t.value = p.main.texture; draw(p.bright, p.a[0]);
   const bl = (src, l) => { const b = p.blur.uniforms; b.t.value = src.texture; b.d.value.set(1 / l[0].width, 0); draw(p.blur, l[1]); b.t.value = l[1].texture; b.d.value.set(0, 1 / l[0].height); draw(p.blur, l[0]); }; bl(p.a[0], p.a); bl(p.a[0], p.b); bl(p.b[0], p.b);
-  const s = sunV().set(.5, .45, .35).normalize().multiplyScalar(400).add(cam.position).project(cam), vis = s.z < 1 ? clamp(1.5 - Math.hypot(s.x, s.y) * .55, 0, 1) : 0, f = p.final.uniforms;
+  const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam), vis = s.z < 1 ? clamp(1.5 - Math.hypot(s.x, s.y) * .55, 0, 1) : 0, f = p.final.uniforms;
   if (vis > 0) { p.shaft.uniforms.t.value = p.main.texture; p.shaft.uniforms.s.value.set(s.x * .5 + .5, s.y * .5 + .5); draw(p.shaft, p.ray); }
   f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); f.k.value.set(G2[2], G2[3], .5, vis * .42); f.asp.value = vw / vh; f.foc.value = lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null);
 };
@@ -1272,6 +1315,7 @@ const learn = i => { if (!canLearn(i)) return sfx.no(); S.skills[i]++; sfx.level
 /* Face portraits, photographed once each from the game's own characters. */
 const faces = {};
 const portrait = d => {
+  if (d.id === 'hero' && window.HERO_DATA && HERO_DATA.portrait) return HERO_DATA.portrait;
   if (faces[d.id]) return faces[d.id]; const N = 160, sc = new T.Scene(), c = makeFolk(d), k = new T.PerspectiveCamera(17.5, 1, .1, 20), l = new T.DirectionalLight(0xffffff, .7), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 });
   l.position.set(1.2, 3, 3); l.castShadow = true; l.shadow.mapSize.set(256, 256); sc.fog = new T.Fog(0xffffff, 90, 100); sc.add(c.g, l, l.target, new T.HemisphereLight(0xffffff, 0xb0a8a0, .42)); c.pose(0, 0, {}); c.g.position.set(0, 0, 0); c.g.rotation.y = 0;
   const y = 1.62; k.position.set(.42, y + .06, 1.35); k.lookAt(0, y, 0); const col = ren.getClearColor(new T.Color()).clone(), al = ren.getClearAlpha(), px = new Uint8Array(N * N * 4);
@@ -1284,16 +1328,17 @@ const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !
 const hudTick = () => {
   const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', face: portrait(HERO), level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, purse: `XP ${S.xp} / ${need()}, ${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}` },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
-  const [qt, qn] = duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? [i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : S.kills[i] < I.need ? ['Loosen the gate', `${S.kills[i]} / ${I.need}`] : [`Defeat ${I.boss.name}` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''), '0 / 1'];
+  const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? [i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : S.kills[i] < I.need ? ['Loosen the gate', `${S.kills[i]} / ${I.need}`] : [`Defeat ${I.boss.name}` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''), '0 / 1'];
   txt('questT', qt); txt('questN', qn);
   artEls.forEach((e, k) => { const a = ARTS[k], has = S.skills[k] > 0, f = !has ? 0 : k === 4 ? 1 - P.link / 100 : P.cds[k] / cdOf(k); e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', !has || P.en < a.cost); e.classList.toggle('full', has && k === 4 && P.link >= 100); }); $('artT').classList.toggle('off', !S.tonic);
   const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.boss ? `Lv. ${I.boss.lvl}  ${b.name}` : b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
-  $('prompt').hidden = !near; if (near) txt('prompt', (touch ? '' : 'E: ') + (near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
+  $('prompt').hidden = !near; if (near) txt('prompt', (touch ? '' : 'E: ') + (near === 'stone' ? (stone.lit ? 'Use the waystone' : 'Unlock the waystone') : near === 'town' || near === 'passer' ? 'Talk to ' + (townNpc.name || 'the townsfolk') : near === 'gate' ? (S.open ? 'Travel to the isles' : 'Take the thread to ' + ISLES[0].name) : near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
   const c = $('map').getContext('2d'), s = 1.72, X = x => 132 + x * s, dot = (x, z, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fill(); };
-  c.clearRect(0, 0, 264, 264); c.strokeStyle = 'rgba(130,195,240,.2)'; c.lineWidth = 1.5; c.beginPath(); for (let q = 22; q < 264; q += 44) { c.moveTo(q, 0); c.lineTo(q, 264); c.moveTo(0, q); c.lineTo(264, q); } c.stroke(); c.fillStyle = 'rgba(80,165,220,.3)'; c.beginPath(); for (let a = 0; a < 6.3; a += .12) c.lineTo(X(Math.cos(a) * edge(a)), X(Math.sin(a) * edge(a))); c.closePath(); c.fill(); c.strokeStyle = 'rgba(150,215,255,.85)'; c.lineWidth = 2.5; c.stroke();
+  c.clearRect(0, 0, 264, 264); if (inTown()) CITY.drawMap(c, P); else { c.strokeStyle = 'rgba(130,195,240,.2)'; c.lineWidth = 1.5; c.beginPath(); for (let q = 22; q < 264; q += 44) { c.moveTo(q, 0); c.lineTo(q, 264); c.moveTo(0, q); c.lineTo(264, q); } c.stroke(); c.fillStyle = 'rgba(80,165,220,.3)'; c.beginPath(); for (let a = 0; a < 6.3; a += .12) c.lineTo(X(Math.cos(a) * edge(a)), X(Math.sin(a) * edge(a))); c.closePath(); c.fill(); c.strokeStyle = 'rgba(150,215,255,.85)'; c.lineWidth = 2.5; c.stroke();
   c.strokeStyle = 'rgba(175,220,250,.3)'; c.lineWidth = 7; c.beginPath(); for (let z = 44; z > -40; z -= 4) c.lineTo(X(Math.sin(z * .07) * 9 * smooth((44 - Math.abs(z)) / 24)), X(z)); c.stroke();
-  dot(CAMP.x, CAMP.z, 13, '#5cb8ff'); dot(ARENA.x, ARENA.z, 29, 'rgba(8,24,46,.6)'); foes.forEach(e => dot(e.x, e.z, e.boss ? 13 : 5.5, '#ff3b3b')); standing().forEach(q => dot(q.x, q.z, 5.5, '#8cf04a')); npcs.forEach(q => { dot(q.x, q.z, 9, '#17383d'); dot(q.x, q.z, 7, '#ffd45a'); });
-  c.save(); c.translate(X(P.x), X(P.z)); c.rotate(-P.face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
+  dot(ARENA.x, ARENA.z, 29, 'rgba(8,24,46,.6)'); foes.forEach(e => e.boss || dot(e.x, e.z, 5.5, '#ff3b3b')); standing().forEach(q => dot(q.x, q.z, 5.5, '#8cf04a')); }
+  MAPS.corner(c, P);
+  c.save(); inTown() ? c.translate(132, 132) : c.translate(X(P.x), X(P.z)); c.rotate(-P.face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
 };
 const fx = dt => {
   const D = dummy(); for (let i = 0; i < PN; i++) { const p = parts[i]; if (p && p.l > 0) { p.l -= dt; p.vy -= 12 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; D.position.set(p.x, p.y, p.z); D.rotation.set(p.l * 9, p.l * 7, 0); D.scale.setScalar(Math.max(0, p.l / p.m) * p.s); } else D.scale.setScalar(0); D.updateMatrix(); pMesh.setMatrixAt(i, D.matrix); } pMesh.instanceMatrix.needsUpdate = true;
@@ -1313,13 +1358,14 @@ const camTick = dt => {
   if (locked && target) yaw += angDiff(Math.atan2(P.x - target.x, P.z - target.z), yaw) * Math.min(1, dt * 4.5);
   pitch = clamp(pitch, -.12, 1.15); const big = boss && boss.awake, dd = big ? 10.5 : duel ? 6.4 : 5.9, k = Math.min(1, dt * 14);
   look.x = look.x === undefined ? P.x : lerp(look.x, P.x, k); look.z = look.z === undefined ? P.z : lerp(look.z, P.z, k); look.y = look.y === undefined ? P.y : lerp(look.y, P.y + P.hop * .5, k); look.d = lerp(look.d || 6.8, dd, Math.min(1, dt * 2));
+  if (inTown()) { const l = CITY.camDist(look.x, look.y + 1.6, look.z, Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch), dd); if (l < look.d) look.d = l; }
   const h = Math.cos(pitch) * look.d; shake = Math.max(0, shake - dt * 1.3); const s = calm ? 0 : shake * .35, x = look.x + Math.sin(yaw) * h, z = look.z + Math.cos(yaw) * h;
   { const base = (vw < vh ? 66 : 50) + (calm ? 0 : (P.mv && P.mv.dash ? 7 : P.dodge > 0 ? 3 : 0) + (duel ? -3 : 0)); if (Math.abs(cam.fov - base) > .05) { cam.fov = lerp(cam.fov, base, Math.min(1, dt * 8)); cam.updateProjectionMatrix(); } }
   cam.position.set(x + rand(s, -s), Math.max(look.y + 1.6 + Math.sin(pitch) * look.d, height(x, z) + .5) + rand(s, -s), z); cam.lookAt(look.x, look.y + (big ? 2.1 : 1.6), look.z); sky.position.copy(cam.position);
 };
-const render = dt => { fx(dt); camTick(dt); sun.position.set(P.x + 32, P.y + 31, P.z + 22); sun.target.position.set(P.x, P.y, P.z); if (state !== 'title') hudTick(); present(); };
+const render = dt => { fx(dt); camTick(dt); if (inTown()) sun.position.set(P.x + sunDir.x * 120, P.y + sunDir.y * 120, P.z + sunDir.z * 120); else sun.position.set(P.x + 32, P.y + 31, P.z + 22); sun.target.position.set(P.x, P.y, P.z); if (state !== 'title') hudTick(); present(); };
 let last = 0, slow = 0, ratio = 1, lite = false;
-const thin = () => { if (lite) world.userData.grass.forEach(m => { m.count = Math.floor(m.count * .4); }); };
+const thin = () => { if (lite && inTown()) { CITY.lite(); sunFor(true); } if (lite) world.userData.grass.forEach(m => { m.count = Math.floor(m.count * .4); }); };
 const size = () => { vw = innerWidth; vh = innerHeight; ren.setPixelRatio(ratio); ren.setSize(vw, vh, false); if (post) post.size(vw * ratio, vh * ratio); cam.aspect = vw / vh; cam.fov = vw < vh ? 66 : 50; cam.updateProjectionMatrix(); };
 const frame = t => {
   requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; let dt = clamp(raw, 0, .05);
@@ -1335,43 +1381,70 @@ const unlock = () => { if (document.pointerLockElement) document.exitPointerLock
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 // Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
-const resume = (grab = true) => { talking = null; bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
+const resume = (grab = true) => { talking = null; if (MAPS.isOpen) MAPS.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
+const useStone = () => { // the first click wakes it, then the list opens. After that the list opens straight away
+  if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
+};
+const wayMenu = () => { state = 'pause'; unlock(); guardOn(false); showPanel('Waystone', `<p>${S.way.length > 1 ? 'Choose where to teleport.' : 'Unlock more waystones and you can teleport between them.'}</p>` + ['town', 0, 1, 2, 3].filter(id => id !== 'town' || CITY).map(id => { const has = S.way.includes(id), here = id === wayId(); return `<div class="ware"><div>${wayName(id)}<small>${has ? id === 'town' ? CITY.SUB : ISLES[id].sub : 'Go there and click its waystone to unlock it'}</small></div><button data-a="way-${id}" ${has && !here ? '' : 'disabled'}>${here ? 'You are here' : has ? 'Teleport' : 'Locked'}</button></div>`; }).join('') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Close</button></div>'); };
+const warp = id => { if (!S.way.includes(id) || id === wayId()) return; id === 'town' ? enter(S.isle, true) : enter(id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
+const openMap = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; document.body.classList.add('mapOn'); MAPS.show(); };
+const mapPhoto = (half, N) => { // the map's picture is the real place, photographed once from straight above without people
+  const k = new T.OrthographicCamera(-half, half, half, -half, 1, 400), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 }), px = new Uint8Array(N * N * 4), hid = [], hide = o => { if (o && o.visible) { o.visible = false; hid.push(o); } }; k.position.set(0, 150, 0); k.up.set(0, 0, -1); k.lookAt(0, 0, 0);
+  [hero, ...foes, ...npcs, ...party, ...(inTown() ? CITY.folk : [])].forEach(c => { hide(c.g); hide(c.mark); }); [sky, pMesh, trailM, inTown() ? null : world.userData.tam.g].forEach(hide); world.traverse(o => { if (o.isSprite || o.isPoints) hide(o); }); const f = scene.fog, sc = sun.shadow.camera, was = [sc.left, sc.right, sc.top, sc.bottom, sc.far], frame6 = v => { [sc.left, sc.right, sc.top, sc.bottom, sc.far] = v; sc.updateProjectionMatrix(); }, bg = ren.getClearColor(new T.Color()).clone(), al = ren.getClearAlpha();
+  const shoot = () => { const n = f.near, r = f.far; f.near = 5000; f.far = 6000; frame6([-half, half, half, -half, 900]); sun.position.copy(sunDir).multiplyScalar(420); sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld(); ren.setClearColor(inTown() ? 0x9cc7dc : ISLES[S.isle].fog, 1); ren.setRenderTarget(rt); ren.clear(); ren.render(scene, k); ren.readRenderTargetPixels(rt, 0, 0, N, N, px); ren.setRenderTarget(null); ren.setClearColor(bg, al); frame6(was); f.near = n; f.far = r; }; inTown() ? CITY.daylight(P, shoot) : shoot(); rt.dispose(); hid.forEach(o => { o.visible = true; });
+  const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), lut = Array.from({ length: 256 }, (_, i) => { const v = i / 255; return (v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055) * 255; });
+  for (let r = 0; r < N; r++) for (let q = 0, a = (N - 1 - r) * N * 4, b = r * N * 4; q < N * 4; q += 4) { im.data[b + q] = lut[px[a + q]]; im.data[b + q + 1] = lut[px[a + q + 1]]; im.data[b + q + 2] = lut[px[a + q + 2]]; im.data[b + q + 3] = 255; } x.putImageData(im, 0, 0); return cv;
+};
 const shop = () => {
   state = 'pause'; unlock(); P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); const w = (t, d, a, c, ok = 1) => `<div class="ware"><div>${t}<small>${d}</small></div><button data-a="${a}" ${ok && S.coin >= c ? '' : 'disabled'}>${ok ? c + ' coins' : 'Finished'}</button></div>`;
   const w2 = c => `<div class="ware"><div>${c.name}<small>In your party. They go home to ${ISLES[c.d.isle].name} if you part ways</small></div><button data-a="bye-${c.d.id}">Part ways</button></div>`;
   showPanel("Tam's stall", `<p>Rest by the fire, you're fully healed. You have ${S.coin} coins.</p>` + w(S.blade < 6 ? 'Hone blade to +' + (S.blade + 1) : 'Blade +6', `Raises attack from ${atk()} to ${atk() + (S.blade < 6 ? 6 : 0)}`, 'blade', bladeCost(), S.blade < 6) + w('Tonic', `Restores nearly half your health. You carry ${S.tonic} of 9`, 'tonic', 15, S.tonic < 9)
-    + party.map(c => w2(c)).join('') + (S.open ? `<div class="ware" style="display:block">Travel<div class="row" style="margin-top:8px">${ISLES.slice(0, Math.min(4, S.open + 1)).map((I, i) => `<button data-a="go${i}" ${i === S.isle ? 'disabled' : ''}>${I.name}</button>`).join('')}</div></div>` : '') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Leave</button></div>');
+    + party.map(c => w2(c)).join('') + (S.open ? `<div class="ware" style="display:block">Travel<div class="row" style="margin-top:8px">${ISLES.slice(0, Math.min(4, S.open + 1)).map((I, i) => `<button data-a="go${i}" ${i === S.isle ? 'disabled' : ''}>${I.name}</button>`).join('')}</div></div>` : '') + (CITY ? `<div class="ware"><div>${CITY.NAME}<small>The starting city, with shops, an inn and work for adventurers</small></div><button data-a="town">Go back</button></div>` : '') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Leave</button></div>');
 };
-const enter = i => {
+let townNpc = null, shopOpen = null;
+const sunFor = town => { // the city needs shadows from tall buildings, the isles keep their own light
+  const c = sun.shadow.camera, r = town ? 58 : 32; Object.assign(c, { left: -r, right: r, top: r, bottom: -r, far: town ? 260 : 130 }); c.updateProjectionMatrix(); const n = town && !lite ? 4096 : 2048; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } sun.shadow.normalBias = town ? .07 : .04;
+  if (!town) { sunDir.set(.5, .45, .35).normalize(); sky.material.uniforms.k.value = 1; scene.fog.near = 26; scene.fog.far = 260; }
+};
+const X = { get S() { return S; }, sfx, bladeCost: () => bladeCost(), save: () => store(), heal: () => { P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); }, banner: (a, b, s) => banner(a, b, s), get shop() { return shopOpen; } };
+const townTalk = c => { state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; const [h, b] = CITY.talk(c, X); showPanel(h, b); };
+const townAct = a => { if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const p = CITY.act(a, X); if (!p) return resume(); talking = null; showPanel(p[0], p[1]); };
+const travel = () => { if (!S.open) { enter(0); return arrive(); } state = 'pause'; unlock(); showPanel('Where to?', `<p>The thread can take you to any isle you have opened.</p><div class="row">${ISLES.slice(0, Math.min(4, S.open + 1)).map((I, i) => `<button data-a="go${i}">${I.name}</button>`).join('')}<button data-a="resume">Stay</button></div>`); };
+const enter = (i, town = false) => {
+  S.town = town && !!CITY; sunFor(inTown());
   S.isle = i; if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; buildIsle(); thin(); Object.assign(P, { x: 0, z: 40, face: Math.PI, hp: maxHp(), en: 100, mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = 0; P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = 0; pitch = .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
+  if (inTown()) { Object.assign(P, CITY.SPAWN); P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.8, -1.8, -3.1][k], P.z + 1, Math.PI)); pitch = .02; CITY.tick(0, P); return; }
   for (let k = 0; k < 11; k++) spawnFoe(); if (S.open <= i) spawnBoss(); else portal.visible = true;
 };
-const arrive = () => { banner(ISLES[S.isle].name, ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
+const arrive = () => { if (inTown()) { banner(CITY.NAME, CITY.SUB, 3.6); say(party.length ? 'Shops are east of the clock tower. The isles are past the south gate, behind you.' : 'Linnet, the city guide, is waiting just ahead. The south gate is behind you.', 6); return store(); } banner(ISLES[S.isle].name, ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
 const interact = () => {
-  if (state !== 'play' || !near) return; if (near === 'shop') return shop(); if (near === 'npc') return dialog(nearNpc);
+  if (state !== 'play' || !near) return; if (near === 'stone') return useStone(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') return say(CITY.greet(townNpc), 4); if (near === 'gate') return travel(); if (near === 'shop') return shop(); if (near === 'npc') return dialog(nearNpc);
   if (S.isle < 3) { enter(S.isle + 1); arrive(); } else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${S.blade} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
 };
 const begin = () => { initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); lock(); };
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
+  if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a[4]); if (a.startsWith('t-')) return townAct(a); if (a === 'town') { enter(S.isle, true); resume(); return arrive(); }
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
   if (a === 'skills') return skillTree(); if (a.startsWith('node')) return skillTree(+a[4], a); if (a.startsWith('learn')) return learn(+a[5]);
-  if (a === 'resume') resume(); if (a === 'brave') { if (boss) boss.brave = true; resume(); } if (a === 'revive') { enter(S.isle); resume(); }
+  if (a === 'resume') resume(); if (a === 'brave') { if (boss) boss.brave = true; resume(); } if (a === 'revive') { enter(S.isle, S.town); resume(); }
+  if (a === 'map') { resume(false); return openMap(); }
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
   if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
   if (a === 'blade' && S.coin >= bladeCost() && S.blade < 6) { S.coin -= bladeCost(); S.blade++; sfx.parry(); store(); shop(); }
   if (a === 'tonic' && S.coin >= 15 && S.tonic < 9) { S.coin -= 15; S.tonic++; sfx.coin(); store(); shop(); }
-  if (a.startsWith('go')) { enter(+a[2]); resume(); arrive(); } if (a === 'fresh') { S = newSave(); enter(0); drawArts(); resume(); arrive(); }
+  if (a.startsWith('go')) { enter(+a[2]); resume(); arrive(); } if (a === 'fresh') { S = newSave(); enter(0, true); drawArts(); resume(); arrive(); }
 };
 const mute = () => { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; };
 const bindInput = () => {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
+    if (MAPS.isOpen) return MAPS.key(e);
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (/^Digit[1-4]$/.test(k)) art(+k[5] - 1);
-    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: mute, KeyJ: slash, KeyK: () => skillTree(), Escape: pause, KeyP: pause }[k]; f && f();
+    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyJ: slash, KeyK: () => skillTree(), Escape: pause, KeyP: pause }[k]; f && f();
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') guardOn(false); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; guardOn(false); });
@@ -1380,7 +1453,7 @@ const bindInput = () => {
   let drag = null; const turn = (x, y, s) => { if (!locked) yaw -= x * s; pitch += y * s; };
   view.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') { if (!touch) { touch = true; setTouch(); } skipCine(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
-    if (touch) { touch = false; setTouch(); } if (skipCine() || state !== 'play') return; view.focus(); if (!document.pointerLockElement) lock(); if (e.button === 0) slash(); if (e.button === 2) guardOn(true);
+    if (touch) { touch = false; setTouch(); } if (skipCine() || state !== 'play') return; view.focus(); if (!document.pointerLockElement) lock(); if (e.button === 0) near === 'stone' && !nearest(7) && Math.cos(yaw - Math.atan2(P.x - stone.x, P.z - stone.z)) > .4 ? interact() : slash(); if (e.button === 2) guardOn(true);
   });
   addEventListener('pointerup', e => { if (e.button === 2) guardOn(false); if (drag && drag.id === e.pointerId) drag = null; });
   addEventListener('pointermove', e => {
@@ -1393,14 +1466,14 @@ const bindInput = () => {
   const on = (id, f, up) => { $(id).onpointerdown = e => { e.preventDefault(); f(); }; if (up) $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = up; };
   on('pA', slash); on('pD', dodge); on('pG', () => guardOn(true), () => guardOn(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('prompt').onclick = interact;
   addEventListener('resize', size); $('play').onclick = begin; let sure = false;
-  $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave(); enter(0); begin(); };
+  $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave(); enter(0, true); begin(); };
 };
 const start = d => {
   try { ren = new T.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return fail('This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration, then reload.'); }
   T.ColorManagement.enabled = true; ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ratio = Math.min(devicePixelRatio || 1, 1.75);
   scene = new T.Scene(); scene.fog = new T.Fog(0xffffff, 26, 260); cam = new T.PerspectiveCamera(56, 1, .1, 900); hemi = new T.HemisphereLight(0xffffff, 0x88aa77, .6); sun = new T.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; scene.add(hemi, sun, sun.target);
-  sky = new T.Mesh(new T.SphereGeometry(600, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b;varying vec3 p;void main(){vec3 n=normalize(p);float s=max(dot(n,normalize(vec3(.5,.45,.35))),0.);gl_FragColor=vec4(mix(b,a,smoothstep(-.05,.6,n.y))+vec3(1.,.82,.55)*(pow(s,500.)*5.+pow(s,60.)*.35+pow(s,7.)*.28),1.);\n#include <encodings_fragment>\n}' })); sky.renderOrder = -1; scene.add(sky);
+  sky = new T.Mesh(new T.SphereGeometry(600, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() }, s: { value: sunDir }, k: { value: 1 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b,s;uniform float k;varying vec3 p;void main(){vec3 n=normalize(p);float q=max(dot(n,s),0.);gl_FragColor=vec4(mix(b,a,smoothstep(-.05,.6,n.y))+mix(vec3(.55,.7,1.),vec3(1.,.82,.55),smoothstep(.2,.5,k))*(pow(q,500.)*5.*max(k,.35)+pow(q,60.)*.35*k+pow(q,7.)*.28*k),1.);\n#include <encodings_fragment>\n}' })); sky.renderOrder = -1; scene.add(sky);
   pMesh = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshBasicMaterial(), PN); pMesh.frustumCulled = false; for (let i = 0; i < PN; i++) pMesh.setColorAt(i, new T.Color(0xffffff)); scene.add(pMesh);
   const tg = new T.BufferGeometry(); tg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(78), 3)); tg.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(78), 3)); const ix = []; for (let i = 0; i < 12; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); tg.setIndex(ix); trailM = new T.Mesh(tg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false, fog: false })); trailM.frustumCulled = false; scene.add(trailM);
   G('wring', () => new T.RingGeometry(.86, 1, 56)); { // a small painted room for metal to reflect
@@ -1409,9 +1482,12 @@ const start = d => {
   try { post = ren.capabilities.isWebGL2 && ren.extensions.get('EXT_color_buffer_float') ? makePost() : null; } catch (e) { post = null; }
   const kit = { scene, S_M, height, dirt: () => ISLES[S.isle].path, view: () => ({ x: P.x, z: P.z, lite }), thud: e => { dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } }, glass: e => { const n = e === hero ? 1 : clamp(1.2 - dist(e, P) / 22, 0, 1); if (n > .05) { noise(.16, 5200, .3 * n, .8); noise(.5, 7600, .12 * n, 2); for (let i = 0; i < 9; i++) tone(rand(5200, 1900), rand(.3, .12), 'sine', .045 * n, undefined, i * .055 + rand(.04)); } },
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (BOAR) BOAR.init(kit);
+  if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
   hero = makeFolk(HERO); scene.add(hero.g);
-  load(d); size(); enter(S.isle); bindInput(); $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys };
+  WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
+  MAPS.init({ get stone() { return stone; }, CITY, ISLES, CAMP, ARENA, P, inTown, standing, small: () => touch || lite, get S() { return S; }, get foes() { return foes; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
+  load(d); size(); enter(S.isle, S.town); bindInput(); $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; requestAnimationFrame(frame);
+  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, travel, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
 else { const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ save: hasSave ? S : null })); if (hot && hot.ready) hot.ready(d => start(d || {})); else start((hot && hot.data) || {}); }
