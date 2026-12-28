@@ -1,0 +1,47 @@
+// Everyone else in Skyloom shares the main character's build and face. folk-data.js holds the bodies (men and women, near and crowd versions) taken from his sculpt.
+//   const f = FOLK.body(T, o, light)   geometry in the person's own colours, plus the joints it hangs on
+//   FOLK.head(T, o, light)             { geo, tex(mood), mat }
+window.FOLK = window.FOLK_DATA && window.heroFace ? (() => {
+  const { meta } = FOLK_DATA, raw = Uint8Array.from(atob(FOLK_DATA.bin), c => c.charCodeAt(0)).buffer, JO = ['hp', 'sp', 'hd', 'aL', 'eL', 'aR', 'eR', 'lL', 'kL', 'fL', 'lR', 'kR', 'fR'], KN = { hide: 0, fur: 1, cloth: 2 };
+  const smooth = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const shoulder = o => .162 - (o.lash ? .017 : 0) + .15 * Math.max(-.05, (o.wide || 1) - 1);
+  // what this person wears
+  const wear = o => { const h = hash(o.id), fighter = !!o.weapon, w = new Set(['base', fighter || o.pad || h % 3 === 0 ? 'boots' : 'shoes']); if (o.pad) w.add('pads'); if (fighter || o.pad) w.add('bracers'); if (fighter) w.add('strap').add('pouches'); if (o.apron) w.add('apron'); else if (h % 4 === 1 || (o.weapon && o.lining)) w.add('vest'); if (!fighter && h % 5 === 2) w.add('pouches'); return w; };
+  const bodies = {};
+  const body = (T, o, light) => {
+    const key = o.id + (light ? 1 : 0); if (bodies[key]) return bodies[key];
+    const on = wear(o), c = new T.Color(), h = hash(o.id), lea = o.leather || [0x5a3a2a, 0x6b4a33, 0x4a342a][h % 3], rich = x => { c.set(x); return c.setRGB(Math.pow(c.r, 1.35), Math.pow(c.g, 1.35), Math.pow(c.b, 1.35)).getHex(); }, mul = (x, k) => c.set(x).multiplyScalar(k).getHex(), wide = Math.max(-.05, (o.wide || 1) - 1), dx = .15 * wide;
+    const col = { skin: rich(o.skin), coat: o.coat, sleeve: h % 3 ? 0xe6dac0 : mul(o.coat, 1.2), legs: o.legs, belt: lea, trim: o.trim, boot: mul(lea, 1.25), lace: 0xcbb994, lining: o.lining || mul(o.coat, .62), cream: 0xd8c8a4 };
+    const kind = { skin: null, coat: 'cloth', sleeve: 'cloth', legs: 'cloth', belt: 'hide', trim: 'cloth', boot: 'hide', lace: 'cloth', lining: 'cloth', cream: 'cloth' };
+    const P = [], N = [], C = [], D = [], SI = [], SW = [], I = []; let base = 0;
+    for (const r of meta.sets[(o.lash ? '1' : '0') + (light ? '1' : '0')]) {
+      if (!on.has(r.g)) continue; const p = new Int16Array(raw, r.o[0], r.n * 3), n = new Int8Array(raw, r.o[1], r.n * 3), a = new Uint8Array(raw, r.o[2], r.n), si = new Uint8Array(raw, r.o[3], r.n * 4), sw = new Uint8Array(raw, r.o[4], r.n * 4), ix = new Uint16Array(raw, r.o[5], r.i);
+      const metal = r.g === 'pads' && o.pad > 1; c.set(metal ? 0x9aa6b2 : r.g === 'pads' ? mul(lea, 1.5) : col[r.c]); const d = [0, 0, 0, 0], k = kind[r.c]; if (metal) d[0] = .4; else if (!k) d[0] = .05; else d[KN[r.g === 'pads' ? 'hide' : k]] = k === 'cloth' && r.g !== 'pads' ? .6 : .8;
+      for (let i = 0; i < r.n; i++) {
+        let x = p[i * 3] / 20000, y = p[i * 3 + 1] / 20000, z = p[i * 3 + 2] / 20000; const s = Math.sign(x), up = smooth(.86, 1.02, y); x += s * dx * smooth(0, .15, Math.abs(x)) * up + x * wide * .5 * (1 - up); if (Math.abs(x) < .2) z *= 1 + wide * .8 * smooth(.8, 1, y) * smooth(1.42, 1.25, y); if (wide > .1 && z > 0 && Math.abs(x) < .16) z += (wide - .06) * .35 * Math.exp(-Math.pow((y - 1.03) / .13, 2)) * smooth(0, .08, z);
+        if (r.g === 'apron') z += .034 * smooth(.56, .84, y) * smooth(1.16, 1.02, y) + .030 * smooth(.62, .78, y) * smooth(.98, .88, y) + Math.max(0, (o.tails || 0) - .2) * .42 * smooth(.86, .60, y); P.push(x, y, z); N.push(n[i * 3] / 127, n[i * 3 + 1] / 127, n[i * 3 + 2] / 127); const q = a[i] / 230, w = 1 - q; C.push(c.r * q, c.g * Math.max(0, q - w * .10), c.b * Math.max(0, q - w * .12)); D.push(...d); for (let j = 0; j < 4; j++) { SI.push(si[i * 4 + j]); SW.push(sw[i * 4 + j] / 255); }
+      }
+      for (let i = 0; i < r.i; i += 3) { if (r.g === 'pads' && o.pad === 1 && p[ix[i] * 3] < 0) continue; I.push(ix[i] + base, ix[i + 1] + base, ix[i + 2] + base); } base += r.n;
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('dk', new T.Float32BufferAttribute(D, 4)); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(SW, 4)); g.setIndex(I);
+    g.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 2.4); g.boundingBox = new T.Box3(new T.Vector3(-1, 0, -1), new T.Vector3(1, 2.2, 1)); g.userData.keep = true;
+    return bodies[key] = g;
+  };
+  // where each joint sat while the body was sculpted (arms held out to the side)
+  const rest = (T, o) => { const M = (x, y, z, r) => { const m = new T.Matrix4().makeRotationZ(r || 0); m.setPosition(x, y, z); return m; }, X = shoulder(o), out = {}; out.hp = M(0, .9, 0); out.sp = M(0, 1, 0); out.hd = M(0, 1.47, 0); for (const [n, s] of [['L', 1], ['R', -1]]) { out['a' + n] = M(s * X, 1.362, -.012, s * .72); out['e' + n] = out['a' + n].clone().multiply(M(0, -.262, 0)); out['l' + n] = M(s * .088, .9, 0); out['k' + n] = M(s * .088, .49, 0); out['f' + n] = M(s * .088, .085, 0); } return JO.map(n => out[n].invert()); };
+  const heads = {}, pics = {}; let relief = null;
+  const headGeo = (T, o, light) => { const k = (o.lash ? '1' : '0') + (light ? '1' : '0'); if (heads[k]) return heads[k]; const r = meta.heads[k], g = new T.BufferGeometry(), p = new Int16Array(raw, r.o[0], r.n * 3), n = new Int8Array(raw, r.o[1], r.n * 3), u = new Uint16Array(raw, r.o[2], r.n * 2); g.setAttribute('position', new T.BufferAttribute(Float32Array.from(p, v => v / 100000), 3)); g.setAttribute('normal', new T.BufferAttribute(Float32Array.from(n, v => v / 127), 3)); g.setAttribute('uv', new T.BufferAttribute(Float32Array.from(u, v => v / 65535), 2)); g.setIndex(new T.BufferAttribute(new Uint16Array(raw, r.o[3], r.i), 1)); g.userData.keep = true; return heads[k] = g; };
+  const hairs = {}, hair = (T, o, light, kind) => { const k = o.id + (kind || '') + (light ? 1 : 0); if (hairs[k]) return hairs[k]; const r = meta.hair[(kind || o.style || 'tousle') + (light ? 1 : 0)], g = new T.BufferGeometry(), p = new Int16Array(raw, r.o[0], r.n * 3), n = new Int8Array(raw, r.o[1], r.n * 3), a = new Uint8Array(raw, r.o[2], r.n), c = new T.Color(o.hair), C = new Float32Array(r.n * 3), D = new Float32Array(r.n * 4); for (let i = 0; i < r.n; i++) { const q = a[i] / 200; C[i * 3] = c.r * q; C[i * 3 + 1] = c.g * q * (.94 + .06 * q); C[i * 3 + 2] = c.b * q * (.90 + .10 * q); D[i * 4] = .05; } const P = Float32Array.from(p, v => v / 100000); if (kind === 'beard') { const l = [.7, 1.05, 1.45][o.id.length % 3]; for (let i = 1; i < P.length; i += 3) if (P[i] < .018) P[i] = .018 + (P[i] - .018) * l; } g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(Float32Array.from(n, v => v / 127), 3)); g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setAttribute('dk', new T.BufferAttribute(D, 4)); g.setIndex(new T.BufferAttribute(new Uint16Array(raw, r.o[3], r.i), 1)); g.userData.keep = true; return hairs[k] = g; };
+  const MOOD = { open: 'calm', shut: 'shut', hurt: 'shut', happy: 'grin', fierce: 'shout' };
+  const tex = (T, o, mood, light) => { const m = MOOD[mood] || 'calm', k = o.id + m, N = light ? 256 : 512; if (pics[k]) return pics[k]; const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'); x.scale(N / 1024, N / 1024); heroFace(x, m, o); const t = new T.CanvasTexture(cv); t.flipY = false; t.anisotropy = 4; return pics[k] = t; };
+  const skin = (T, o, light) => {
+    if (!relief) { relief = new T.Texture(); relief.flipY = false; const i = new Image(); i.onload = () => { relief.image = i; relief.needsUpdate = true; }; i.src = HERO_DATA.tex.face; }
+    const m = new T.MeshToonMaterial({ map: tex(T, o, 'open', light) }); m.color.setScalar(FOLK_TONE); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <output_fragment>', 'float hot = 0.; float rl = pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 3.); outgoingLight += diffuseColor.rgb * rl * .22;\n#include <output_fragment>'); }; heroSkin(T, m, relief, .012, true); return m;
+  };
+  let FOLK_TONE = .92;
+  // the drawn outline sits a little behind the shape, so it runs round the silhouette and not between every lock or fold
+  const line = (T, c, back, w = 1) => { const m = new T.MeshBasicMaterial({ color: c, side: T.BackSide }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n float od = -(modelViewMatrix * vec4(position, 1.)).z; transformed += normalize(normal) * clamp(od * .0011, .0014, .011) * ${w.toFixed(3)};`).replace('#include <project_vertex>', `#include <project_vertex>\n mvPosition.xyz *= 1. + ${back.toFixed(4)} / max(-mvPosition.z, .05); gl_Position = projectionMatrix * mvPosition;`); }; m.customProgramCacheKey = () => 'folkline' + back + w; return m; };
+  const lines = {}, hairLine = (T, o) => lines[o.hair] = lines[o.hair] || line(T, new T.Color(o.hair).multiplyScalar(.22), .022, .75), farLine = T => line(T, 0x1c1216, .014);
+  return { hairLine, farLine, body, rest, hair, headGeo, tex, skin, shoulder, joints: JO, HR: meta.HR };
+})() : null;

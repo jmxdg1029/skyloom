@@ -62,9 +62,9 @@ const ARTS = [
 const RANKS = 3; // each rank after the first adds 20% damage and takes 10% off the cooldown
 // a/b: arm pitch, arm yaw, body twist, blade tilt at the start and end of the swing
 const MOVES = {
-  s1: { dur: .4, hits: [[.15, 2.9, 2.4, 1]], lunge: 3.5, a: [-1.7, -1.5, -.7, 0], b: [-1.35, 1.4, .6, 0], next: 's2' },
-  s2: { dur: .4, hits: [[.15, 2.9, 2.4, 1.1]], lunge: 3.5, a: [-1.3, 1.5, .7, 0], b: [-1.8, -1.5, -.6, 0], next: 's3' },
-  s3: { dur: .56, hits: [[.24, 3.3, 1.8, 1.8]], lunge: 5, a: [-3.3, -.1, -.2, .4], b: [-.6, .1, .3, 0], next: 's1', heavy: 1 },
+  s1: { dur: .47, hits: [[.17, 2.9, 2.4, 1.17]], lunge: 3.5, a: [-1.7, -1.5, -.7, 0], b: [-1.35, 1.4, .6, 0], next: 's2' },
+  s2: { dur: .47, hits: [[.17, 2.9, 2.4, 1.29]], lunge: 3.5, a: [-1.3, 1.5, .7, 0], b: [-1.8, -1.5, -.6, 0], next: 's3' },
+  s3: { dur: .66, hits: [[.27, 3.3, 1.8, 2.1]], lunge: 5, a: [-3.3, -.1, -.2, .4], b: [-.6, .1, .3, 0], next: 's1', heavy: 1 },
   art0: { dur: .62, hits: [[.22, 4.8, 3.6, 2.4]], lunge: 3, a: [-1.6, -1.9, -1.2, 0], b: [-1.5, 1.9, 1.2, 0], heavy: 1, wave: 4.8 },
   art1: { dur: .5, hits: [], lunge: 24, dash: 2.6, safe: 1, a: [-1.4, -.4, -.5, 0], b: [-1.57, 0, .1, 0], heavy: 1 },
   art2: { dur: 1.05, hits: [[.15, 3.8, 7, 1.1], [.38, 3.8, 7, 1.1], [.61, 3.8, 7, 1.1], [.86, 4.4, 7, 1.7]], lunge: 2.5, spin: 3, a: [-1.5, 1.2, 0, 0], b: [-1.5, 1.2, 0, 0], heavy: 1 },
@@ -167,7 +167,7 @@ const TX = name => TX[name] || (TX[name] = (() => { // four greyscale textures p
 })());
 // Adds colour grain, relief, a soft sheen and a light rim to a Lambert material. k is a surface name, or 'attr' to read it per vertex.
 const detail = (mat, { map = 'char', k = 'hide', sc = 3, st = .8, bp = .012, gl = [18, .1], rim = .2, fill = .08, up = false, lf = false, toon = false }) => {
-  mat.defines = Object.assign({}, mat.defines, k === 'attr' && { DK: '' }, up && { UPR: '' }, lf && { LFQ: '' }, toon && { TOON: '' }); mat.userData.d = 1;
+  mat.defines = Object.assign({}, mat.defines, k === 'attr' && { DK: '' }, up && { UPR: '' }, lf && { LFQ: '' }, toon && { TOON: '' }, toon === 2 && { TOON2: '' }); mat.userData.d = 1;
   mat.onBeforeCompile = sh => {
     const w = [0, 0, 0, 0]; if (k !== 'attr') w[KIND[k]] = 1;
     Object.assign(sh.uniforms, { uD: { value: TX(map) }, uK: { value: new T.Vector4(...w) }, uP: { value: new T.Vector4(sc, st, bp, rim) }, uG: { value: new T.Vector3(...gl, fill) } });
@@ -201,7 +201,11 @@ const detail = (mat, { map = 'char', k = 'hide', sc = 3, st = .8, bp = .012, gl 
       }
       ` + sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', T.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );', `float dotNL = saturate(dot(geometry.normal, directLight.direction));
       #ifdef TOON
+        #ifdef TOON2
+          dotNL = .12 * dotNL + .60 * smoothstep(-.10, .55, dot(geometry.normal, directLight.direction)); // sculpted people: a soft roll into shade
+        #else
         dotNL = .1 * dotNL + .62 * smoothstep(.0, .07, dot(geometry.normal, directLight.direction)); // two clean tones
+        #endif
       #endif`)).replace('#include <color_fragment>', `#include <color_fragment>
       dw = pow(abs(normalize(vDn)), vec3(4.)); dw /= dw.x + dw.y + dw.z;
       #ifdef DK
@@ -413,7 +417,8 @@ const buildIsle = () => {
 /* ---------- Characters ---------- */
 const cat = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 /* ---------- Anime heads: one skull surface shared by skin, painted face and hair ---------- */
-const HR = [[0, .013, .074, .046], [.01, .029, .08, .022], [.03, .049, .082, -.012], [.055, .064, .083, -.045], [.085, .0755, .084, -.072], [.115, .082, .085, -.09], [.15, .085, .084, -.1], [.18, .082, .076, -.098], [.21, .069, .056, -.082], [.235, .043, .028, -.052], [.25, .004, -.008, -.016]]; // height, half width, front, back
+const FOLK = window.FOLK; // folk.js: the hero's build and face for everyone else
+const HR = FOLK ? FOLK.HR : [[0, .013, .074, .046], [.01, .029, .08, .022], [.03, .049, .082, -.012], [.055, .064, .083, -.045], [.085, .0755, .084, -.072], [.115, .082, .085, -.09], [.15, .085, .084, -.1], [.18, .082, .076, -.098], [.21, .069, .056, -.082], [.235, .043, .028, -.052], [.25, .004, -.008, -.016]]; // height, half width, front, back
 const headPt = (a, y, off = 0) => {
   let i = 0; while (i < HR.length - 2 && HR[i + 1][0] < y) i++; const at = k => HR[clamp(k, 0, HR.length - 1)], t = clamp((y - HR[i][0]) / (HR[i + 1][0] - HR[i][0]), 0, 1), [w, zf, zb] = [1, 2, 3].map(q => cat(at(i - 1)[q], at(i)[q], at(i + 1)[q], at(i + 2)[q], t));
   const s = Math.sin(a), k = Math.cos(a), f = k > 0 ? .88 : 1, x = Math.max(.002, w) * Math.sign(s) * Math.pow(Math.abs(s), f), z = (zf + zb) / 2 + (zf - zb) / 2 * Math.sign(k) * Math.pow(Math.abs(k), f), n = k > 0 ? .0125 * Math.exp(-Math.pow(x / .0075, 2)) * Math.exp(-Math.pow((y - .064) / (y < .064 ? .008 : .02), 2)) : 0;
@@ -449,10 +454,11 @@ const faceC = {}, faceTex = (o, mood) => faceC[o.id + mood] || (faceC[o.id + moo
 const inkM = c => { const m = new T.MeshBasicMaterial({ color: c, side: T.BackSide }); m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float od = -(modelViewMatrix * vec4(position, 1.)).z; transformed += normalize(normal) * clamp(od * .0011, .0014, .011);'); }; return m; };
 // People: a jointed body with smooth-blended poses. pose(speed, dt, action) drives everything.
 function makeFolk(o) {
+  const SK = FOLK && o.id !== 'hero', far = SK && sculpt.light, OWN = /^(hips|torso|ears|(arm|fore|thigh|shin|foot)[LR])$/; // SK: body and head come from folk.js, so the parts in OWN are not built
   const g = new T.Group(), b = group(g), mats = [], K = 'folk' + o.id, J = {}, tint = (c, k) => new T.Color(c).multiplyScalar(k).getHex(), keep = m => { mats.push(m); return m; };
-  const vc = keep(S_M(0xffffff, { vertexColors: true, side: T.DoubleSide, up: true, sc: 6.5, st: .2, bp: 0, gl: [40, .04], rim: .42, fill: .1, toon: true }));
+  const vc = keep(S_M(0xffffff, { vertexColors: true, side: T.DoubleSide, up: true, sc: 6.5, st: .2, bp: 0, gl: [40, .04], rim: .42, fill: .1, toon: SK ? 2 : true }));
   const inkMat = inkM(0x1c1216), ink = m => { const q = new T.Mesh(m.geometry, inkMat); m.add(q); return m; };
-  const part = (p, k, f, def = 'cloth', sx = 1, sz = sx) => ink(add(p, sculpt(K + k, f, def), vc, 0, 0, 0, sx, 1, sz));
+  const part = (p, k, f, def = 'cloth', sx = 1, sz = sx) => SK && OWN.test(k) ? null : ink(add(p, sculpt(K + k, f, def), vc, 0, 0, 0, sx, 1, sz));
   const jt = (n, p, x, y, z) => { const q = group(p, x, y, z); q.rotation.order = 'YXZ'; q.t = [0, 0, 0]; J[n] = q; return q; };
   const wd = o.wide || 1, coat = o.coat, hi = tint(coat, 1.25), lea = o.leather || 0x5a3a2a, leh = tint(lea, 1.4), brass = 0xc79a4a, sk = o.skin, sh = new T.Color(sk).multiply(new T.Color(1, .8, .74)).getHex(), hr = o.hair, hh = tint(hr, 1.16), hd0 = tint(hr, .6);
   const hp = jt('hp', b, 0, .9, 0); part(hp, 'hips', ({ loft }) => loft([[0, -.1, 0, .1, .09], [0, -.03, 0, .15 * wd, .115], [0, .06, 0, .148 * wd, .11], [0, .12, 0, .14 * wd, .105]], o.legs, o.legs, 18), 'cloth', .86);
@@ -468,18 +474,19 @@ function makeFolk(o) {
     if (o.apron) { loft.tex = 'cloth'; loft([[0, .3, .13, .09, .012], [0, .1, .14, .13, .014], [0, -.1, .15, .16, .014], [0, -.38, .17, .17, .008]], 0xd8c8a4, 0xc4b087, 14); }
   }, 'cloth', .93, .9);
   // coat tails: six panels that trail behind the legs
-  const len = o.tails === undefined ? .44 : o.tails, tails = [.46, -.46, 1.5, -1.5, 2.6, -2.6].map((a, i) => { const p = group(hp, Math.sin(a) * .122 * wd, .055, Math.cos(a) * .09); p.rotation.y = a; const q = group(p); q.a = a; part(q, 'tail' + (i >> 1), ({ loft }) => { loft([[0, .01, 0, .074, .013], [0, -len * .3, .02, .09, .013], [0, -len * .7, .045, .1, .011], [0, -len, .05, .096, .008]], coat, o.id === 'hero' ? coat : o.lining || coat, 14, 4); loft([[0, -len * .955, .058, .098, .004], [0, -len * 1.0, .059, .098, .004]], o.trim, o.trim, 10); }); return q; });
+  const len = o.tails === undefined ? .44 : o.tails, tails = [.46, -.46, 1.5, -1.5, 2.6, -2.6].map((a, i) => { const p = SK ? group(hp, Math.sin(a) * (.128 + .15 * (wd - 1)), .085, Math.cos(a) * (.104 + .12 * (wd - 1)) - .004) : group(hp, Math.sin(a) * .122 * wd, .055, Math.cos(a) * .09); p.rotation.y = a; const q = group(p); q.a = a; part(q, 'tail' + (i >> 1), ({ loft }) => { loft([[0, .01, 0, .074, .013], [0, -len * .3, .02, .09, .013], [0, -len * .7, .045, .1, .011], [0, -len, .05, .096, .008]], coat, o.id === 'hero' ? coat : o.lining || coat, 14, 4); loft([[0, -len * .955, .058, .098, .004], [0, -len * 1.0, .059, .098, .004]], o.trim, o.trim, 10); }); return q; });
 
-  const hd = jt('hd', sp, 0, .478, 0), Y0 = .012; hd.scale.setScalar(1.14);
-  const hg = group(hd, 0, Y0, 0); hg.scale.set(1.03, .955, 1); const warp = s => { s = s * 2 - 1; return Math.PI * s * (.45 + .55 * Math.abs(s)); };
+  const hd = jt('hd', sp, 0, SK ? .47 : .478, 0), Y0 = .012; if (!SK) hd.scale.setScalar(1.14);
+  const hg = group(hd, 0, Y0, 0); if (!SK) hg.scale.set(1.03, .955, 1); const warp = s => { s = s * 2 - 1; return Math.PI * s * (.45 + .55 * Math.abs(s)); };
+  let mood = 'open', feel; if (SK) { const m = keep(FOLK.skin(T, o, far)), q = add(hd, FOLK.headGeo(T, o, far), m, 0, 0, 0, 1); if (!far) ink(q); const hl = FOLK.hairLine(T, o); for (const kd of o.beard ? ['', 'beard'] : ['']) { const q = add(hd, FOLK.hair(T, o, far, kd), vc, 0, 0, 0, 1); q.add(new T.Mesh(q.geometry, hl)); } feel = k => { if (k !== mood) { mood = k; m.map = FOLK.tex(T, o, k, far); } }; } else {
   const sk0 = add(hg, skin3(K + 'skull', 88, 52, warp, t => t * .25, () => 0, sk), vc, 0, 0, 0, 1); ink(sk0);
   const faceM = new T.MeshLambertMaterial({ map: faceTex(o, 'open'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, emissive: 0xffffff, emissiveIntensity: .3 }); faceM.emissiveMap = faceM.map;
-  add(hg, skin3('facepatch', 60, 48, t => (t * 2 - 1) * 1.2, t => .006 + t * .186, () => .0012, 0xffffff, true), faceM, 0, 0, 0, 1).castShadow = false; let mood = 'open'; const feel = k => { if (k !== mood) { mood = k; faceM.map = faceM.emissiveMap = faceTex(o, k); } };
+  add(hg, skin3('facepatch', 60, 48, t => (t * 2 - 1) * 1.2, t => .006 + t * .186, () => .0012, 0xffffff, true), faceM, 0, 0, 0, 1).castShadow = false; feel = k => { if (k !== mood) { mood = k; faceM.map = faceM.emissiveMap = faceTex(o, k); } }; }
   part(hg, 'ears', ({ loft, ell }) => { loft.tex = 'skin'; [-1, 1].forEach(q => { loft([[q * .078, .078, -.004, .006, .008], [q * .086, .098, -.012, .009, .016], [q * .092, .12, -.02, .008, .016], [q * .09, .134, -.022, .003, .006]], sk, sh, 10); }); });
   // hair: broad tapered clumps that grow from the scalp and fall around the skull
-  part(hg, 'hair', ({ loft }) => {
+  if (!SK || o.braid || o.style === 'bun') part(hg, 'hair', ({ loft }) => {
     loft.tex = 'skin'; const W = [.55, 1, 1.05, .82, .46, .03], wild = o.id.length;
-    const strand = (a, y, len, w, { out = .5, up = .1, g = .42, sw = 0, c1 = hd0, c2 = hh } = {}) => {
+    if (SK) loft.tex = 'skin'; const strand = SK ? () => {} : (a, y, len, w, { out = .5, up = .1, g = .42, sw = 0, c1 = hd0, c2 = hh } = {}) => {
       let p = headPt(a, y, .001), d = [Math.sin(a) * out + Math.cos(a) * sw, up, Math.cos(a) * out - Math.sin(a) * sw]; const pts = [];
       for (let k = 0; k < 6; k++) { pts.push([p[0], p[1], p[2], w * W[k], w * W[k] * .4]); const l = Math.hypot(...d) || 1; p = p.map((v, i) => v + d[i] / l * len / 5); d = [d[0] * .82, d[1] - g, d[2] * .82]; if (p[1] > .0 && p[1] < .245) { const az = Math.atan2(p[0], p[2] + .01), s = headPt(az, p[1], .0075 + w * .18), r = Math.hypot(p[0], p[2] + .01), R = Math.hypot(s[0], s[2] + .01); if (r < R) { p[0] *= R / r; p[2] = (p[2] + .01) * R / r - .01; } } }
       loft.ax = [Math.cos(a), 0, -Math.sin(a)]; loft(pts, c1, c2, 8, 3, true); loft.ax = null;
@@ -495,16 +502,16 @@ function makeFolk(o) {
     for (let i = 0; i < 7; i++) { const a = i * 2.4 + wild, j = jig(i + 3); strand(a, .236, st === 'tousle' ? .13 + j * .05 : short ? .07 : .1, st === 'tousle' ? .03 : .025, { out: .95, up: .32, g: st === 'tousle' ? .36 : .4, sw: .2 + j * .8, c1: hr }); }
     if (st === 'tousle') { strand(.35, .24, .1, .012, { out: .35, up: 1.2, g: .34, sw: .5, c1: hr }); if (o.braid) { for (let i = 0; i < 9; i++) { const y = .15 - i * .019; loft([[-.098 - (i % 2 ? .004 : -.004), y + .012, .034, .004, .004], [-.098 + (i % 2 ? .005 : -.005), y, .036, .0095, .008], [-.098 - (i % 2 ? .004 : -.004), y - .012, .034, .004, .004]], hh, hr, 8); } loft([[-.098, -.02, .034, .009, .009], [-.098, -.034, .034, .009, .009]], brass, brass, 10); loft([[-.098, -.034, .034, .007, .006], [-.098, -.052, .034, .009, .006], [-.098, -.078, .034, .001, .001]], hh, hr, 8); } }
     if (st === 'bun') { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; loft([[Math.cos(a) * .012, .232 + Math.sin(a) * .012, -.075, .01, .01], [Math.cos(a) * .046, .24 + Math.sin(a) * .046, -.1, .02, .018], [Math.cos(a + .7) * .034, .24 + Math.sin(a + .7) * .034, -.142, .018, .014], [Math.cos(a + 1.2) * .004, .24, -.152, .006, .005]], hh, hd0, 8); } loft([[-.05, .235, -.09, .005, .005], [.075, .285, -.115, .004, .004], [.11, .3, -.122, .009, .009]], o.trim, o.trim, 8); }
-    if (o.beard) for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) { const t = i / 8 * 2 - 1, a = t * (1.25 - r * .22), p = headPt(a, .028 - r * .008 + Math.abs(t) * .05, .001), l = (.075 + (1 - Math.abs(t)) * .06) * (1 - r * .12); loft.ax = [Math.cos(a), 0, -Math.sin(a)]; loft([[p[0], p[1], p[2], .013, .006], [p[0] * 1.03, p[1] - l * .4, p[2] + .012, .019, .009], [p[0] * .8, p[1] - l, p[2] + .004, .002, .002]], hd0, hh, 8, 3, true); loft.ax = null; }
+    if (o.beard && !SK) for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) { const t = i / 8 * 2 - 1, a = t * (1.25 - r * .22), p = headPt(a, .028 - r * .008 + Math.abs(t) * .05, .001), l = (.075 + (1 - Math.abs(t)) * .06) * (1 - r * .12); loft.ax = [Math.cos(a), 0, -Math.sin(a)]; loft([[p[0], p[1], p[2], .013, .006], [p[0] * 1.03, p[1] - l * .4, p[2] + .012, .019, .009], [p[0] * .8, p[1] - l, p[2] + .004, .002, .002]], hd0, hh, 8, 3, true); loft.ax = null; }
   });
-  ink(add(hg, skin3(K + 'scalp', 60, 16, warp, (t, a) => { const h = lerp(.03, .2, smooth((Math.cos(a) + .55) / 1.35)); return lerp(h, .25, t); }, t => .0035 + Math.sin(t * Math.PI) * .004, hr), vc, 0, 0, 0, 1));
+  if (!SK) ink(add(hg, skin3(K + 'scalp', 60, 16, warp, (t, a) => { const h = lerp(.03, .2, smooth((Math.cos(a) + .55) / 1.35)); return lerp(h, .25, t); }, t => .0035 + Math.sin(t * Math.PI) * .004, hr), vc, 0, 0, 0, 1));
   const pony = []; if (o.style === 'tail') { let p = group(hd, 0, .19, -.1); for (let i = 0; i < 5; i++) { part(p, 'pony' + i, ({ loft, ell }) => { const w = [.03, .046, .046, .036, .022, .003]; if (!i) ell(0, 0, .005, .034, .034, .02, o.trim); loft([[0, .015, 0, w[i], w[i]], [0, -.05, 0, (w[i] + w[i + 1]) / 2 + .003, (w[i] + w[i + 1]) / 2], [0, -.115, 0, w[i + 1], w[i + 1]]], hr, hh, 12); }, 'fur'); pony.push(p); p = group(p, 0, -.1, 0); } }
   const scarf = []; if (o.scarf) {
     part(sp, 'scarf', ({ loft }) => [[.405, .108, .036], [.45, .094, .032]].forEach(([y, r, w], k) => { const p = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * 6.283 + k; p.push([Math.sin(a) * r, y + Math.sin(a * 2 + k) * .012 - Math.cos(a) * .012, Math.cos(a) * r * .95 - .003, w, w * .75]); } loft(p, tint(o.scarf, 1.12), o.scarf, 12, 2); }));
     [-1, 1].forEach(q => { let p = group(sp, q * .04 - .03, .42, -.1); for (let i = 0; i < 6; i++) { part(p, 'sc' + i, ({ loft }) => loft([[0, .02, 0, .052 + i * .004, .011], [0, -.05, 0, .056 + i * .004, .01], [0, -.118, 0, .056 + i * .005, i > 4 ? .003 : .01]], tint(o.scarf, 1.12), o.scarf, 12)); p.i = i; p.q = q; scarf.push(p); p = group(p, 0, -.1, 0); } });
   }
   const limbs = [-1, 1].map(q => {
-    const n = q < 0 ? 'R' : 'L', a = jt('a' + n, sp, q * .166 * wd, .325, 0), e = jt('e' + n, a, 0, -.27, 0), l = jt('l' + n, hp, q * .088, -.01, 0), k = jt('k' + n, l, 0, -.42, 0), f = jt('f' + n, k, 0, -.4, 0);
+    const n = q < 0 ? 'R' : 'L', a = SK ? jt('a' + n, sp, q * FOLK.shoulder(o), .362, -.012) : jt('a' + n, sp, q * .166 * wd, .325, 0), e = jt('e' + n, a, 0, SK ? -.262 : -.27, 0), l = jt('l' + n, hp, q * .088, SK ? 0 : -.01, 0), k = jt('k' + n, l, 0, SK ? -.41 : -.42, 0), f = jt('f' + n, k, 0, SK ? -.405 : -.4, 0);
     part(a, 'arm' + n, ({ loft, ell }) => { loft([[0, .052, 0, .016, .02], [q * .004, .044, 0, .044 * wd, .048], [q * .008, .012, 0, .064 * wd, .068], [q * .004, -.08, 0, .057 * wd, .062], [0, -.2, 0, .048, .052], [0, -.285, 0, .046, .049]], hi, coat, 16, 4); if (o.pad && (o.pad > 1 || q > 0)) { loft.tex = 'hide'; [0, 1, 2].forEach(i => loft([[q * .012, .062 - i * .042, 0, .04 + i * .006, .05], [q * .02, .035 - i * .042, 0, .078 + i * .004, .086], [q * .024, -.01 - i * .042, 0, .084 + i * .003, .092], [q * .024, -.016 - i * .042, 0, .078, .086]], i % 2 ? lea : leh, lea, 18)); ell(q * .1, 0, 0, .012, .012, .012, brass); } }, 'cloth', .82);
     part(e, 'fore' + n, ({ loft, ell }) => { ell(0, 0, 0, .046, .046, .049, coat, hi); loft([[0, .01, 0, .045, .048], [0, -.08, 0, .046, .05], [0, -.15, 0, .043, .046]], hi, coat, 14); loft.tex = 'hide'; loft([[0, -.085, 0, .054, .058], [0, -.15, 0, .049, .052], [0, -.215, 0, .042, .044]], leh, lea, 16); [-.1, -.2].forEach(y => loft([[0, y - .008, 0, .053 + y * .02, .056 + y * .02], [0, y + .008, 0, .055 + y * .02, .058 + y * .02]], brass, brass, 16));
       loft.tex = 'skin'; ell(0, -.255, .004, .03, .04, .034, sk, sh); for (let i = 0; i < 4; i++) loft([[-.024 + i * .016, -.27, -.018, .0095, .0095], [-.026 + i * .0175, -.302, .004, .0095, .0095], [-.024 + i * .016, -.292, .036, .009, .009], [-.022 + i * .015, -.266, .042, .006, .006]], sk, sh, 8); loft([[-q * .026, -.238, .014, .012, .012], [-q * .032, -.262, .038, .011, .011], [-q * .014, -.278, .048, .007, .007]], sk, sh, 8); }, 'cloth', .84);
@@ -513,7 +520,8 @@ function makeFolk(o) {
     part(f, 'foot' + n, ({ loft }) => { loft([[0, -.03, -.075, .035, .035], [0, -.02, -.02, .053, .058], [0, -.035, .07, .055, .042], [0, -.045, .15, .045, .028], [0, -.05, .178, .02, .014]], leh, lea, 16, 4); loft([[0, -.066, -.08, .038, .01], [0, -.068, .05, .058, .01], [0, -.066, .17, .034, .01]], 0x2a1c18, 0x2a1c18, 12); }, 'hide', .88, .95);
     return { a, e };
   });
-  const wp = jt('wp', limbs[0].e, 0, -.272, .012), tw = group(wp); let tip = null, base = null;
+  let skin = null; if (SK) { const geo = FOLK.body(T, o, far), sk1 = new T.Skeleton(FOLK.joints.map(n => J[n]), FOLK.rest(T, o)), mk = m => { const s = new T.SkinnedMesh(geo, m); s.bind(sk1, new T.Matrix4()); g.add(s); return s; }; skin = mk(vc); skin.castShadow = true; skin.receiveShadow = true; skin.line = mk(inkMat); }
+  const wp = SK ? jt('wp', limbs[0].e, .012, -.305, .004) : jt('wp', limbs[0].e, 0, -.272, .012), tw = group(wp); let tip = null, base = null;
   if (o.weapon) {
     const flat = (k, pts, d) => G(k, () => { const s = new T.Shape(); s.moveTo(...pts[0]); pts.slice(1).forEach(p => p.length > 2 ? s.quadraticCurveTo(...p) : s.lineTo(...p)); return new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: .007, bevelThickness: .011, bevelSegments: 2, curveSegments: 12 }).translate(0, 0, -d / 2); }), st = () => keep(steel());
     if (o.weapon === 'sword') {
@@ -535,7 +543,7 @@ function makeFolk(o) {
     lean += (clamp((act.turn || 0) * .05, -.28, .28) * r - lean) * Math.min(1, dt * 8);
     set('hp', 0, -s * .13 * r - cb * .38 * (1 - r), sw * .03 * (1 - r)); set('sp', .03 + r * .24 + cb * .13 * (1 - r) + br * .014, s * .2 * r + cb * .22 * (1 - r), -sw * .025 * (1 - r)); set('hd', -r * .16 + br * .012 + q * .12, clamp(act.look || 0, -1.1, 1.1) * (1 - r * .4) + sw * .28 * (1 - r) * (1 - cb), -s * .03 * r);
     set('lR', L(.04 + cb * .42, -s * .92 * wk - .2 * r, r), 0, -.05 - cb * .07); set('kR', L(.06 + cb * .42, .22 + 1.45 * Math.max(0, k) * wk, r)); set('lL', L(-.04 - cb * .52, s * .92 * wk - .2 * r, r), 0, .05 + cb * .07); set('kL', L(.06 + cb * .6, .22 + 1.45 * Math.max(0, -k) * wk, r));
-    if (sword) { set('aR', L(L(.04 + br * .02, -.5, cb), s * .8 + .15, r), L(0, .25, cb) * (1 - r), -.14 - br * .02); set('eR', L(L(-.3, -.95, cb), -1.15, r)); set('wp', L(L(-.75, -.8, cb), 1.5, r)); }
+    if (sword) { set('aR', L(L(.04 + br * .02, -.5, cb), s * (SK ? .42 : .8) + (SK ? .02 : .15), r), L(0, .25, cb) * (1 - r), -.14 - br * .02); set('eR', L(L(-.3, -.95, cb), SK ? -.72 : -1.15, r)); set('wp', L(L(-.75, -.8, cb), SK ? -.72 - s * .2 : 1.5, r)); }
     else if (o.weapon === 'hammer') { set('aR', L(L(-.15, -.55, cb), s * .55 + .1, r), .1, -.14); set('eR', L(L(-1.75, -1.35, cb), -1.7, r)); set('wp', L(L(-1.5, -.9, cb), -1.5, r)); }
     else { set('aR', L(L(.05, -.45, cb), s * .45, r), 0, -.18); set('eR', L(L(-1.05, -.85, cb), -1, r)); set('wp', L(L(-2.14, -.4, cb), -.85, r)); }
     set('aL', L(L(.04 - br * .02, -.45, cb), -s * .85 + .1, r), L(0, -.35, cb) * (1 - r), .14 + br * .02 + cb * .1); set('eL', L(L(-.22, -1, cb), -1.35, r)); if (q) { sword ? (set('aR', -.75 * q, .5 * q, -.14), set('eR', -.3 - 1.1 * q), set('aL', -.7 * q, -.4 * q, .14), set('eL', -.2 - 1.2 * q)) : 0; }
@@ -551,8 +559,8 @@ function makeFolk(o) {
     if (act.flinch) { const f = act.flinch; J.sp.t[0] -= .55 * f; J.hd.t[0] -= .3 * f; J.aL.t[2] += .7 * f; J.aR.t[2] -= .5 * f; J.kR.t[0] += .3 * f; J.kL.t[0] += .4 * f; }
     if (act.ko) { set('aR', -.3, 0, -1); set('aL', -.5, 0, 1.1); set('lR', -.1, 0, -.15); set('lL', -.4, 0, .15); set('kL', .7); set('kR', .1); set('hd', .15, .4); }
     const e = dt ? 1 - Math.exp(-(A ? 42 : fast ? 26 : 15) * dt) : 1; for (const n in J) if (n[0] !== 'f') { const j = J[n], t = j.t; j.rotation.x += (t[0] - j.rotation.x) * e; j.rotation.y += (t[1] - j.rotation.y) * e; j.rotation.z += (t[2] - j.rotation.z) * e; }
-    const leg = n => { const a = J['l' + n].rotation.x, z = a + J['k' + n].rotation.x; J['f' + n].rotation.x = L(-z, clamp(-z * .55, -.6, .5), r); return .42 * Math.cos(a) + .4 * Math.cos(z) + .08; }; // plant the lower foot on the ground
-    const dn = Math.max(leg('R'), leg('L')) - .89, jump = act.cheer ? Math.abs(Math.sin(time * 6)) * .16 : 0; b.rotation.set(0, 0, -lean); b.position.set(0, dn + Math.abs(k) * .07 * r + jump, 0);
+    const leg = n => { const a = J['l' + n].rotation.x, z = a + J['k' + n].rotation.x; J['f' + n].rotation.x = L(-z, clamp(-z * .55, -.6, .5), r); return SK ? .41 * Math.cos(a) + .405 * Math.cos(z) + .085 : .42 * Math.cos(a) + .4 * Math.cos(z) + .08; }; // plant the lower foot on the ground
+    const dn = Math.max(leg('R'), leg('L')) - (SK ? .9 : .89), jump = act.cheer ? Math.abs(Math.sin(time * 6)) * .16 : 0; b.rotation.set(0, 0, -lean); b.position.set(0, dn + Math.abs(k) * .07 * r + jump, 0);
     if (act.roll) { const a = (act.back ? -1 : 1) * smooth(act.roll) * Math.PI * 2, y = .5; b.rotation.x = a; b.position.y = y - y * Math.cos(a) - .12 * Math.sin(act.roll * Math.PI); b.position.z = -y * Math.sin(a); }
     if (act.ko) { const f = act.ko * act.ko; b.rotation.x = -1.5 * f; b.position.y = .13 * f; b.position.z = -.3 * f; }
     const bk2 = (time + seed) % 3.9 < .12 || ((time + seed) % 11.7 > 4.2 && (time + seed) % 11.7 < 4.32); feel(act.ko || (act.flinch > .25) ? 'hurt' : act.cheer || act.wave ? 'happy' : A || act.guard ? 'fierce' : bk2 ? 'shut' : 'open');
@@ -561,19 +569,15 @@ function makeFolk(o) {
     scarf.forEach(p => { const i = p.i; p.rotation.x = (i ? .07 : .14) + fl * (i ? .1 : .95) + Math.sin(time * 5.5 - i * .9 + p.q) * (.04 + fl * .15); p.rotation.z = Math.sin(time * 3.1 - i * .7 + p.q * 2) * (.05 + fl * .08) + (i ? 0 : p.q * .12); }); pony.forEach((p, i) => { p.rotation.x = (i ? .03 : .22) + fl * (i ? .08 : .4) + Math.sin(ph - i * .7) * .14 * fl + Math.sin(time * 2 - i) * .025; p.rotation.z = Math.sin(ph * .5 - i * .6) * .16 * fl; });
     const ns = s > 0 ? 1 : -1, hit = ns !== stepS && r > .5 && !A; stepS = ns; return hit;
   };
-  return o.id === 'hero' && window.makeHero && window.HERO_DATA ? wearHero({ g, b, J, pose }) : { g, b, pose, tip, base, mats };
+  return o.id === 'hero' && window.makeHero && window.HERO_DATA ? wearHero({ g, b }) : { g, b, pose, tip, base, mats, skin };
 }
-// The main character (hero.js): the jointed body above still works out every move, without its shapes, and the sculpted hero follows it.
-function wearHero({ g, b, J, pose }) {
-  const h = makeHero(T, HERO_DATA), shapes = []; b.traverse(q => { if (q.isMesh) shapes.push(q); }); shapes.forEach(q => q.parent.remove(q));
-  h.gear('start'); h.tone(.8, .9); h.g.visible = false; h.ready.then(() => { h.g.visible = true; }); g.add(h.g); let cb = 0, phase = 110.8, lean = 0;
+// The main character (hero.js) has his own body and plays his own moves; the jointed body above is only the fallback when his files are missing.
+function wearHero({ g, b }) {
+  const h = makeHero(T, HERO_DATA); g.remove(b);
+  h.gear('start'); h.tone(.8, .9); h.g.visible = false; h.ready.then(() => { h.g.visible = true; }); g.add(h.g);
   const me = { g, b: h.g, mats: h.mats, model: h, base: h.tips.start[0], tip: h.tips.start[1],
     gear(k) { const on = () => { h.gear(k); [me.base, me.tip] = h.tips[h.tier]; }; if (k !== 'full' || h.parts.t2) return on(); const s = document.createElement('script'); s.src = 'hero-armor.js'; s.onload = () => { h.armor(window.HERO_ARMOR); on(); }; document.head.append(s); }, // 'start' or 'full'; the armour is only downloaded when he first wears it
-    pose(spd, dt, act) {
-      act = act || {}; const step = pose(spd, dt, act), r = clamp(spd / 6, 0, 1), k = Math.min(1, dt * 6), fly = act.roll || act.ko; phase += dt * (2 + spd * 1.75); cb += ((act.combat || act.arm || act.guard ? 1 : 0) - cb) * k; lean += (clamp((act.turn || 0) * .05, -.28, .28) * r - lean) * Math.min(1, dt * 8);
-      h.follow(J, { time, ph: phase, r, cb, lean, fly, body: fly ? b : null, move: act.arm || act.guard || act.roll || act.ko || act.air || act.land || act.cheer || act.wave, roll: act.roll || 0, back: act.arm && !act.air ? act.alt ? 'L' : 'R' : '', flinch: act.flinch || 0, look: clamp(act.look || 0, -1.1, 1.1), jump: act.cheer ? Math.abs(Math.sin(time * 6)) * .16 : 0,
-        mood: act.ko || act.flinch > .25 ? 'shut' : act.cheer || act.wave ? 'grin' : act.arm && act.heavy ? 'shout' : null }, dt); return step;
-    } };
+    pose(spd, dt, act) { act = act || {}; return h.drive({ time, x: g.position.x, z: g.position.z, yaw: g.rotation.y, spd, turn: act.turn || 0, look: act.look || 0, combat: act.combat, key: act.key, kt: act.t, spin: act.spin || 0, guard: act.guard, roll: act.roll, back: act.back, ko: act.ko, land: act.land, flinch: act.flinch || 0, cheer: act.cheer, wave: act.wave, parry: act.parry || 0 }, dt); } };
   return me;
 }
 const HERO = { id: 'hero', coat: 0x0f0d0c, trim: 0xc79a4a, hair: 0xb5552f, skin: 0xf0b48e, legs: 0x3a3f4c, scarf: 0xe4573d, eye: 0x2f9d92, leather: 0x4f3426, braid: 1, wide: .97, weapon: 'sword', glow: 0xe4573d, tails: .5, pad: 1 };
@@ -946,14 +950,14 @@ const art = i => {
   if (P.cds[i] > 0 || P.en < A.cost) return sfx.no();
   P.en -= A.cost; P.cds[i] = cdOf(i); startMove('art' + i);
 };
-const dodge = () => { if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .42; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
+const dodge = () => { if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
 const guardOn = v => { if (v && !P.guard && state === 'play' && !P.mv) { P.guard = 1; P.gt = time; } if (!v) P.guard = 0; };
 const tonic = () => { if (state !== 'play') return; if (!S.tonic || P.hp >= maxHp()) return sfx.no(); S.tonic--; const h = Math.round(maxHp() * .45); P.hp = Math.min(maxHp(), P.hp + h); number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); sfx.coin(); store(); };
 const lockOn = () => { if (locked) { locked = false; return; } target = nearest(24); locked = !!target; if (!locked) sfx.no(); };
 const hurt = (d, src) => { // true when the attack is used up
   if (state !== 'play' || P.inv > 0) return false;
   if (P.guard) {
-    if (time - P.gt < .26) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(100, P.en + 20); P.inv = .35; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
+    if (time - P.gt < .26) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(100, P.en + 20); P.inv = .35; P.par = .4; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
     if (P.en >= 8) { d *= .35; P.en = Math.max(0, P.en - 12); }
   }
   d = Math.max(1, Math.round(d * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, .3); $('hurt').style.opacity = .75; sfx.hurt(); number(P.x, P.y + 2, P.z, d, 'bad');
@@ -1202,13 +1206,13 @@ const tick = dt => {
   P.inv -= dt; P.combo -= dt; P.seen += dt; P.cds = P.cds.map(c => Math.max(0, c - dt)); if (!P.guard) P.en = Math.min(100, P.en + dt * 13 * (1 + gear().en)); if (P.seen > 7 && !(boss && boss.awake)) P.hp = Math.min(mh, P.hp + dt * mh * .035);
   const d = moveDir(); let act = null, vis = 0;
   if (state === 'play') {
-    if (P.dodge > 0) { P.dodge -= dt; const v = 13.5 * clamp(P.dodge / .42 + .2, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = 0; }
+    if (P.dodge > 0) { P.dodge -= dt; const v = 5.6 + 4.4 * clamp(P.dodge / .5, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = P.dodge <= 0 && d && !P.back ? 5.6 : 0; }
     else if (P.mv) {
       const m = P.mv, t0 = P.mt; P.mt += dt; const t = P.mt, first = m.hits.length ? m.hits[m.hits.length - 1][0] : m.dur * .6;
       const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * dt; P.z += Math.cos(P.face) * vv * dt;
       for (const h of m.hits) if (t0 < h[0] && t >= h[0]) { for (const e of alive()) if (dist(e, P) - e.rad < h[1] && (dist(e, P) < e.rad + .8 || Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), P.face)) < h[2] / 2)) damage(e, h[3], P, m.heavy); if (m.wave) { waveRing(P.x, P.z, h[1], 0xffe08a); shake = Math.max(shake, .2); } if (m.hits.length > 1) sfx.swing(); }
       if (m.dash) for (const e of alive()) if (!P.tagged.has(e) && dist(e, P) - e.rad < 1.5) { P.tagged.add(e); damage(e, m.dash, P, 1); }
-      const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash, heavy: !!m.heavy };
+      const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash, key: P.key, t: P.mt, spin: m.spin || 0 };
       P.hop = m.leap ? Math.sin(clamp(t / first, 0, 1) * Math.PI) * m.leap : 0; if (m.spin) vis = k * Math.PI * 2 * m.spin;
       if (m.next && P.queue && t > m.dur * .72) startMove(m.next); else if (t >= m.dur) { P.nextK = m.next; P.combo = .5; P.mv = null; P.hop = 0; if (P.queue) startMove('s1'); }
       P.spd = 0;
@@ -1222,7 +1226,7 @@ const tick = dt => {
   }
   P.y = height(P.x, P.z); hero.g.position.set(P.x, P.y + P.hop, P.z); hero.g.rotation.y = P.face + vis;
   P.fl = Math.max(0, (P.fl || 0) - dt * 3.6); P.cheer = Math.max(0, (P.cheer || 0) - dt); P.land = Math.max(0, (P.land || 0) - dt); if (P.ko) P.ko = Math.min(1, P.ko + dt * 1.9); if (P.wasHop > .4 && P.hop <= .05) { P.land = .22; dust(P.x, P.z, 16); } P.wasHop = P.hop;
-  act = Object.assign(act || {}, { roll: P.dodge > 0 ? 1 - P.dodge / .42 : 0, back: P.back, ko: P.ko, air: P.hop > .05 ? Math.min(1, P.hop) : 0, land: P.land > 0, flinch: P.fl, cheer: P.cheer > 0 && !P.mv && P.spd < .5, turn: clamp(angDiff(P.face, P.pf === undefined ? P.face : P.pf) / (dt || 1), -6, 6) }); P.pf = P.face;
+  act = Object.assign(act || {}, { roll: P.dodge > 0 ? 1.001 - P.dodge / .5 : 0, parry: P.par = Math.max(0, (P.par || 0) - dt), back: P.back, ko: P.ko, air: P.hop > .05 ? Math.min(1, P.hop) : 0, land: P.land > 0, flinch: P.fl, cheer: P.cheer > 0 && !P.mv && P.spd < .5, turn: clamp(angDiff(P.face, P.pf === undefined ? P.face : P.pf) / (dt || 1), -6, 6) }); P.pf = P.face;
   { const lk = target && dist(target, P) < 13 ? target : nearNpc && near === 'npc' ? nearNpc : null; if (lk) act.look = angDiff(Math.atan2(lk.x - P.x, lk.z - P.z), P.face); act.combat = target && target.hp > 0 && dist(target, P) < 11 ? 1 : 0; }
   if (hero.pose(P.spd, dt, act)) { dust(P.x, P.z, 3); sfx.step(); }
 
@@ -1322,7 +1326,7 @@ const portrait = d => {
   if (d.id === 'hero' && window.HERO_DATA && HERO_DATA.portrait) return HERO_DATA.portrait;
   if (faces[d.id]) return faces[d.id]; const N = 160, sc = new T.Scene(), c = makeFolk(d), k = new T.PerspectiveCamera(17.5, 1, .1, 20), l = new T.DirectionalLight(0xffffff, .7), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 });
   l.position.set(1.2, 3, 3); l.castShadow = true; l.shadow.mapSize.set(256, 256); sc.fog = new T.Fog(0xffffff, 90, 100); sc.add(c.g, l, l.target, new T.HemisphereLight(0xffffff, 0xb0a8a0, .42)); c.pose(0, 0, {}); c.g.position.set(0, 0, 0); c.g.rotation.y = 0;
-  const y = 1.62; k.position.set(.42, y + .06, 1.35); k.lookAt(0, y, 0); const col = ren.getClearColor(new T.Color()).clone(), al = ren.getClearAlpha(), px = new Uint8Array(N * N * 4);
+  const y = FOLK ? 1.585 : 1.62; if (FOLK) { k.fov = 16; k.updateProjectionMatrix(); } k.position.set(.42, y + .06, 1.35); k.lookAt(0, y, 0); const col = ren.getClearColor(new T.Color()).clone(), al = ren.getClearAlpha(), px = new Uint8Array(N * N * 4);
   ren.setClearColor(0, 0); ren.setRenderTarget(rt); ren.clear(); ren.render(sc, k); ren.readRenderTargetPixels(rt, 0, 0, N, N, px); ren.setRenderTarget(null); ren.setClearColor(col, al); rt.dispose(); l.shadow.dispose(); drop(c.g);
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), srgb = v => v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055;
   for (let r = 0; r < N; r++) for (let q = 0; q < N * 4; q++) { const v = px[(N - 1 - r) * N * 4 + q]; im.data[r * N * 4 + q] = q % 4 === 3 ? v : srgb(v / 255) * 255; } x.putImageData(im, 0, 0); return faces[d.id] = cv.toDataURL();

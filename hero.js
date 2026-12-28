@@ -1,46 +1,36 @@
-// Skyloom's main character. Faces +z, feet at y = 0, about 1.8 units tall.
-//   const h = makeHero(THREE, HERO_DATA); await h.ready; scene.add(h.g);
-//   h.gear('start' | 'full')   level 1 clothes with the plain sword, or everything in the picture
-//   h.face('calm' | 'grin' | 'shout' | 'shut')   h.update(dt, 'stand' | 'ready' | 'run' | 'slash')
-//   h.follow(joints, info, dt)   game use: takes over the moves of the game's own jointed body
-//   The armour can come later in a file of its own: h.armor(HERO_ARMOR), then h.gear('full')
-function makeHero(THREE, DATA) {
-  const { meta, tex } = DATA, J = meta.j, packs = [], unpack = D => packs.push({ groups: D.meta.groups, raw: Uint8Array.from(atob(D.bin), c => c.charCodeAt(0)).buffer }), C = J.CHIN, vec = a => new THREE.Vector3(...a), V = (x, y, z) => new THREE.Vector3(x, y, z), waits = [];
-  const load = src => { const t = new THREE.Texture(), i = new Image(); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; waits.push(new Promise(r => { i.onload = () => { t.image = i; t.needsUpdate = true; r(); }; })); i.src = src; return t; };
-  const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; return t; };
-
-  /* ---------- Face, painted flat and laid on from the front: 5120 px to the metre, chin near the bottom ---------- */
-  const faceArt = mood => canvas(1024, 1024, x => {
-    const X = m => 512 + m * 5120, Y = m => 1024 - (m + .01) * 5120, P = (...p) => { x.beginPath(); x.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 6) x.bezierCurveTo(...p.slice(i, i + 6)); }, ink = '#2a1613', line = '#8a4a36';
-    x.fillStyle = '#f3c8a2'; x.fillRect(0, 0, 1024, 1024); x.lineCap = x.lineJoin = 'round';
-    let g = x.createLinearGradient(0, Y(.137), 0, Y(.115)); g.addColorStop(0, 'rgba(176,98,76,.75)'); g.addColorStop(.55, 'rgba(196,118,90,.5)'); g.addColorStop(1, 'rgba(196,118,90,0)'); x.fillStyle = g; x.fillRect(0, Y(.18), 1024, Y(.115) - Y(.18)); // shade under the headband
-    for (const s of [-1, 1]) { g = x.createRadialGradient(X(s * .044), Y(.062), 4, X(s * .044), Y(.062), 95); g.addColorStop(0, 'rgba(232,112,84,.05)'); g.addColorStop(1, 'rgba(232,112,84,0)'); x.fillStyle = g; x.fillRect(0, 0, 1024, 1024); g = x.createLinearGradient(X(s * .070), 0, X(s * .092), 0); g.addColorStop(0, 'rgba(190,108,82,0)'); g.addColorStop(1, 'rgba(190,108,82,.55)'); x.fillStyle = g; x.fillRect(s > 0 ? 512 : 0, 0, 512, 1024); }
+// The hero's face, painted flat and laid on from the front: 5120 px to the metre, chin near the bottom. o gives anyone else their own { skin, eye, hair } colours; lash: 1 is the women's version.
+function heroFace(x, mood, o) {
+    const mix = (c, k, A = 1) => { const n = [16, 8, 0].map(s => Math.max(0, Math.min(255, (c >> s & 255) * k)) | 0); return `rgba(${n.join()},${A})`; }, warm = o && (c => c)(o.skin), K = (k, A) => { const w = 1 - k, c = [16, 8, 0].map((s, i) => Math.max(0, Math.min(255, (warm >> s & 255) * Math.max(0, k - w * [0, .22, .28][i]))) | 0); return `rgba(${c.join()},${A === undefined ? 1 : A})`; }, E = (k, A) => mix(o.eye || 0x5a4a3a, k, A), H = (k, A) => mix(o.hair, k, A), lip = A => { const c = [16, 8, 0].map((s, i) => (warm >> s & 255) * [.86, .5, .5][i] | 0); return `rgba(${c.join()},${A})`; }, girl = !!(o && o.lash);
+    const X = m => 512 + m * 5120, Y = m => 1024 - (m + .01) * 5120, P = (...p) => { x.beginPath(); x.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 6) x.bezierCurveTo(...p.slice(i, i + 6)); }, ink = o ? H(.22) : '#2a1613', line = o ? K(.52) : '#8a4a36', dk = o ? A => K(.62, A * .8) : null, hat = !o;
+    x.fillStyle = o ? K(1) : '#f3c8a2'; x.fillRect(0, 0, 1024, 1024); x.lineCap = x.lineJoin = 'round';
+    let g; if (hat) { g = x.createLinearGradient(0, Y(.137), 0, Y(.115)); g.addColorStop(0, 'rgba(176,98,76,.75)'); g.addColorStop(.55, 'rgba(196,118,90,.5)'); g.addColorStop(1, 'rgba(196,118,90,0)'); x.fillStyle = g; x.fillRect(0, Y(.18), 1024, Y(.115) - Y(.18)); } // shade under the headband
+    for (const s of [-1, 1]) { g = x.createRadialGradient(X(s * .044), Y(.062), 4, X(s * .044), Y(.062), 95); g.addColorStop(0, 'rgba(232,112,84,.05)'); g.addColorStop(1, 'rgba(232,112,84,0)'); x.fillStyle = g; x.fillRect(0, 0, 1024, 1024); g = x.createLinearGradient(X(s * .070), 0, X(s * .092), 0); g.addColorStop(0, o ? dk(0) : 'rgba(190,108,82,0)'); g.addColorStop(1, o ? dk(.55) : 'rgba(190,108,82,.55)'); x.fillStyle = g; x.fillRect(s > 0 ? 512 : 0, 0, 512, 1024); }
     const fierce = mood === 'shout', grin = mood === 'grin';
     for (const s of [-1, 1]) {
       x.save(); x.translate(X(s * .0440), Y(.0925)); x.scale(s, 1); // +x now runs to the outer corner
       const h = fierce ? .9 : grin ? .92 : 1;
       if (mood === 'shut') { x.strokeStyle = ink; x.lineWidth = 11; P(-88, 8, -40, 34, 30, 36, 92, 2); x.stroke(); x.lineWidth = 6; P(70, 16, 88, 14, 98, 6, 106, -4); x.stroke(); }
       else {
-        x.save(); x.scale(1.10, 1.20 * h);
+        x.save(); x.scale(o ? girl ? 1.08 : 1.02 : 1.10, (girl ? 1.26 : o ? 1.06 : 1.20) * h);
         const lid = () => { P(-90, 26, -76, -12, -44, -46, 6, -54, 50, -58, 84, -34, 98, 2, 88, 34, 58, 54, 18, 56, -26, 56, -66, 44, -90, 26); x.closePath(); };
         lid(); x.save(); x.clip(); g = x.createLinearGradient(0, -56, 0, 20); g.addColorStop(0, '#b9a6a8'); g.addColorStop(.6, '#fffaf4'); x.fillStyle = g; x.fillRect(-120, -80, 240, 160);
-        const cx = -2, cy = -1; g = x.createLinearGradient(0, -56, 0, 56); g.addColorStop(0, '#2f1809'); g.addColorStop(.45, '#85500f'); g.addColorStop(1, '#dc9a2c'); x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, 47, 56, 0, 0, 7); x.fill(); x.lineWidth = 9; x.strokeStyle = '#2c160b'; x.stroke();
-        x.lineWidth = 3; x.strokeStyle = 'rgba(255,214,120,.75)'; for (let i = 0; i < 9; i++) { const a = .35 + i * .305; x.beginPath(); x.moveTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 31); x.lineTo(cx + Math.cos(a) * 39, cy + Math.sin(a) * 47); x.stroke(); }
-        x.fillStyle = '#25120b'; x.beginPath(); x.ellipse(cx, cy - 2, 19, 25, 0, 0, 7); x.fill(); x.fillStyle = 'rgba(40,18,14,.38)'; x.fillRect(-120, -80, 240, 46);
+        const cx = -2, cy = -1; g = x.createLinearGradient(0, -56, 0, 56); g.addColorStop(0, o ? E(.28) : '#2f1809'); g.addColorStop(.45, o ? E(.85) : '#85500f'); g.addColorStop(1, o ? E(1.7) : '#dc9a2c'); x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, 47, 56, 0, 0, 7); x.fill(); x.lineWidth = 9; x.strokeStyle = o ? E(.22) : '#2c160b'; x.stroke();
+        x.lineWidth = 3; x.strokeStyle = o ? E(2.1, .6) : 'rgba(255,214,120,.75)'; for (let i = 0; i < 9; i++) { const a = .35 + i * .305; x.beginPath(); x.moveTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 31); x.lineTo(cx + Math.cos(a) * 39, cy + Math.sin(a) * 47); x.stroke(); }
+        x.fillStyle = o ? E(.14) : '#25120b'; x.beginPath(); x.ellipse(cx, cy - 2, 19, 25, 0, 0, 7); x.fill(); x.fillStyle = 'rgba(40,18,14,.38)'; x.fillRect(-120, -80, 240, 46);
         x.fillStyle = '#fff'; x.beginPath(); x.ellipse(cx - 17 * s, -24, 12, 14, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(cx + 19 * s, 24, 6, 7, 0, 0, 7); x.fill(); x.restore();
-        x.fillStyle = ink; P(-98, 34, -86, -18, -50, -62, 4, -72, 52, -76, 88, -54, 104, -22, 108, -12, 109, -4, 108, 4, 106, 8, 102, 10, 98, 10, 92, -18, 60, -46, 14, -48, -34, -46, -70, -12, -98, 34); x.fill(); // upper lash
+        x.fillStyle = ink; P(-98, 34, -86, -18, -50, -62, 4, -72, 52, -76, 88, -54, 104, -22, 108, -12, 109, -4, 108, 4, 106, 8, 102, 10, 98, 10, 92, -18, 60, -46, 14, -48, -34, -46, -70, -12, -98, 34); x.fill(); if (girl) { x.strokeStyle = ink; x.lineWidth = 7; P(98, -26, 108, -28, 116, -32, 124, -42); x.stroke(); P(103, -10, 113, -11, 121, -15, 129, -23); x.stroke(); } // upper lash
         x.strokeStyle = ink; x.lineWidth = 3.5; x.globalAlpha = .7; P(94, 20, 80, 42, 50, 58, 14, 59); x.stroke(); x.lineWidth = 3; x.globalAlpha = .55; P(14, 59, -18, 60, -46, 54, -66, 44); x.stroke(); x.strokeStyle = line; x.lineWidth = 5; x.globalAlpha = .8; P(-66, -62, -30, -90, 40, -98, 92, -62); x.stroke(); x.restore();
       }
       // brow: heavy near the nose, tapering out and up
       const b = fierce ? [44, -34] : grin ? [26, -30] : mood === 'shut' ? [10, -14] : s < 0 ? [16, -24] : [20, -30], by = -106;
-      x.fillStyle = '#3a2119'; P(-116, by + 2 + b[0], -70, by - 18 + b[0] * .5, 10, by - 42 + b[1] * .8, 130, by - 8 + b[1] * .55, 64, by - 8 + b[1] * .5, -20, by + 12 + b[0] * .3, -106, by + 42 + b[0], -117, by + 36 + b[0], -120, by + 16 + b[0], -116, by + 2 + b[0]); x.fill();
+      x.fillStyle = o ? H(.5) : '#3a2119'; if (girl) { x.translate(8, by - 10); x.scale(.94, .55); x.translate(0, -by); } P(-116, by + 2 + b[0], -70, by - 18 + b[0] * .5, 10, by - 42 + b[1] * .8, 130, by - 8 + b[1] * .55, 64, by - 8 + b[1] * .5, -20, by + 12 + b[0] * .3, -106, by + 42 + b[0], -117, by + 36 + b[0], -120, by + 16 + b[0], -116, by + 2 + b[0]); x.fill();
       if (fierce) { x.strokeStyle = line; x.lineWidth = 6; x.globalAlpha = .7; P(-150, -96, -142, -74, -140, -56, -146, -36); x.stroke(); P(-96, 100, -60, 120, -20, 120, 16, 110); x.stroke(); x.globalAlpha = 1; }
       x.restore();
     }
     // nose: the light does the modelling, so only the nostrils are drawn
-    x.fillStyle = 'rgba(110,48,38,.7)'; for (const q of [-1, 1]) { x.beginPath(); x.ellipse(X(q * .0040), Y(.0560), 9, 4, q * -.35, 0, 7); x.fill(); }
+    x.fillStyle = o ? K(.38, .7) : 'rgba(110,48,38,.7)'; for (const q of [-1, 1]) { x.beginPath(); x.ellipse(X(q * .0040), Y(.0560), 9, 4, q * -.35, 0, 7); x.fill(); }
     if (!fierce && !grin) { // closed lips: a faint warm tint that fades out, no hard edge
-      x.save(); x.translate(X(0), Y(.0325)); x.scale(1, .42); g = x.createRadialGradient(0, 0, 8, 0, 0, 74); g.addColorStop(0, 'rgba(190,96,78,.20)'); g.addColorStop(.6, 'rgba(190,96,78,.11)'); g.addColorStop(1, 'rgba(206,96,82,0)'); x.fillStyle = g; x.fillRect(-90, -90, 180, 180); x.restore();
+      x.save(); x.translate(X(0), Y(.0325)); x.scale(1, .42); g = x.createRadialGradient(0, 0, 8, 0, 0, 74); g.addColorStop(0, o ? lip(girl ? .5 : .2) : 'rgba(190,96,78,.20)'); g.addColorStop(.6, o ? lip(girl ? .28 : .11) : 'rgba(190,96,78,.11)'); g.addColorStop(1, o ? lip(0) : 'rgba(206,96,82,0)'); x.fillStyle = g; x.fillRect(-90, -90, 180, 180); x.restore();
     }
     // mouth
     x.lineWidth = 8; x.strokeStyle = '#6e2d24';
@@ -48,19 +38,44 @@ function makeHero(THREE, DATA) {
     if (grin) { mouth([X(-.0225), Y(.0385), X(-.010), Y(.0335), X(.012), Y(.0345), X(.0255), Y(.0435), X(.0245), Y(.030), X(.014), Y(.0215), X(.002), Y(.0215), X(-.011), Y(.0215), X(-.020), Y(.029), X(-.0225), Y(.0385)], () => { x.fillStyle = '#fffdf8'; x.fillRect(300, 600, 424, 424); x.strokeStyle = 'rgba(150,110,100,.6)'; x.lineWidth = 4; P(X(-.022), Y(.0290), X(-.006), Y(.0265), X(.012), Y(.0275), X(.025), Y(.034)); x.stroke(); x.strokeStyle = '#6e2d24'; x.lineWidth = 8; }); }
     else if (fierce) { mouth([X(-.0175), Y(.0395), X(-.008), Y(.0445), X(.008), Y(.0445), X(.0175), Y(.0395), X(.0215), Y(.024), X(.013), Y(.0125), X(0), Y(.0125), X(-.013), Y(.0125), X(-.0215), Y(.024), X(-.0175), Y(.0395)], () => { x.fillStyle = '#d9726a'; x.beginPath(); x.ellipse(512, Y(.0145), 66, 36, 0, 0, 7); x.fill(); x.fillStyle = '#fffdf8'; P(X(-.021), Y(.050), X(-.02), Y(.0345), X(.02), Y(.0345), X(.021), Y(.050)); x.fill(); x.fillRect(X(-.012), Y(.0148), 123, 30); }); }
     else { // one soft line, thickest in the middle, both corners lifted a little
-      x.fillStyle = '#7a3529'; P(X(-.0142), Y(.0349), X(-.0095), Y(.0329), X(-.0040), Y(.0326), X(0), Y(.0330), X(.0040), Y(.0326), X(.0098), Y(.0330), X(.0150), Y(.0354), X(.0100), Y(.0319), X(.0045), Y(.0312), X(0), Y(.0315), X(-.0045), Y(.0312), X(-.0097), Y(.0318), X(-.0142), Y(.0349)); x.fill();
-      for (const q of [-1, 1]) { g = x.createRadialGradient(X(q * .0152), Y(.0350), 1, X(q * .0152), Y(.0350), 15); g.addColorStop(0, 'rgba(150,72,54,.22)'); g.addColorStop(1, 'rgba(150,72,54,0)'); x.fillStyle = g; x.fillRect(X(q * .0152) - 16, Y(.0350) - 16, 32, 32); }
+      x.fillStyle = o ? K(.36) : '#7a3529'; P(X(-.0142), Y(.0349), X(-.0095), Y(.0329), X(-.0040), Y(.0326), X(0), Y(.0330), X(.0040), Y(.0326), X(.0098), Y(.0330), X(.0150), Y(.0354), X(.0100), Y(.0319), X(.0045), Y(.0312), X(0), Y(.0315), X(-.0045), Y(.0312), X(-.0097), Y(.0318), X(-.0142), Y(.0349)); x.fill();
+      for (const q of [-1, 1]) { g = x.createRadialGradient(X(q * .0152), Y(.0350), 1, X(q * .0152), Y(.0350), 15); g.addColorStop(0, o ? K(.5, .22) : 'rgba(150,72,54,.22)'); g.addColorStop(1, o ? K(.5, 0) : 'rgba(150,72,54,0)'); x.fillStyle = g; x.fillRect(X(q * .0152) - 16, Y(.0350) - 16, 32, 32); }
     }
     if (fierce || grin) { x.strokeStyle = line; x.globalAlpha = .18; x.lineWidth = 6; const ly = fierce ? .0065 : .0145; P(X(-.005), Y(ly), X(-.002), Y(ly - .0015), X(.003), Y(ly - .0015), X(.006), Y(ly)); x.stroke(); x.globalAlpha = 1; }
-  });
+}
+// Smooth skin light for a head: wide soft falloff, warm shade, and the painted shadows of the sculpt (relief) wrapped round it. C is the height of the chin.
+function heroSkin(THREE, m, relief, C, plain) {
+  const base = m.onBeforeCompile, n = 32, r2 = new THREE.DataTexture(new Uint8Array(Array.from({ length: n }, (_, i) => { const a = Math.max(0, i / (n - 1) * 2 - 1 + .25) / 1.25; return 255 * (.30 + .70 * Math.pow(a, .8)); })), n, 1, THREE.RedFormat); relief.encoding = THREE.LinearEncoding; relief.wrapS = THREE.RepeatWrapping; r2.minFilter = r2.magFilter = THREE.LinearFilter; r2.needsUpdate = true; m.gradientMap = r2;
+    m.onBeforeCompile = s => { base(s); s.uniforms.relief = { value: relief }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D relief; varying vec3 vRest;').replace('#include <map_fragment>', `#include <map_fragment>
+        ${plain ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.35));' : ''}
+        float skin = smoothstep(${plain ? '.01, .04' : '.12, .3'}, diffuseColor.r) * smoothstep(.95, .7, diffuseColor.b); vec3 rel = textureLod(relief, vec2(atan(vRest.x, vRest.z + .01) / 6.2831853 + .5, (${(C + .2).toFixed(4)} - vRest.y) / .212), 0.).rgb;${plain ? ' rel = mix(rel, vec3(.92), smoothstep(.100, .118, vRest.y - ' + C.toFixed(4) + '));' : ''} diffuseColor.rgb *= mix(mix(vec3(1.), rel, .6), rel, skin) * vec3(1.20, 1.17, 1.15);`)
+        .replace('float hot =', `float lum = dot(outgoingLight, vec3(.33)) / max(dot(diffuseColor.rgb, vec3(.33)), .001); outgoingLight *= mix(vec3(1.04, .90, .84), vec3(1.), smoothstep(.35, 1., lum));
+        #if NUM_DIR_LIGHTS > 0
+          vec3 hv = normalize(directionalLights[0].direction + normalize(vViewPosition)); float nh = max(dot(normal, hv), 0.); outgoingLight += (vec3(1., .86, .74) * pow(nh, 22.) * .10 + vec3(1.) * pow(nh, 90.) * .10) * rel.g;
+        #endif
+        float hot =`); }; m.customProgramCacheKey = () => 'heroface' + C + !!plain;
+}
+// Skyloom's main character. Faces +z, feet at y = 0, about 1.8 units tall.
+//   const h = makeHero(THREE, HERO_DATA); await h.ready; scene.add(h.g);
+//   h.gear('start' | 'full')   level 1 clothes with the plain sword, or everything in the picture
+//   h.face('calm' | 'grin' | 'shout' | 'shut')   h.update(dt, 'stand' | 'ready' | 'run' | 'slash')
+//   h.drive(info, dt)   game use: plays the full move clips; info says what he is doing and where he stands. Returns true on each footfall
+//   The armour can come later in a file of its own: h.armor(HERO_ARMOR), then h.gear('full')
+function makeHero(THREE, DATA) {
+  const { meta, tex } = DATA, J = meta.j, packs = [], unpack = D => packs.push({ groups: D.meta.groups, raw: Uint8Array.from(atob(D.bin), c => c.charCodeAt(0)).buffer }), C = J.CHIN, vec = a => new THREE.Vector3(...a), V = (x, y, z) => new THREE.Vector3(x, y, z), waits = [];
+  const load = src => { const t = new THREE.Texture(), i = new Image(); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; waits.push(new Promise(r => { i.onload = () => { t.image = i; t.needsUpdate = true; r(); }; })); i.src = src; return t; };
+  const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; return t; };
+
+  const faceArt = mood => canvas(1024, 1024, x => heroFace(x, mood));
   const faces = {}, faceTex = k => faces[k] || (faces[k] = faceArt(k));
   // hair: eight locks side by side, root at the top, tip at the bottom
   const hairMap = canvas(1024, 512, x => {
     let sd = 7; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
     for (let k = 0; k < 8; k++) { const x0 = k * 128, g = x.createLinearGradient(0, 0, 0, 512); [[0, '#33201a'], [.25, '#4c3126'], [.5, '#573729'], [.8, '#40281f'], [1, '#301d17']].forEach(a => g.addColorStop(...a)); x.fillStyle = g; x.fillRect(x0, 0, 128, 512); x.save(); x.beginPath(); x.rect(x0, 0, 128, 512); x.clip();
-      x.fillStyle = 'rgba(38,20,16,.55)'; x.beginPath(); x.moveTo(x0 + 64, 0); x.lineTo(x0 + 128, 0); x.lineTo(x0 + 128, 512); x.lineTo(x0 + 64, 512); x.fill(); // underside of the lock
+      { const u = x.createLinearGradient(x0 + 60, 0, x0 + 96, 0); u.addColorStop(0, 'rgba(38,20,16,0)'); u.addColorStop(1, 'rgba(38,20,16,.5)'); x.fillStyle = u; x.fillRect(x0 + 60, 0, 68, 512); } // underside of the lock
       for (let i = 0; i < 10; i++) { const a = x0 + r() * 128, w = 1.5 + r() * 3; x.strokeStyle = i % 3 ? `rgba(34,18,14,${.35 + r() * .4})` : `rgba(140,92,64,${.25 + r() * .3})`; x.lineWidth = w; x.beginPath(); x.moveTo(a, -5); x.quadraticCurveTo(a + (r() - .5) * 14, 256, a + (r() - .5) * 8, 520); x.stroke(); }
-      for (let i = 0; i < 9; i++) { const a = x0 + 6 + i * 6.4 + r() * 3, t = 150 + r() * 60 + Math.abs(i - 4) * 9, l = 46 + r() * 70; x.fillStyle = `rgba(${188 + r() * 24 | 0},${132 + r() * 16 | 0},92,${.16 + r() * .26})`; x.beginPath(); x.moveTo(a, t); x.lineTo(a + 3.4, t + l * .45); x.lineTo(a, t + l); x.lineTo(a - 3.4, t + l * .45); x.fill(); } // sheen
+      for (let i = 0; i < 9; i++) { const a = x0 + 6 + i * 6.4 + r() * 3, t = 150 + r() * 60 + Math.abs(i - 4) * 9, l = 46 + r() * 70; x.fillStyle = `rgba(${188 + r() * 24 | 0},${132 + r() * 16 | 0},92,${.05 + r() * .13})`; x.beginPath(); x.moveTo(a, t - l * .5); x.lineTo(a + 2.6, t + l * .4); x.lineTo(a, t + l * 1.4); x.lineTo(a - 2.6, t + l * .4); x.fill(); } // sheen
       x.restore(); }
   });
 
@@ -68,15 +83,7 @@ function makeHero(THREE, DATA) {
   const ramp = new THREE.DataTexture(new Uint8Array([120, 138, 190, 244, 255, 255]), 6, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true;
   const glow = { value: 1 }, paint = (map, side) => { const m = new THREE.MeshToonMaterial({ map, gradientMap: ramp, side: side || THREE.FrontSide }); m.onBeforeCompile = s => { s.uniforms.uGlow = glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;').replace('#include <output_fragment>', 'float hot = smoothstep(.34, .6, diffuseColor.b - diffuseColor.r); outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.25, hot * uGlow); float rl = pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 3.); outgoingLight += diffuseColor.rgb * rl * .22;\n#include <output_fragment>'); }; return m; };
   const mats = { head: paint(faceTex('calm')), hair: paint(hairMap), t0: paint(load(tex.t0)), t1: paint(load(tex.t1)), }; mats.starter = mats.t1; // the skin is lit smoothly, not in cartoon steps: a wide soft falloff that turns warm in the shade, painted shadows wrapped round the head, and a sheen
-  { const m = mats.head, base = m.onBeforeCompile, relief = load(tex.face), n = 32, r2 = new THREE.DataTexture(new Uint8Array(Array.from({ length: n }, (_, i) => { const a = Math.max(0, i / (n - 1) * 2 - 1 + .25) / 1.25; return 255 * (.30 + .70 * Math.pow(a, .8)); })), n, 1, THREE.RedFormat); relief.encoding = THREE.LinearEncoding; relief.wrapS = THREE.RepeatWrapping; r2.minFilter = r2.magFilter = THREE.LinearFilter; r2.needsUpdate = true; m.gradientMap = r2;
-    m.onBeforeCompile = s => { base(s); s.uniforms.relief = { value: relief }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D relief; varying vec3 vRest;').replace('#include <map_fragment>', `#include <map_fragment>
-        float skin = smoothstep(.12, .3, diffuseColor.r) * smoothstep(.95, .7, diffuseColor.b); vec3 rel = textureLod(relief, vec2(atan(vRest.x, vRest.z + .01) / 6.2831853 + .5, (${(C + .2).toFixed(4)} - vRest.y) / .212), 0.).rgb; diffuseColor.rgb *= mix(mix(vec3(1.), rel, .6), rel, skin) * vec3(1.20, 1.17, 1.15);`)
-        .replace('float hot =', `float lum = dot(outgoingLight, vec3(.33)) / max(dot(diffuseColor.rgb, vec3(.33)), .001); outgoingLight *= mix(vec3(1.04, .90, .84), vec3(1.), smoothstep(.35, 1., lum));
-        #if NUM_DIR_LIGHTS > 0
-          vec3 hv = normalize(directionalLights[0].direction + normalize(vViewPosition)); float nh = max(dot(normal, hv), 0.); outgoingLight += (vec3(1., .86, .74) * pow(nh, 22.) * .10 + vec3(1.) * pow(nh, 90.) * .10) * rel.g;
-        #endif
-        float hot =`); }; m.customProgramCacheKey = () => 'heroface'; }
+  heroSkin(THREE, mats.head, load(tex.face), C);
   const inkMat = new THREE.MeshBasicMaterial({ color: 0x1d1013, side: THREE.BackSide }); inkMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', 'float od = -(modelViewMatrix * vec4(transformed, 1.)).z; transformed += normalize(objectNormal) * clamp(od * .00062, .0009, .0075);\n#include <project_vertex>').replace('#include <begin_vertex>', 'vec3 transformed = position;\n#ifndef USE_SKINNING\nvec3 objectNormal = normal;\n#endif').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>'); };
 
   /* ---------- Geometry and skeleton ---------- */
@@ -125,30 +132,184 @@ function makeHero(THREE, DATA) {
   };
   const show = o => { for (const k of LIMB) B[k].quaternion.copy(o[k]); }, blend = (a, c, u) => { const o = {}; for (const k of LIMB) o[k] = a[k].clone().slerp(c[k], u); return o; }, ez = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const feel = k => { if (k !== mood) { mood = k; mats.head.map = faceTex(k); } };
-  /* ---------- In the game: standing, readiness and running are his own; every other move is copied from the game's jointed body ---------- */
-  let mix = 0, tilt = 0, slow = null, flat0 = 1; const I = Q();
-  const HOLD = hold.R.quaternion.clone(), grip = (qa, qe, bl) => { // point the blade along bl (chest space): the wrist bends up to 50 degrees, part of the turn comes from the forearm, and the handle tilts in the fist for the rest
-    const qf = qa.clone().multiply(qe), f = V(0, -1, 0).applyQuaternion(qf), p = bl.clone().addScaledVector(f, -bl.dot(f)); if (p.lengthSq() < .003) p.set(0, 1, .2).addScaledVector(f, -f.y - .2 * f.z); p.normalize();
-    const th = Math.atan2(bl.dot(p), bl.dot(f)), t2 = Math.max(.7, Math.min(2.44, th)), c = Math.cos(t2), n = Math.sin(t2), zz = f.clone().multiplyScalar(c).addScaledVector(p, n), hy = f.clone().multiplyScalar(-n).addScaledVector(p, c), qh = basis(hy, zz);
-    const rel = qf.clone().invert().multiply(qh); let tw = 2 * Math.atan2(rel.y, rel.w); if (tw > Math.PI) tw -= 2 * Math.PI; if (tw < -Math.PI) tw += 2 * Math.PI; const e2 = qe.clone().multiply(Q().setFromAxisAngle(V(0, 1, 0), tw * .6)); return [e2, qa.clone().multiply(e2).invert().multiply(qh), t2 - th];
+  /* ---------- In the game: every move is a full clip of key poses. A pose is one list of numbers (hips, spine, hand and foot targets), so moves blend as a whole and the limbs are solved last ---------- */
+  // 0 hips xyz, 3 hips turn, 6 spine, 9 chest, 12 head, 15 right hand (at, elbow, blade), 24 left hand, 33 right foot (x, lift, z, yaw, toe-down), 38 left foot, 43 roll, 44 head keeps level, 45 roll centre height
+  const N = 46, AT = { pos: 0, hp: 3, sp: 6, ch: 9, hd: 12, R: 15, L: 24, fR: 33, fL: 38, rx: 43, lv: 44, cy: 45 }, CY = 1.12, CZ = .2, I = Q(), HOLD = hold.R.quaternion.clone(), cl = (x, a, c) => Math.max(a, Math.min(c, x)), angle = x => Math.atan2(Math.sin(x), Math.cos(x)), lerpV = (a, c, u) => a.map((x, i) => x + (c[i] - x) * u);
+  const put = (v, o) => { for (const k in o) { const x = o[k], i = AT[k]; if (k === 'R' || k === 'L') { ['at', 'el', 'bl'].forEach((n, j) => { if (x[n]) for (let q = 0; q < 3; q++) v[i + j * 3 + q] = x[n][q]; }); } else if (typeof x === 'number') v[i] = x; else x.forEach((y, j) => { v[i + j] = y; }); } return v; };
+  const bases = {}, base = n => bases[n] || (bases[n] = (() => { // read an approved pose back as targets
+    const p = P[n], v = new Array(N).fill(0); show(solve(n)); plant(1, 0); b.updateWorldMatrix(true, true); const inv = b.matrixWorld.clone().invert();
+    put(v, { pos: [0, B.hp.position.y, 0], hp: p.hp, sp: p.sp, ch: p.ch, R: p.R, L: p.L, lv: 1, cy: CY }); v[12] = p.hd[0] + .75 * (p.hp[0] + p.sp[0] + p.ch[0]); v[13] = p.hd[1] + .85 * (p.hp[1] + p.sp[1] + p.ch[1]); v[14] = p.hd[2];
+    for (const s of 'RL') { const q = B['f' + s].getWorldPosition(V()).applyMatrix4(inv); put(v, { ['f' + s]: [q.x, 0, q.z, (p.hp[1] + p['l' + s][1]) * .8, 0] }); } if (n.startsWith('ready')) { v[1] = .835; v[35] = -.27; v[40] = .27; } return v; })());
+  // clips: [time, changes from the ready stance]. The curve passes every key without overshooting, so a planted foot stays planted
+  const w = 1, CLIPS = {
+    s1: { len: .74, keys: [ // right to left, stepping in with the right foot
+      [0, { pos: [-.02, .84, -.06], hp: [.04, -.50, 0], sp: [0, -.20, -.03], ch: [-.04, -.30, -.04], R: { at: [-.33, 1.46, .02], el: [-1, .1, -.5], bl: [-.45, .70, -.55] }, L: { at: [.10, 1.18, .36], el: [1, -.5, 0], bl: [-.5, .4, .7] }, fR: [-.17, 0, -.26, -.7, 0], fL: [.13, 0, .20, .1, 0] }],
+      [.09, { pos: [-.03, .82, -.08], hp: [.04, -.66, 0], sp: [-.02, -.28, -.04], ch: [-.06, -.40, -.06], R: { at: [-.36, 1.50, -.05], el: [-1, .1, -.5], bl: [-.35, .62, -.72] }, L: { at: [.06, 1.20, .38], el: [1, -.5, 0], bl: [-.5, .4, .7] }, fR: [-.17, .01, -.26, -.7, .25], fL: [.13, 0, .20, .1, 0] }],
+      [.17, { pos: [0, .80, .10], hp: [.12, .02, 0], sp: [.10, .02, .02], ch: [.08, .06, .02], R: { at: [-.16, 1.30, .50], el: [-1, -.4, -.2], bl: [-.45, .12, .88] }, L: { at: [.30, 1.12, .12], el: [1, -.3, -.6], bl: [.2, .3, .9] }, fR: [-.13, .05, .22, -.2, -.15], fL: [.13, 0, .02, .1, 0] }],
+      [.22, { pos: [.02, .78, .14], hp: [.14, .34, 0], sp: [.13, .18, .03], ch: [.12, .22, .04], R: { at: [.12, 1.12, .46], el: [-1, -.4, -.1], bl: [.62, -.22, .75] }, L: { at: [.36, 1.08, -.06], el: [.8, 0, -1], bl: [.4, .2, .8] }, fR: [-.12, 0, .34, -.05, 0], fL: [.15, .02, -.20, .3, .35] }],
+      [.31, { pos: [.03, .79, .14], hp: [.13, .50, 0], sp: [.13, .28, .03], ch: [.12, .32, .05], R: { at: [.22, 1.06, .30], el: [-.7, -.7, .4], bl: [.92, -.22, -.10] }, L: { at: [.36, 1.06, -.12], el: [.8, 0, -1], bl: [.4, .2, .8] }, fR: [-.12, 0, .34, -.05, 0], fL: [.15, .03, -.24, .35, .45] }],
+      [.47, { pos: [.03, .81, .11], hp: [.11, .50, 0], sp: [.12, .26, .02], ch: [.10, .30, .04], R: { at: [.22, 1.07, .25], el: [-.7, -.7, .4], bl: [.86, -.16, -.42] }, L: { at: [.35, 1.06, -.08], el: [.8, 0, -1], bl: [.3, .2, .8] }, fR: [-.12, 0, .34, -.05, 0], fL: [.15, .02, -.24, .35, .4] }],
+      [.74, { pos: [.02, .84, .06], hp: [.10, .20, 0], R: { at: [.06, 1.06, .32], el: [-1, -.7, 0], bl: [.62, .20, .60] }, fR: [-.12, 0, .30, -.1, 0], fL: [.15, 0, -.22, .4, .1] }]] },
+    s2: { len: .74, keys: [ // back again, left to right and rising, left foot in
+      [0, { pos: [.03, .80, .08], hp: [.10, .52, 0], sp: [.12, .28, .03], ch: [.10, .34, .05], R: { at: [.22, 1.06, .24], el: [-.7, -.7, .4], bl: [.80, -.20, -.52] }, L: { at: [.34, 1.10, -.04], el: [.8, 0, -1], bl: [.3, .3, .8] }, fR: [-.12, 0, .30, -.1, 0], fL: [.15, .02, -.22, .3, .4] }],
+      [.09, { pos: [.03, .77, .06], hp: [.13, .62, 0], sp: [.15, .33, .04], ch: [.13, .40, .06], R: { at: [.22, 1.01, .20], el: [-.7, -.7, .4], bl: [.66, -.34, -.66] }, L: { at: [.32, 1.12, .04], el: [.9, 0, -.8], bl: [.2, .4, .8] }, fR: [-.12, 0, .26, -.1, 0], fL: [.15, .05, -.16, .2, .4] }],
+      [.17, { pos: [0, .80, .12], hp: [.10, .10, 0], sp: [.08, .06, 0], ch: [.04, .04, 0], R: { at: [-.02, 1.20, .53], el: [-1, -.5, .1], bl: [.40, .05, .92] }, L: { at: [.30, 1.14, .16], el: [1, -.2, -.6], bl: [-.1, .4, .9] }, fR: [-.13, 0, .02, -.2, .1], fL: [.13, .05, .24, .1, -.15] }],
+      [.22, { pos: [-.02, .82, .14], hp: [.06, -.28, 0], sp: [.03, -.14, -.03], ch: [-.02, -.20, -.04], R: { at: [-.34, 1.40, .38], el: [-1, -.6, -.1], bl: [-.68, .30, .66] }, L: { at: [.24, 1.12, .24], el: [1, -.3, -.4], bl: [-.4, .3, .8] }, fR: [-.15, .02, -.18, -.4, .35], fL: [.13, 0, .34, .05, 0] }],
+      [.31, { pos: [-.03, .83, .13], hp: [.04, -.48, 0], sp: [0, -.24, -.04], ch: [-.05, -.32, -.06], R: { at: [-.46, 1.50, .14], el: [-.6, -1, -.3], bl: [-.86, .46, -.12] }, L: { at: [.18, 1.12, .30], el: [1, -.4, -.2], bl: [-.5, .3, .7] }, fR: [-.15, .03, -.22, -.5, .45], fL: [.13, 0, .34, .05, 0] }],
+      [.47, { pos: [-.03, .84, .10], hp: [.04, -.50, 0], sp: [0, -.24, -.03], ch: [-.05, -.32, -.05], R: { at: [-.44, 1.51, .06], el: [-.6, -1, -.3], bl: [-.72, .52, -.42] }, L: { at: [.18, 1.12, .30], el: [1, -.4, -.2], bl: [-.5, .3, .7] }, fR: [-.15, .02, -.22, -.5, .4], fL: [.13, 0, .34, .05, 0] }],
+      [.74, { pos: [0, .84, .05], hp: [.08, -.48, 0], R: { at: [-.28, 1.24, .24], el: [-1, -.6, -.2], bl: [-.22, .85, .30] }, fR: [-.16, 0, -.22, -.5, .1], fL: [.13, 0, .30, .1, 0] }]] },
+    s3: { len: 1.0, keys: [ // overhead finisher with a deep step
+      [0, { pos: [-.02, .86, .02], hp: [0, -.40, 0], sp: [-.06, -.16, -.02], ch: [-.10, -.24, -.03], R: { at: [-.34, 1.62, .06], el: [-1, .1, -.1], bl: [-.35, .85, -.35] }, L: { at: [.10, 1.34, .36], el: [1, -.4, .1], bl: [-.4, .7, .5] }, fR: [-.15, .02, -.18, -.4, .3], fL: [.13, 0, .24, .1, 0] }],
+      [.14, { pos: [-.02, .92, -.03], hp: [-.05, -.34, 0], sp: [-.13, -.12, 0], ch: [-.18, -.16, 0], R: { at: [-.18, 1.80, .02], el: [-1, .5, .3], bl: [.05, .42, -.90] }, L: { at: [.10, 1.62, .28], el: [1, .1, .3], bl: [-.2, .9, .2] }, fR: [-.14, .10, .02, -.2, .2], fL: [.13, .02, .10, .1, .2] }],
+      [.21, { pos: [-.01, .86, .10], hp: [.12, -.08, 0], sp: [.10, -.02, 0], ch: [.06, -.02, 0], R: { at: [-.12, 1.70, .36], el: [-1, .1, .3], bl: [.02, .92, .38] }, L: { at: [.20, 1.36, .28], el: [1, -.2, 0], bl: [-.2, .6, .8] }, fR: [-.12, .10, .30, -.05, -.25], fL: [.14, 0, -.10, .2, .2] }],
+      [.27, { pos: [0, .72, .20], hp: [.26, .10, 0], sp: [.24, .06, 0], ch: [.20, .08, 0], R: { at: [-.06, 1.26, .54], el: [-1, -.3, 0], bl: [.04, .42, .92] }, L: { at: [.34, 1.12, .06], el: [1, 0, -.8], bl: [.2, .2, .9] }, fR: [-.12, 0, .46, 0, 0], fL: [.15, .03, -.28, .3, .5] }],
+      [.33, { pos: [0, .64, .22], hp: [.32, .16, 0], sp: [.30, .10, 0], ch: [.26, .12, 0], R: { at: [-.02, 1.02, .48], el: [-1, -.3, 0], bl: [.08, .32, .94] }, L: { at: [.38, 1.12, -.10], el: [.8, .2, -1], bl: [.4, .1, .8] }, fR: [-.12, 0, .48, 0, 0], fL: [.15, .05, -.34, .35, .65] }],
+      [.52, { pos: [0, .63, .21], hp: [.32, .18, 0], sp: [.30, .10, 0], ch: [.25, .12, 0], R: { at: [0, .99, .45], el: [-1, -.3, 0], bl: [.12, .30, .94] }, L: { at: [.38, 1.11, -.10], el: [.8, .2, -1], bl: [.4, .1, .8] }, fR: [-.12, 0, .48, 0, 0], fL: [.15, .05, -.34, .35, .65] }],
+      [.76, { pos: [0, .74, .14], hp: [.20, .06, 0], sp: [.2, .06, 0], ch: [.18, .08, 0], R: { at: [-.02, 1.02, .42], el: [-1, -.5, 0], bl: [.30, .34, .88] }, L: { at: [.30, 1.10, .10], el: [1, -.4, -.5], bl: [-.3, .4, .7] }, fR: [-.12, 0, .42, -.05, 0], fL: [.15, .02, -.30, .35, .4] }],
+      [1.0, { pos: [0, .83, .06], fR: [-.13, 0, .30, -.1, 0], fL: [.15, 0, -.24, .4, .1] }]] },
+    art0: { len: 1.0, keys: [ // Crescent Reel: a deep coil, then one wide sweep
+      [0, { pos: [-.04, .78, -.08], hp: [.08, -.70, 0], sp: [.04, -.28, -.04], ch: [0, -.36, -.06], R: { at: [-.38, 1.28, -.08], el: [-1, .2, -.7], bl: [-.50, .10, -.86] }, L: { at: [.02, 1.20, .38], el: [1, -.4, 0], bl: [-.6, .3, .7] }, fR: [-.20, 0, -.28, -.8, 0], fL: [.14, 0, .22, 0, 0] }],
+      [.13, { pos: [-.05, .72, -.12], hp: [.10, -.92, 0], sp: [.04, -.36, -.05], ch: [0, -.46, -.08], R: { at: [-.36, 1.22, -.16], el: [-1, .2, -.7], bl: [-.30, .06, -.95] }, L: { at: [-.02, 1.22, .38], el: [1, -.4, 0], bl: [-.6, .3, .7] }, fR: [-.20, 0, -.30, -.9, 0], fL: [.14, 0, .22, 0, .1] }],
+      [.21, { pos: [0, .74, .10], hp: [.12, 0, 0], sp: [.08, .02, 0], ch: [.05, .04, 0], R: { at: [-.20, 1.30, .52], el: [-1, -.3, -.2], bl: [-.50, .02, .86] }, L: { at: [.34, 1.22, .08], el: [1, -.1, -.6], bl: [.3, .2, .9] }, fR: [-.16, .06, .20, -.2, 0], fL: [.15, 0, .02, .3, 0] }],
+      [.28, { pos: [.03, .74, .14], hp: [.12, .56, 0], sp: [.10, .26, .03], ch: [.08, .32, .05], R: { at: [.14, 1.26, .46], el: [-1, -.4, 0], bl: [.80, .04, .60] }, L: { at: [.42, 1.24, -.10], el: [.8, .1, -1], bl: [.7, .2, .6] }, fR: [-.13, 0, .38, .2, 0], fL: [.16, .02, -.18, .7, .3] }],
+      [.40, { pos: [.04, .76, .12], hp: [.10, .84, 0], sp: [.08, .36, .04], ch: [.06, .44, .06], R: { at: [.22, 1.26, .30], el: [-.7, -.7, .5], bl: [.96, .12, -.20] }, L: { at: [.42, 1.28, -.16], el: [.8, .1, -1], bl: [.8, .2, .4] }, fR: [-.13, 0, .38, .3, 0], fL: [.16, .03, -.22, .8, .4] }],
+      [.62, { pos: [.04, .79, .10], hp: [.09, .80, 0], sp: [.08, .34, .03], ch: [.06, .42, .05], R: { at: [.21, 1.24, .27], el: [-.7, -.7, .5], bl: [.88, .16, -.42] }, L: { at: [.40, 1.22, -.12], el: [.8, .1, -1], bl: [.6, .2, .5] }, fR: [-.13, 0, .38, .3, 0], fL: [.16, .02, -.22, .8, .35] }],
+      [1.0, { pos: [.01, .84, .05], hp: [.10, .10, 0], fR: [-.13, 0, .28, -.1, 0], fL: [.15, 0, -.22, .4, .1] }]] },
+    art1: { len: .86, free: .3, keys: [ // Needle Dash: a long low thrust, then a skid
+      [0, { pos: [-.02, .72, -.06], hp: [.30, -.60, 0], sp: [.14, -.20, 0], ch: [.10, -.26, 0], R: { at: [-.32, 1.22, -.06], el: [-1, .1, -.8], bl: [.02, .08, 1] }, L: { at: [.10, 1.30, .42], el: [1, -.4, 0], bl: [-.2, .3, .9] }, fR: [-.16, .02, -.30, -.5, .5], fL: [.13, 0, .20, 0, 0] }],
+      [.08, { pos: [0, .70, .16], hp: [.48, .22, 0], sp: [.16, .20, 0], ch: [.10, .28, 0], R: { at: [-.12, 1.56, .46], el: [-1, -.5, 0], bl: [.02, .70, .72] }, L: { at: [.34, 1.18, -.22], el: [.8, .3, -1], bl: [.2, .1, -.9] }, fR: [-.12, .10, .48, 0, -.1], fL: [.13, .22, -.46, .2, 1.0] }],
+      [.28, { pos: [0, .69, .18], hp: [.50, .26, 0], sp: [.16, .22, 0], ch: [.10, .30, 0], R: { at: [-.11, 1.57, .47], el: [-1, -.5, 0], bl: [.02, .72, .70] }, L: { at: [.34, 1.18, -.24], el: [.8, .3, -1], bl: [.2, .1, -.9] }, fR: [-.12, .07, .50, 0, -.1], fL: [.13, .20, -.50, .2, 1.0] }],
+      [.36, { pos: [0, .66, .06], hp: [.22, .24, 0], sp: [.12, .18, 0], ch: [.08, .24, 0], R: { at: [-.12, 1.44, .50], el: [-1, -.5, 0], bl: [.08, .44, .90] }, L: { at: [.38, 1.22, -.10], el: [1, .2, -.8], bl: [.5, .2, .3] }, fR: [-.13, 0, .50, 0, -.05], fL: [.16, .02, -.28, .5, .45] }],
+      [.54, { pos: [0, .72, .06], hp: [.16, .20, 0], sp: [.12, .16, 0], ch: [.08, .2, 0], R: { at: [-.12, 1.30, .48], el: [-1, -.5, 0], bl: [.14, .38, .92] }, L: { at: [.34, 1.16, .02], el: [1, 0, -.8], bl: [.2, .3, .8] }, fR: [-.13, 0, .46, 0, 0], fL: [.16, .02, -.28, .5, .4] }],
+      [.86, { pos: [0, .83, .05], fR: [-.13, 0, .30, -.1, 0], fL: [.15, 0, -.24, .4, .1] }]] },
+    art2: { len: 1.42, free: 1.05, keys: [ // Whirling Hem: arms out, blade trailing the turn, then a wide brake
+      [0, { pos: [0, .76, -.02], hp: [.10, -.50, 0], sp: [.05, -.2, 0], ch: [.02, -.25, 0], R: { at: [-.40, 1.22, .05], el: [-1, .1, -.6], bl: [-.8, 0, -.6] }, L: { at: [.10, 1.2, .38], el: [1, -.4, 0], bl: [-.5, .3, .7] }, fR: [-.18, 0, -.2, -.5, 0], fL: [.14, 0, .16, .1, 0] }],
+      [.14, { pos: [0, .80, 0], hp: [.08, .12, 0], sp: [.05, .1, .03], ch: [.02, .14, .05], R: { at: [-.62, 1.34, .16], el: [-.4, -1, -.3], bl: [-.98, .02, -.12] }, L: { at: [.60, 1.38, .02], el: [.3, -1, -.4], bl: [.98, .05, -.1] }, fR: [-.10, .16, -.10, -.2, .5], fL: [.05, .02, .04, .1, .25] }],
+      [.50, { pos: [0, .74, 0], hp: [.14, .14, .04], sp: [.08, .1, .04], ch: [.04, .14, .05], R: { at: [-.62, 1.24, .16], el: [-.4, -1, -.3], bl: [-.98, -.16, -.12] }, L: { at: [.60, 1.44, .02], el: [.3, -1, -.4], bl: [.98, .15, -.1] }, fR: [-.13, .10, .12, -.2, .3], fL: [.05, .02, .02, .1, .25] }],
+      [.80, { pos: [0, .80, 0], hp: [.08, .10, -.03], sp: [.05, .1, -.02], ch: [.02, .14, 0], R: { at: [-.62, 1.40, .18], el: [-.4, -1, -.3], bl: [-.98, .14, -.10] }, L: { at: [.60, 1.30, .02], el: [.3, -1, -.4], bl: [.98, 0, -.1] }, fR: [-.14, .10, .12, -.2, .2], fL: [.08, .01, 0, .1, .2] }],
+      [.92, { pos: [.02, .74, .08], hp: [.12, .40, 0], sp: [.10, .2, .03], ch: [.08, .26, .04], R: { at: [.06, 1.22, .50], el: [-1, -.4, 0], bl: [.55, -.04, .82] }, L: { at: [.42, 1.22, -.08], el: [.8, .1, -1], bl: [.7, .2, .5] }, fR: [-.15, 0, .30, 0, 0], fL: [.17, 0, -.20, .5, .1] }],
+      [1.05, { pos: [.03, .72, .08], hp: [.13, .60, 0], sp: [.10, .3, .03], ch: [.08, .36, .05], R: { at: [.22, 1.16, .32], el: [-.7, -.7, .5], bl: [.96, -.06, -.20] }, L: { at: [.42, 1.22, -.12], el: [.8, .1, -1], bl: [.7, .2, .5] }, fR: [-.15, 0, .32, 0, 0], fL: [.17, 0, -.24, .6, .15] }],
+      [1.42, { pos: [.01, .82, .05], hp: [.10, .1, 0], fR: [-.14, 0, .28, -.1, 0], fL: [.15, 0, -.24, .4, .1] }]] },
+    art3: { len: 1.55, free: .72, keys: [ // the falling strike: spring, arch at the top, slam, slow rise
+      [0, { pos: [0, .66, 0], hp: [.34, -.2, 0], sp: [.2, -.1, 0], ch: [.14, -.1, 0], R: { at: [-.32, 1.04, -.10], el: [-.7, .2, -1], bl: [-.2, -.3, -.92] }, L: { at: [.32, 1.02, -.08], el: [.7, .2, -1], bl: [.2, -.2, -.9] }, fR: [-.13, 0, -.12, -.2, .3], fL: [.13, 0, .10, .1, .2] }],
+      [.12, { pos: [0, .93, .04], hp: [.02, -.1, 0], sp: [-.08, 0, 0], ch: [-.12, 0, 0], R: { at: [-.22, 1.72, .22], el: [-1, 0, .1], bl: [-.1, .95, .25] }, L: { at: [.24, 1.70, .22], el: [1, 0, .1], bl: [.1, .95, .2] }, fR: [-.11, .02, -.16, -.1, 1.0], fL: [.11, .34, .26, 0, .3] }],
+      [.36, { pos: [0, .93, 0], hp: [-.18, -.1, 0], sp: [-.18, 0, 0], ch: [-.22, 0, 0], R: { at: [-.12, 1.82, -.02], el: [-1, .5, .4], bl: [.04, .15, -.98] }, L: { at: [.06, 1.80, 0], el: [1, .5, .4], bl: [.1, .3, -.9] }, fR: [-.13, .34, -.34, -.1, 1.1], fL: [.13, .42, -.04, .1, .7] }],
+      [.58, { pos: [0, .90, 0], hp: [.02, 0, 0], sp: [-.06, 0, 0], ch: [-.10, 0, 0], R: { at: [-.12, 1.82, .06], el: [-1, .5, .4], bl: [.02, .60, -.78] }, L: { at: [.06, 1.80, .08], el: [1, .5, .4], bl: [.1, .7, -.6] }, fR: [-.14, .26, .10, -.1, .3], fL: [.14, .30, .20, .1, .1] }],
+      [.68, { pos: [0, .80, .06], hp: [.30, 0, 0], sp: [.22, 0, 0], ch: [.18, 0, 0], R: { at: [-.09, 1.58, .46], el: [-1, 0, .2], bl: [.02, .66, .75] }, L: { at: [.08, 1.50, .44], el: [1, 0, .2], bl: [.1, .6, .7] }, fR: [-.16, .06, .18, -.1, 0], fL: [.16, .08, -.02, .2, .1] }],
+      [.75, { pos: [0, .54, .10], hp: [.46, 0, 0], sp: [.32, 0, 0], ch: [.26, 0, 0], R: { at: [-.06, 1.10, .52], el: [-1, -.2, 0], bl: [.03, .62, .78] }, L: { at: [.10, 1.06, .46], el: [1, -.2, 0], bl: [.1, .6, .7] }, fR: [-.17, 0, .30, -.1, 0], fL: [.17, .04, -.24, .3, .6] }],
+      [.84, { pos: [0, .48, .10], hp: [.50, 0, 0], sp: [.36, 0, 0], ch: [.30, 0, 0], R: { at: [-.05, 1.02, .46], el: [-1, -.2, 0], bl: [.04, .74, .66] }, L: { at: [.26, 1.02, .30], el: [1, 0, -.3], bl: [.25, .5, .7] }, fR: [-.17, 0, .32, -.1, 0], fL: [.17, .05, -.28, .3, .75] }],
+      [1.08, { pos: [0, .52, .10], hp: [.46, 0, 0], sp: [.33, 0, 0], ch: [.26, 0, 0], R: { at: [-.05, 1.03, .46], el: [-1, -.2, 0], bl: [.06, .72, .68] }, L: { at: [.32, 1.02, .20], el: [1, 0, -.4], bl: [.2, 0, .9] }, fR: [-.17, 0, .32, -.1, 0], fL: [.17, .05, -.28, .3, .7] }],
+      [1.55, { pos: [0, .82, .05], fR: [-.14, 0, .28, -.1, 0], fL: [.15, 0, -.24, .4, .1] }]] },
+    land: { len: .55, keys: [[0, { pos: [0, .60, .02], hp: [.34, -.2, 0], sp: [.28, 0, 0], ch: [.2, 0, 0], fR: [-.17, 0, -.16, -.4, .2], fL: [.16, 0, .20, .2, 0] }], [.14, { pos: [0, .56, .02], hp: [.38, -.2, 0], sp: [.3, 0, 0], ch: [.22, 0, 0], fR: [-.17, 0, -.16, -.4, .2], fL: [.16, 0, .20, .2, 0] }], [.55, {}]] },
+    roll: { len: .5, free: 9, keys: [ // a dive onto the hands, one clean turn, and up into a running step
+      [0, { pos: [0, .80, .06], hp: [.50, 0, 0], sp: [.30, 0, 0], ch: [.24, 0, 0], R: { at: [-.24, 1.24, .46], el: [-1, -.2, 0], bl: [-.75, .10, .62] }, L: { at: [.20, 1.24, .48], el: [1, -.2, 0], bl: [.3, .5, .8] }, fR: [-.12, .08, -.30, 0, .8], fL: [.12, 0, .06, 0, .3], rx: .15, lv: .4, cy: 1.02 }],
+      [.10, { pos: [0, .92, .02], hp: [.46, 0, 0], sp: [.50, 0, 0], ch: [.42, 0, 0], hd: [.40, 0, 0], R: { at: [-.27, 1.14, .38], el: [-1, 0, -.2], bl: [-.92, .05, .30] }, L: { at: [.20, 1.12, .40], el: [1, 0, -.2], bl: [.2, .4, .8] }, fR: [-.12, .50, -.02, 0, .8], fL: [.12, .56, .18, 0, .6], rx: 1.35, lv: 0, cy: .62 }],
+      [.22, { pos: [0, .93, 0], hp: [.40, 0, 0], sp: [.58, 0, 0], ch: [.50, 0, 0], hd: [.46, 0, 0], R: { at: [-.27, 1.08, .32], el: [-1, 0, -.4], bl: [-.95, 0, .22] }, L: { at: [.20, 1.06, .36], el: [1, 0, -.4], bl: [0, .3, .8] }, fR: [-.10, .62, .30, 0, .5], fL: [.10, .62, .32, 0, .5], rx: 3.35, lv: 0, cy: .53 }],
+      [.35, { pos: [0, .90, 0], hp: [.34, 0, 0], sp: [.46, 0, 0], ch: [.40, 0, 0], hd: [.10, 0, 0], R: { at: [-.32, 1.10, .22], el: [-1, 0, -.6], bl: [-.85, -.10, -.3] }, L: { at: [.24, 1.08, .34], el: [1, 0, -.4], bl: [0, .3, .8] }, fR: [-.12, .50, .20, 0, .2], fL: [.12, .40, .34, 0, 0], rx: 5.55, lv: .3, cy: .70 }],
+      [.50, { pos: [0, .70, .10], hp: [.36, .10, 0], sp: [.22, .05, 0], ch: [.14, .05, 0], R: { at: [-.38, 1.10, -.10], el: [-.7, .2, -1], bl: [-.40, -.25, -.88] }, L: { at: [.24, 1.12, .32], el: [1, -.3, -.5], bl: [-.2, .4, .8] }, fR: [-.12, .10, -.36, -.1, .8], fL: [.12, 0, .30, 0, 0], rx: 6.2832, lv: 1, cy: CY }]] },
+    back: { len: .62, free: .30, keys: [ // springing backwards
+      [0, { pos: [0, .74, .02], hp: [.20, -.3, 0], sp: [.14, 0, 0], ch: [.1, 0, 0], fR: [-.15, 0, -.14, -.4, .3], fL: [.14, 0, .22, .1, .2] }],
+      [.10, { pos: [0, .96, -.06], hp: [.24, -.36, 0], sp: [.10, 0, 0], ch: [.06, 0, 0], R: { at: [-.40, 1.24, .20], el: [-1, -.2, -.4], bl: [-.45, .15, .88] }, L: { at: [.40, 1.30, .22], el: [1, -.2, -.4], bl: [.2, .5, .8] }, fR: [-.15, .22, .06, -.4, .3], fL: [.14, .20, .38, .1, .1] }],
+      [.27, { pos: [0, .84, -.02], hp: [.26, -.44, 0], sp: [.14, 0, 0], ch: [.1, 0, 0], R: { at: [-.38, 1.18, .24], el: [-1, -.2, -.4], bl: [-.35, .10, .92] }, L: { at: [.38, 1.22, .22], el: [1, -.2, -.4], bl: [.2, .4, .8] }, fR: [-.17, .02, -.26, -.7, .3], fL: [.15, .08, .28, .1, -.1] }],
+      [.36, { pos: [0, .66, .02], hp: [.36, -.46, 0], sp: [.22, 0, 0], ch: [.16, 0, 0], R: { at: [-.34, 1.08, .28], el: [-1, -.2, -.4], bl: [-.25, .12, .95] }, L: { at: [.34, 1.04, .26], el: [1, -.2, -.4], bl: [.1, .2, .9] }, fR: [-.18, 0, -.32, -.8, 0], fL: [.16, 0, .30, .1, 0] }],
+      [.62, { pos: [0, .80, .02], hp: [.16, -.5, 0] }]] },
+    parry: { len: .42, upper: 1, keys: [ // throws the blow aside
+      [0, { sp: [.06, .10, 0], ch: [.04, .14, 0], R: { at: [-.06, 1.34, .44], el: [-1, -.5, 0], bl: [.75, .60, .25] }, L: { at: [.22, 1.30, .22], el: [1, -.5, -.3], bl: [-.4, .5, .7] } }],
+      [.08, { sp: [-.04, -.22, 0], ch: [-.08, -.34, -.06], R: { at: [-.44, 1.52, .32], el: [-1, -.6, -.1], bl: [-.45, .86, .22] }, L: { at: [.18, 1.16, .32], el: [1, -.5, -.2], bl: [-.5, .4, .7] } }],
+      [.22, { sp: [-.02, -.24, 0], ch: [-.06, -.36, -.06], R: { at: [-.45, 1.50, .26], el: [-1, -.6, -.1], bl: [-.60, .76, .05] }, L: { at: [.18, 1.16, .32], el: [1, -.5, -.2], bl: [-.5, .4, .7] } }],
+      [.42, { sp: [.08, 0, 0], ch: [.06, 0, 0], R: { at: [-.24, 1.32, .36], el: [-1, -.6, -.1], bl: [.35, .85, .35] } }]] },
+    ko: { len: 1.25, free: 9, keys: [ // a stagger, the knees give, and he goes down on his back
+      [0, { pos: [0, .82, -.04], hp: [-.10, -.2, 0], sp: [-.12, 0, .05], ch: [-.16, 0, .06], hd: [-.2, .2, .1], R: { at: [-.38, 1.10, .16], el: [-1, -.3, -.4], bl: [-.5, -.5, .7] }, L: { at: [.36, 1.20, .20], el: [1, -.3, -.4], bl: [.3, .4, .8] }, fR: [-.15, 0, -.18, -.4, .2], fL: [.14, 0, .18, .1, 0] }],
+      [.22, { pos: [.02, .74, .02], hp: [.24, -.1, .06], sp: [.30, 0, .08], ch: [.26, 0, .08], hd: [.45, .1, .1], R: { at: [-.32, .96, .14], el: [-1, -.2, -.6], bl: [-.35, -.75, .55] }, L: { at: [.16, 1.05, .26], el: [1, -.2, -.4], bl: [-.6, .1, .7] }, fR: [-.15, 0, -.12, -.4, .2], fL: [.14, 0, .18, .1, 0] }],
+      [.48, { pos: [.03, .46, -.18], hp: [.02, -.06, .08], sp: [.18, 0, .06], ch: [.14, 0, .06], hd: [.35, .2, .1], R: { at: [-.42, 1.04, .12], el: [-1, 0, -.6], bl: [-.6, -.5, .6] }, L: { at: [.38, 1.02, .06], el: [1, 0, -.6], bl: [.4, .1, .8] }, fR: [-.17, 0, .14, -.4, 0], fL: [.17, 0, .26, .3, 0], lv: .4 }],
+      [.72, { pos: [.03, .17, -.40], hp: [-.80, -.04, .04], sp: [-.06, 0, 0], ch: [.04, 0, 0], hd: [.35, .15, 0], R: { at: [-.52, 1.26, .10], el: [-.8, -.6, -.3], bl: [-.85, .30, .3] }, L: { at: [.52, 1.26, .12], el: [.8, -.6, -.3], bl: [.8, .3, .3] }, fR: [-.18, 0, .20, -.4, 0], fL: [.18, .02, .30, .3, 0], lv: 0 }],
+      [.90, { pos: [.03, .125, -.44], hp: [-1.50, -.02, 0], sp: [-.04, 0, 0], ch: [-.02, 0, 0], hd: [-.05, .25, 0], R: { at: [-.60, 1.36, -.06], el: [-.4, -1, .2], bl: [-.60, .75, -.02] }, L: { at: [.58, 1.24, -.05], el: [.4, -1, .2], bl: [.7, -.5, 0] }, fR: [-.20, 0, .20, -.5, 0], fL: [.16, 0, .36, .5, 0], lv: 0 }],
+      [1.25, { pos: [.03, .12, -.44], hp: [-1.52, 0, 0], sp: [-.02, 0, 0], ch: [-.02, 0, 0], hd: [-.04, .45, 0], R: { at: [-.60, 1.34, -.07], el: [-.4, -1, .2], bl: [-.62, .75, -.02] }, L: { at: [.58, 1.20, -.06], el: [.4, -1, .2], bl: [.7, -.5, 0] }, fR: [-.21, 0, .22, -.6, 0], fL: [.16, 0, .40, .6, 0], lv: 0 }]] }
   };
-  // j: the game's joints. i: { ph, r, cb, move, fly, bend, mood, time, look, lean, flinch, jump, body }
-  function follow(j, i, dt) {
-    t = i.time; const own = blend(blend(solve('stand' + tier), solve('ready' + tier), i.cb), run(i.ph, tier === 'full'), i.r); slow = slow && dt ? blend(slow, own, 1 - Math.exp(-(i.r > .5 ? 24 : 12) * dt)) : own;
-    mix += ((i.move ? 1 : 0) - mix) * (dt ? 1 - Math.exp(-(i.move ? 38 : 11) * dt) : 1); let o = slow;
-    if (mix > .003) {
-      const c = {}; for (const k of ['hp', 'hd', 'aL', 'eL', 'aR', 'eR', 'lL', 'kL', 'lR', 'kR']) c[k] = j[k].quaternion.clone(); c.sp = I.clone().slerp(j.sp.quaternion, .5); c.ch = c.sp.clone(); c.fL = I.clone(); c.fR = I.clone(); c.hL = I.clone();
-      const bl = V(0, -1, 0).applyQuaternion(j.wp.quaternion).applyQuaternion(c.eR).applyQuaternion(c.aR); [c.eR, c.hR, tilt] = grip(c.aR, c.eR, bl);
-      if (i.back) c['k' + i.back].slerp(I, .5); if (i.roll) { ql.setFromAxisAngle(V(1, 0, 0), .35 * Math.sin(i.roll * Math.PI)); c.sp.multiply(ql); c.ch.multiply(ql); c.hd.multiply(ql); }
-      o = blend(slow, c, mix);
-    }
-    hold.R.quaternion.setFromAxisAngle(V(1, 0, 0), tilt * mix).multiply(HOLD); show(o); const k = 1 - mix, br = Math.sin(t * 1.9) * (1 - i.r), turn = (n, x, y, z) => B[n].quaternion.multiply(ql.setFromEuler(E.set(x, y, z, 'YXZ')));
-    turn('ch', br * .014 * k - .38 * i.flinch * k, 0, 0); turn('hd', -br * .012 * k - .28 * i.flinch * k, (i.look * (1 - i.r * .4) + Math.sin(t * .55) * .18 * (1 - i.r) * (1 - i.cb)) * k, 0); if (i.flinch > .01) { turn('aL', 0, 0, .5 * i.flinch * k); turn('kL', .3 * i.flinch * k, 0, 0); turn('kR', .25 * i.flinch * k, 0, 0); }
-    flat0 = i.fly ? 0 : 1 - .65 * i.r; plant(flat0, Math.abs(Math.cos(i.ph)) * .05 * i.r + i.jump); if (i.fly) B.hp.position.y = .93;
-    b.rotation.set(0, 0, -i.lean); b.position.set(0, 0, 0); if (i.body) { b.rotation.copy(i.body.rotation); b.position.copy(i.body.position); if (i.roll) { const C = V(0, 1.12, .20), up = Math.sin(i.roll * Math.PI); b.position.copy(C).applyEuler(b.rotation).negate(); b.position.y += 1.0 - .50 * Math.sqrt(up); b.position.z += C.z; } } // roll around the middle of the curled body
-    act = i.r > .5 || i.fly ? 'run' : i.move ? 'slash' : i.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6); feel(forced || i.mood || (t % 4.1 < .12 ? 'shut' : 'calm'));
+  CLIPS.link = { len: 1.6, free: 1.0, keys: CLIPS.art2.keys.map(([k, o]) => [k < .9 ? k * 1.05 : k + .1, o]) };
+  const built = {}, clip = n => { const id = n + tier; if (built[id]) return built[id]; const c = CLIPS[n], T = c.keys.map(k => k[0]), K = c.keys.map(k => put(base('ready' + tier).slice(), k[1])), D = K.map(() => new Array(N).fill(0));
+    for (let j = 1; j < K.length - 1; j++) for (let i = 0; i < N; i++) { const h0 = T[j] - T[j - 1], h1 = T[j + 1] - T[j], a = (K[j][i] - K[j - 1][i]) / h0, d = (K[j + 1][i] - K[j][i]) / h1; if (a * d > 0) { const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; D[j][i] = (w1 + w2) / (w1 / a + w2 / d); } } // even flow through the key, none past it
+    return built[id] = { len: c.len, free: c.free || 0, upper: c.upper, T, K, D }; };
+  const sample = (c, x) => { const T = c.T; x = cl(x, 0, T[T.length - 1]); let j = 0; while (j < T.length - 2 && x > T[j + 1]) j++; const h = T[j + 1] - T[j], u = (x - T[j]) / h, u2 = u * u, u3 = u2 * u, a = 2 * u3 - 3 * u2 + 1, d = 3 * u2 - 2 * u3, e = (u3 - 2 * u2 + u) * h, f = (u3 - u2) * h, A = c.K[j], C = c.K[j + 1], E1 = c.D[j], E2 = c.D[j + 1]; return A.map((y, i) => y * a + C[i] * d + E1[i] * e + E2[i] * f); };
+  // running: the foot lands just ahead of the hips, stays put while the body passes over it, pushes off behind, folds up towards the seat, and the knee drives it through
+  const SWING = { T: [0, .16, .38, .60, .80, .93, 1], z: [-.49, -.56, -.30, .10, .40, .43, .33], y: [.085, .27, .45, .36, .21, .07, 0], p: [.72, 1.15, 1.25, .70, .10, -.16, -.12] };
+  const curve = (T, Y, x, a, b) => { let k = 0; while (k < T.length - 2 && x > T[k + 1]) k++; const n = T.length - 1, sl = q => q === 0 ? a : q === n ? b : (Y[q + 1] - Y[q - 1]) / (T[q + 1] - T[q - 1]), h = T[k + 1] - T[k], u = (x - T[k]) / h, u2 = u * u, u3 = u2 * u; return Y[k] * (2 * u3 - 3 * u2 + 1) + Y[k + 1] * (3 * u2 - 2 * u3) + sl(k) * h * (u3 - 2 * u2 + u) + sl(k + 1) * h * (u3 - u2); };
+  const stride = v => .78 + .35 * v, gait = (v, ph, spd) => {
+    const r = cl(spd / 7.2, 0, 1), R = ez(cl((spd - 1.8) / 3.2, 0, 1)), on = .62 - .37 * r, S = on * stride(spd), W = 2 * Math.PI, sn = Math.sin(ph * W), full = tier === 'full', back = .08 * R, mix = (a, b) => a + (b - a) * R;
+    for (const s of 'RL') { const m = s === 'L' ? 1 : -1, q = (ph + (s === 'L' ? .5 : 0)) % 1; let z, y, pt; const x = (.10 - .035 * r) * m;
+      if (q < on) { const u = q / on; z = S * (.5 - u) - back; pt = (1 - ez(u / .3)) * mix(-.22, -.12) + ez((u - .5) / .5) * mix(.45, .72); y = Math.max(0, pt) * .125; }
+      else { const u = (q - on) / (1 - on), e = ez(u), k = S / .8325, vz = -S * (1 - on) / on; // walk and run have their own swing, mixed by speed
+        z = mix(-S * .5 + S * e, curve(SWING.T, SWING.z, u, vz / k, vz / k) * k - back * (1 - k)); y = mix(.056 * (1 - ez(u / .5)) + Math.sin(Math.pow(u, .75) * Math.PI) * .09, curve(SWING.T, SWING.y, u, 1.6, -.5) * (.45 + .55 * r)); pt = mix(.45 * (1 - e) - .22 * e, curve(SWING.T, SWING.p, u, 4, 0)); }
+      put(v, { ['f' + s]: [x, Math.max(0, y), z, .06 * m, pt] }); }
+    const up = Math.cos((ph - on * .5) * 2 * W), fr = Math.cos((ph - .01) * W), late = Math.cos((ph - .045) * W); // fr: +1 as the right foot lands; the shoulders answer the hips a moment later
+    v[0] = -sn * .014; v[1] = .895 - .040 * r - up * (.012 + .030 * r); v[2] = .02 * r;
+    put(v, { hp: [.05 + .09 * r, fr * (.08 + .15 * r), -sn * (.025 + .03 * r)], sp: [.03 + .06 * r + up * .02 * r, -late * (.07 + .16 * r), sn * (.02 + .02 * r)], ch: [.02 + .05 * r + up * .025 * r, -late * (.09 + .24 * r), sn * (.01 + .02 * r)], hd: [0, 0, 0] });
+    // arms: driven from the shoulder against the legs, elbows near a right angle and held away from the ribs. The sword is carried up and forward in a straight fist, so it never meets the knees
+    for (const s of 'RL') { const m = s === 'L' ? 1 : -1, armed = s === 'R' || full, f = m * Math.cos((ph - .035) * W), A = rest['a' + s], up2 = -J.EY, lo = J.EY - J.WY + .067;
+      const th = armed ? mix(.02, -.20) + f * mix(.24, .50) : mix(.02, -.16) + f * mix(.30, .72), be = armed ? mix(.45, 1.22) + f * mix(.06, .16) : mix(.32, 1.52) + f * mix(.08, .20), a = th + be, o1 = armed ? mix(.32, .40) : mix(.34, .40), o2 = armed ? mix(.16, .18) : mix(.12, .12) - .52 * R * Math.max(0, f);
+      const c1 = Math.cos(o1), c2 = Math.cos(o2), bl = armed ? mix(1.12, 2.14) + (a - mix(.47, 1.02)) * mix(.62, .40) : a + 1.35, w = armed ? mix(.34, .36 + .24 * f) : -.10, cw = Math.sqrt(1 - w * w);
+      put(v, { [s]: { at: [A[0] + m * (up2 * Math.sin(o1) + lo * Math.sin(o2)), A[1] - up2 * c1 * Math.cos(th) - lo * c2 * Math.cos(a), A[2] + up2 * c1 * Math.sin(th) + lo * c2 * Math.sin(a)], el: [m * .55, -.25, -1], bl: [m * w, -Math.cos(bl) * cw, Math.sin(bl) * cw] } }); } return v; };
+  const twist = { R: 0, L: 0 }, arm = (s, i, v) => { // two-bone reach, then point the blade: the wrist bends up to 50 degrees, the forearm turns, and the handle tilts in the fist for the rest
+    const A = vec(rest['a' + s]), T = V(v[i], v[i + 1], v[i + 2]), a = -J.EY, w2 = J.EY - J.WY + .067, d = T.sub(A), L = cl(d.length(), .12, a + w2 - .004); d.normalize(); const ca = (a * a + L * L - w2 * w2) / (2 * a * L), pole = V(v[i + 3], v[i + 4], v[i + 5]); pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const u = d.clone().multiplyScalar(ca).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - ca * ca))), f = d.clone().multiplyScalar(L).addScaledVector(u, -a).normalize(), bend = Math.acos(cl(u.dot(f), -1, 1)), fz = f.clone().addScaledVector(u, -f.dot(u)).normalize();
+    const qa = basis(u.negate(), fz), qe = Q().setFromAxisAngle(V(1, 0, 0), -bend), qf = qa.clone().multiply(qe), bl = V(v[i + 6], v[i + 7], v[i + 8]).normalize(), p = bl.clone().addScaledVector(f, -bl.dot(f)); if (p.lengthSq() < .003) p.set(0, 1, .2).addScaledVector(f, -f.y - .2 * f.z); p.normalize();
+    const th = Math.atan2(bl.dot(p), bl.dot(f)), t2 = cl(th, .7, 2.44), c = Math.cos(t2), n = Math.sin(t2), zz = f.clone().multiplyScalar(c).addScaledVector(p, n), hy = f.clone().multiplyScalar(-n).addScaledVector(p, c), qh = basis(hy, zz), rel = qf.clone().invert().multiply(qh);
+    let tw = 2 * Math.atan2(rel.y, rel.w); while (tw - twist[s] > Math.PI) tw -= 2 * Math.PI; while (tw - twist[s] < -Math.PI) tw += 2 * Math.PI; if (Math.abs(tw) > 4.4) tw = angle(tw); twist[s] = tw; qe.multiply(Q().setFromAxisAngle(V(0, 1, 0), tw * .6));
+    B['a' + s].quaternion.copy(qa); B['e' + s].quaternion.copy(qe); B['h' + s].quaternion.copy(qa.clone().multiply(qe).invert().multiply(qh)); hold[s].quaternion.setFromAxisAngle(V(1, 0, 0), t2 - th).multiply(HOLD); };
+  const HIPS = vec(rest.hp), LEG = {}; for (const s of 'LR') { const h = vec(rest['l' + s]), k = vec(rest['k' + s]), a = vec(rest['f' + s]), z = V(0, 0, 1), q = d => { const n = z.clone().addScaledVector(d, -z.dot(d)).normalize(); return basis(d.clone().negate(), n).invert(); }, u = k.clone().sub(h), f = a.clone().sub(k), A = u.length(), C = f.length(); LEG[s] = { h: h.sub(HIPS), A, C, qu: q(u.normalize()), qf: q(f.normalize()) }; }
+  const leg = (s, i, v, hq) => {
+    const G = LEG[s], H = G.h.clone().applyQuaternion(hq).add(B.hp.position), d = V(v[i], v[i + 1] + J.ANK[1], v[i + 2]).sub(H), L = cl(d.length(), .2, (G.A + G.C) * .998), yaw = v[i + 3]; d.normalize(); const ca = (G.A * G.A + L * L - G.C * G.C) / (2 * G.A * L), pole = V(Math.sin(yaw), .3, Math.cos(yaw)); pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const sa = Math.sqrt(Math.max(0, 1 - ca * ca)), u = d.clone().multiplyScalar(ca).addScaledVector(pole, sa), zu = pole.clone().multiplyScalar(ca).addScaledVector(d, -sa), f = d.clone().multiplyScalar(L).addScaledVector(u, -G.A).normalize(), zf = pole.clone().addScaledVector(f, -pole.dot(f)).normalize();
+    const qu = basis(u.negate(), zu.normalize()).multiply(G.qu), qs = basis(f.negate(), zf).multiply(G.qf), qt = Q().setFromEuler(E.set(v[i + 4], yaw, 0, 'YXZ')); B['l' + s].quaternion.copy(hq.clone().invert().multiply(qu)); B['k' + s].quaternion.copy(qu.clone().invert().multiply(qs)); B['f' + s].quaternion.copy(qs.invert().multiply(qt)); };
+  const wear = v => { // numbers to bones
+    const e = (n, i) => B[n].quaternion.setFromEuler(E.set(v[i], v[i + 1], v[i + 2], 'YXZ')); e('hp', 3); e('sp', 6); e('ch', 9); const lv = v[44]; B.hd.quaternion.setFromEuler(E.set(cl(v[12] - .75 * lv * (v[3] + v[6] + v[9]), -.85, .8), cl(v[13] - .85 * lv * (v[4] + v[7] + v[10]), -1.25, 1.25), v[14], 'YXZ'));
+    const hq = B.hp.quaternion; let y = v[1]; for (const [s, i] of [['R', 33], ['L', 38]]) if (v[i + 1] < .06 && lv > .6) { const G = LEG[s], H = G.h.clone().applyQuaternion(hq), l = (G.A + G.C) * .992, x = H.x + v[0] - v[i], z = H.z + v[2] - v[i + 2]; y = Math.min(y, v[i + 1] + J.ANK[1] + Math.sqrt(Math.max(.02, l * l - x * x - z * z)) - H.y); } // sink rather than leave the ground
+    B.hp.position.set(v[0], y, v[2]); arm('R', 15, v); arm('L', 24, v); leg('R', 33, v, hq); leg('L', 38, v, hq); };
+  const D = { mode: '', key: '', ct: 0, lt: 0, ph: 0, cb: 0, off: null, vel: null, v: null, dv: null, src: null, lam: 14, lean: 0, acc: 0, spd: 0, fl: 0, fv: 0, pf: 0, lock: { R: null, L: null }, yaw: null, yo: 0, half: 0, par: 0 };
+  // i: { x, z, yaw, spd, turn, look, combat, key, kt (attack and its clock), spin, guard, roll, back, ko, land, flinch, cheer, wave, parry, time }
+  function drive(i, dt) {
+    t = i.time; let step = false; const d = Math.max(dt, 1e-4), jumpYaw = D.yaw === null ? 0 : angle(i.yaw - D.yaw); if (!i.spin && !D.spun && Math.abs(jumpYaw) > .22 && dt) D.yo = cl(angle(D.yo - jumpYaw), -2.6, 2.6); D.yaw = i.yaw; D.spun = i.spin; D.yo *= Math.exp(-17 * dt); const yaw = i.yaw + D.yo; // a sudden change of facing is turned through, not snapped
+    // which move is showing
+    let mode = i.ko ? 'ko' : i.roll ? (i.back ? 'back' : 'roll') : i.key || '', fresh = false;
+    if (mode) { const kt = i.key && !i.ko && !i.roll ? i.kt : null; fresh = mode !== D.key || (kt !== null ? kt < D.lt - .001 : false) || (D.mode !== 'clip'); D.key = mode; if (kt !== null) { D.ct = D.lt = kt; } else D.ct = fresh ? dt : D.ct + dt; D.mode = 'clip'; }
+    else if (i.parry > D.par + .05) { D.key = 'parry'; D.ct = 0; D.mode = 'tail'; fresh = true; }
+    else if (D.mode === 'clip' || D.mode === 'tail') { const c = clip(D.key), go = i.spd > .8 || i.guard || i.cheer || D.key === 'ko'; if (D.mode === 'clip' && D.key === 'roll' || D.ct + dt >= c.len || (go && D.key !== 'parry')) { fresh = true; D.mode = 'loco'; } else { D.mode = 'tail'; D.ct += dt; } }
+    else if (i.land && !D.land) { D.key = 'land'; D.ct = 0; D.mode = 'tail'; fresh = true; }
+    else { const m = i.cheer ? 'cheer' : i.guard ? 'guard' : 'loco'; fresh = m !== D.mode; D.mode = m; }
+    D.par = i.parry; D.land = i.land;
+    { const go = D.go ? i.spd > .5 : i.spd > .9; if (go !== !!D.go) { D.go = go; if (D.mode === 'loco' || D.mode === 'guard') fresh = true; } } // setting off and stopping flow out of the last pose
+    // the moving base: standing, readiness, walking, running
+    const fight = i.combat || i.key || i.guard; D.half = fight ? 1.6 : Math.max(0, D.half - dt); D.cb += ((fight || D.half > 0 ? 1 : 0) - D.cb) * (1 - Math.exp(-6 * dt)); const last = D.ph; D.ph = (D.ph + dt * i.spd / stride(i.spd)) % 1; if (i.spd > 1 && (Math.floor(last * 2 + .02) !== Math.floor(D.ph * 2 + .02))) step = true;
+    D.acc += (cl((i.spd - D.spd) / d * .010, -.34, .26) * (i.key || i.roll ? 0 : 1) - D.acc) * (1 - Math.exp(-13 * dt)); D.spd = i.spd; const r = cl(i.spd / 7.2, 0, 1), mv = ez(i.spd / 1.6), c0 = ez(D.cb);
+    let v = lerpV(base('stand' + tier), base('ready' + tier), c0); const br = Math.sin(t * 1.9), sway = Math.sin(t * .8); v[1] += (-.008 - .010 * c0) * (1 + Math.sin(t * 1.9 - .5)) * .5; v[9] += br * .014; v[12] -= br * .008; v[16] += br * .006; v[25] += br * .006; v[0] += sway * .010; v[13] += Math.sin(t * .55) * .18 * (1 - c0) * (1 - mv);
+    if (mv > .001) v = lerpV(v, gait(v.slice(), D.ph, Math.max(i.spd, .6)), mv);
+    v[3] += D.acc * .55; v[6] += D.acc * .35; v[2] += D.acc * .10; v[1] -= Math.abs(D.acc) * .12;
+    if (D.mode === 'guard') { put(v, { sp: [.14, -.08, 0], ch: [.10, -.10, 0], R: { at: [-.21, 1.24, .38], el: [-1, -.7, -.1], bl: [.80, .58, .16] }, L: { at: [.17, 1.36, .36], el: [1, -.7, -.1], bl: tier === 'full' ? [-.80, .58, .20] : [-.5, .6, .5] } }); v[1] -= .035; }
+    if (D.mode === 'cheer') { const k = Math.sin(t * 7.5), u = .5 + .5 * k; put(v, { hp: [-.04, -.15, 0], sp: [-.06, 0, 0], ch: [-.12, .05, 0], hd: [-.16, 0, 0], R: { at: [-.22, 1.80 + .05 * u, .10], el: [-1, -.3, .1], bl: [-.10, .98, .12 * k] }, L: { at: [.36, 1.46 + .14 * u, .18], el: [1, -.8, 0], bl: [-.2, .9, .3] } }); v[1] = .93 - .07 * (1 - u); v[34] = v[39] = .05 * u; v[37] = v[42] = .32 * u; }
+    if (i.wave) put(v, { L: { at: [.46 + Math.sin(t * 9) * .08, 1.72, .12], el: [1, -.6, -.2], bl: [0, .8, .6] } });
+    const playing = D.mode === 'clip' || D.mode === 'tail', c = playing ? clip(D.key) : null; if (c) { const s = sample(c, D.ct); if (c.upper) for (let k = 6; k < 33; k++) v[k] = s[k]; else v = s; }
+    if (i.spin === undefined) i.spin = 0;
+    // hits push through the body and spring back
+    if (i.flinch > D.pf + .3) D.fv += i.guard ? 12 : 27; D.pf = i.flinch; for (let q = 0; q < 2; q++) { D.fv += (-230 * D.fl - 14 * D.fv) * dt / 2; D.fl += D.fv * dt / 2; } const F = D.fl; if (Math.abs(F) > .002 && !i.ko) { v[3] -= .22 * F; v[6] -= .20 * F; v[9] -= .34 * F; v[10] += .18 * F; v[12] -= .40 * F; v[2] -= .10 * F; v[1] -= .06 * Math.abs(F); v[24] += .12 * F; v[25] += .12 * F; v[15] -= .06 * F; }
+    // feet stay where they were put; when the stance has moved on they take a step
+    const lockOn = (c ? !c.upper && D.ct >= c.free && c.free < 5 : true) && i.spd < .8 && !i.spin && D.mode !== 'cheer', cy = Math.cos(yaw), sy = Math.sin(yaw), W = (x, z) => [i.x + x * cy + z * sy, i.z - x * sy + z * cy], Lc = (x, z) => { const a = x - i.x, e = z - i.z; return [a * cy - e * sy, a * sy + e * cy]; };
+    for (const [s, k, o] of [['R', 33, 'L'], ['L', 38, 'R']]) { let f = D.lock[s]; if (!lockOn) { D.lock[s] = null; continue; } const want = [v[k], v[k + 2]];
+      if (!f) { const from = D.v || v, q = W(from[k], from[k + 2]); f = D.lock[s] = { x: q[0], z: q[1], a: yaw + from[k + 3], u: 1, y: from[k + 1] }; if (from[k + 1] > .05) { f.u = .5; f.fx = f.x; f.fz = f.z; f.fa = f.a; } }
+      let p = Lc(f.x, f.z), a = angle(f.a - yaw); if (Math.hypot(p[0] - want[0], p[1] - want[1]) > .95) { const q = W(...want); f.x = q[0]; f.z = q[1]; f.a = yaw + v[k + 3]; f.u = 1; p = want; }
+      const err = Math.hypot(p[0] - want[0], p[1] - want[1]) + Math.abs(angle(a - v[k + 3])) * .12, busy = D.lock[o] && D.lock[o].u < .6; if (f.u >= 1 && (err > .34 || (err > (c ? .10 : .045) && !busy))) { f.u = 0; f.fx = f.x; f.fz = f.z; f.fa = f.a; f.h = Math.min(.09, .03 + err * .16); }
+      if (f.u < 1) { f.u = Math.min(1, f.u + dt / (c ? .13 : .20)); const e = ez(f.u), q = W(...want); f.x = f.fx + (q[0] - f.fx) * e; f.z = f.fz + (q[1] - f.fz) * e; f.a = f.fa + angle(yaw + v[k + 3] - f.fa) * e; p = Lc(f.x, f.z); a = angle(f.a - yaw); v[k + 1] += Math.sin(f.u * Math.PI) * (f.h || .05); v[k + 4] += Math.sin(f.u * Math.PI) * .25; }
+      v[k] = p[0]; v[k + 2] = p[1]; v[k + 3] = a; }
+    // carry position and speed over from the last move, then let the difference die away
+    if (D.v && (fresh || D.tier !== tier)) { const wrap = D.v[43] > Math.PI ? 2 * Math.PI : 0; D.v[43] -= wrap; const sv = D.src && !fresh ? D.src : v; D.off = v.map((x, k) => D.v[k] - x); D.vel = D.dv.map((x, k) => cl(x, -9, 9) * (k > 42 ? 0 : .8)); if (i.spin) for (let k = 33; k < 43; k++) D.vel[k] = 0; D.lam = D.mode === 'clip' ? D.key === 'ko' ? 13 : D.key === 'roll' || D.key === 'back' ? 30 : 27 : D.mode === 'guard' ? 22 : i.spd > .8 ? 13 : 10; if (D.key === 'parry') D.lam = 34; }
+    D.tier = tier; let o = v; if (D.off) { const L = D.lam, e = Math.exp(-L * dt); let big = 0; o = v.map((x, k) => { const a = D.off[k], g = D.vel[k], q = g + L * a; D.off[k] = (a + q * dt) * e; D.vel[k] = (g - L * q * dt) * e; big = Math.max(big, Math.abs(D.off[k])); return x + D.off[k]; }); if (big < .0008) D.off = null; }
+    for (const k of [34, 39]) o[k] = Math.max(0, o[k]);
+    if (dt) D.dv = D.v ? o.map((x, k) => (x - D.v[k]) / d) : new Array(N).fill(0); D.v = o.slice();
+    if (!c || c.upper) o[13] += cl(i.look, -1.1, 1.1) * (1 - .4 * r); wear(o);
+    D.lean += (cl(i.turn * .055, -.30, .30) * r - D.lean) * (1 - Math.exp(-9 * dt)); const rx = o[43], C = V(0, CY, CZ).applyEuler(E.set(rx, 0, 0, 'XYZ')); b.rotation.set(rx, 0, -D.lean); b.position.set(0, o[45] - C.y, CZ - C.z); g.rotation.y = D.yo;
+    act = r > .5 || D.key === 'roll' && D.mode === 'clip' || i.spin ? 'run' : playing ? 'slash' : D.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6);
+    feel(forced || (i.ko || i.flinch > .25 ? 'shut' : D.mode === 'cheer' || i.wave ? 'grin' : D.mode === 'clip' && /art|link|s3/.test(D.key) ? 'shout' : t % 4.1 < .12 ? 'shut' : 'calm')); return step;
   }
-  const api = { g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), follow, get tier() { return tier; },
+  const api = { g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; },
     armor, tips, gear(k) { if (!parts.t2) k = 'start'; tier = k; parts.t1.visible = blades.S.visible = k !== 'full'; if (parts.t2) parts.t2.visible = blades.L.visible = blades.R.visible = k === 'full'; cur = null; }, face(k) { forced = k; },
     tone(k, f = k) { toned = [k, f]; for (const n in mats) mats[n].color.setScalar(n === 'head' ? f : k); }, // darken to suit a bright scene
     update(dt, a = 'stand', at) {
