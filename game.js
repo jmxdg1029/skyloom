@@ -1232,9 +1232,8 @@ const drawArts = () => { $('arts').innerHTML = ARTS.map((a, i) => `<button class
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const hudTick = () => {
-  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', level: S.lvl, role: 'sword', hp: P.hp, maxHp: maxHp(), purse: `${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}`,
-    stats: [{ label: 'HP', kind: 'hp', v: P.hp, max: maxHp() }, { label: 'EN', kind: 'mp', v: P.en, max: 100 }, { label: 'XP', kind: 'xp', v: S.xp, max: need() }] },
-    ...party.map(c => ({ id: c.d.id, name: c.name, level: S.lvl, role: c.d.weapon, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
+  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, xp: S.xp, need: need(), purse: `${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}` },
+    ...party.map(c => ({ id: c.d.id, name: c.name, level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
   txt('quest', duel ? 'Win the duel against ' + duel.name : S.open > i ? (i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home') : S.kills[i] < I.need ? `Loosen the gate: ${S.kills[i]} of ${I.need} defeated` : `Defeat ${I.boss.name} in the arena` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''));
   artEls.forEach((e, k) => { const a = ARTS[k], f = k === 4 ? 1 - P.link / 100 : P.cds[k] / a.cd; e.lastElementChild.style.height = f * 100 + '%'; e.classList.toggle('off', S.lvl < a.lvl || P.en < a.cost); e.classList.toggle('full', k === 4 && P.link >= 100); });
   const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
