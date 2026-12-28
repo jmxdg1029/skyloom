@@ -26,7 +26,7 @@ const ISLES = [ // boss.lvl: the level a guardian is best fought at; below it yo
   { name: 'Emberquay', sub: 'The kilns never went cold', need: 8, foes: ['wolf'], tint: [0x4d6076],
     ground: 0xc9824c, high: 0xe5b06a, path: 0xf0d6a4, rock: 0x7d4a3c, leaf: [0xd8552f, 0xeb8a35, 0xb63f38], tree: 'round', bump: 6,
     sky: [0xe07a4e, 0xffe3b0], fog: 0xf6c795, sun: 0xffd9a0, amb: 0xffd9c0, sunI: 1.05,
-    boss: { name: 'Kilnheart', hp: 3900, lvl: 6, color: 0x6b3a34, glow: 0xff7a2a, top: 'kiln', moves: ['sweep', 'fan', 'ring', 'slam'] },
+    boss: { name: 'Kilnheart', hp: 3900, lvl: 6, color: 0x6b3a34, glow: 0xff7a2a, top: 'ox', moves: ['sweep', 'fan', 'charge', 'ring', 'slam'] },
     hello: 'Wolves are quick. When one crouches, dodge or guard before it pounces.' },
   { name: 'Glasswinter', sub: 'Every breath leaves a mark', need: 10, foes: ['lizard'], tint: [0xc48a3e],
     ground: 0xeaf4f7, high: 0xffffff, path: 0xb9d4de, rock: 0x7f9db5, leaf: [0x5c9aa0, 0x86bcc0, 0xc8e4e8], tree: 'pine', bump: 7,
@@ -842,7 +842,35 @@ const makeRatWarlord = () => {
     after(dt); shake = Math.max(shake, fx.shake * .8);
   } };
 };
+// Kilnheart, the armored ox with the burning hammer: minotaur.js (model and moves), minotaur-fx.js (fire), minotaur-voice.js (roars), minotaur-data.js (11 MB, so the four files load when his floor is entered).
+const OX_FILES = ['minotaur-voice.js', 'minotaur-fx.js', 'minotaur.js', 'minotaur-data.js']; let oxLoad = null;
+const loadOx = () => oxLoad || (oxLoad = Promise.all(OX_FILES.map(f => new Promise((ok, no) => { const s = document.createElement('script'); s.src = f; s.onload = ok; s.onerror = () => { s.remove(); no(f); }; document.head.append(s); }))).catch(e => { oxLoad = null; throw e; }));
+const makeOx = B => {
+  const K = 1.95, g = new T.Group(), b = group(g), mats = [], was = {}; let m = null, fx = null, vox = null, old = null, gone = false, u = -1, lu = 9, mv = '', pt = 0, hp = B.hp, ow = 0, howl = null, wait = 0;
+  const cry = k => { if (k === 'roar' || k === 'rage') howl = { t: pt, d: k === 'roar' ? 1.8 : 2.2 }; if (vox && !(window.SKYVOX && !SKYVOX.on)) vox.cry(k); };
+  loadOx().then(() => { if (gone) return; const M = makeMinotaur(T, MINOTAUR_DATA); return M.ready.then(() => { if (gone) return drop(M.g);
+    m = M; m.g.scale.setScalar(K); m.mats[0].color.setScalar(1.55); b.add(m.g); mats.push(...m.mats); vox = makeMinotaurVoice(() => [AC, master]); vox.warm();
+    fx = makeMinotaurFX(T, m, { scale: K, ground: (x, z) => height(x * K, z * K) / K, reach: [3 / K, 7 / K, 11 / K], spikes: .6, ringV: 11 / K, fan: () => ({ n: was.rage ? 9 : 6, gap: .24, v: 11 / K }) }); }); // the fire keeps pace with the shots and rings that hurt
+  }).catch(() => { if (gone) return; old = makeBoss({ ...B, top: 'kiln' }); b.add(old.g); mats.push(...old.mats); }); // files missing: the old stone Kilnheart stands in
+  g.addEventListener('removed', () => { gone = true; if (fx) drop(fx.group); if (vox && !was.dead) vox.stop(); });
+  const CRIES = { slam: [[.35, 'atk3']], sweep: [[.29, 'atk2']], fan: [[.33, 'atk1']], ring: [[.42, 'atk0']], charge: [[.02, 'snort'], [.28, 'snort'], [.5, 'charge']] };
+  const burn = dt => { if (!fx) return; if (!fx.group.parent) scene.add(fx.group); fx.update(dt); };
+  return { g, b, mats, after(dt) { if (!was.dead) { was.dead = 1; cry('death'); } burn(dt); }, anim(t, w, walk) {
+    const dt = clamp(t - pt, 0, .05); pt = t; if (old) return old.anim(t, w, walk); if (!m) return; const M = m.MOVES;
+    if (this.awake && !was.awake) { was.awake = 1; wait = t + .55; } if (wait && t >= wait) { wait = 0; cry('roar'); } if (this.raged && !was.rage) { was.rage = 1; cry('rage'); } if (state === 'dead' && this.awake && !was.won) { was.won = 1; cry('roar'); }
+    if (this.stag > 0 && !was.stag) cry('stag'); was.stag = this.stag > 0; if (this.hp < hp && this.wind <= 0 && !this.charge && t > ow && Math.random() < (hp - this.hp > this.max * .02 ? .8 : .3)) { ow = t + 1.6; cry('hurt'); } hp = this.hp;
+    if (this.stag > 0) u = -1;
+    else if (this.wind > 0) { if (u < 0 || !was.wind) { lu = -1; if (this.mv !== 'charge' && Math.random() < .55) cry('growl'); } mv = this.mv; const hit = M[mv].hits[0], s = .16; u = mv === 'charge' ? .5 * (1 - this.wind / this.w0) : this.wind > s ? smooth(clamp(1 - (this.wind - s) / (this.w0 - s), 0, 1)) * (hit - s) : hit - this.wind; } // draws back slowly, then strikes at full speed; before a charge he paws the ground
+    else if (this.charge && mv === 'charge') u = .54 + .38 * clamp(1 - this.charge.d / (this.charge.d0 || this.charge.d + .001), 0, 1); // the game moves him, the model only runs
+    else if (u >= 0) { u += dt; if (u >= M[mv].end) u = -1; }
+    was.wind = this.wind > 0;
+    if (u >= 0) { for (const [q, k] of CRIES[mv]) if (lu < q && u >= q) cry(k); lu = u; m.attack(t, mv, u); if (mv === 'charge') m.b.position.z = 0; g.updateMatrixWorld(true); fx.play(mv, u, dt); howl = null; }
+    else { const x = howl ? (t - howl.t) / howl.d : 1; if (x < 1 && walk < .3) m.roar(t, Math.min(1, x * 7, (1 - x) * 4)); else m.anim(t, walk); fx.idle(); }
+    burn(dt); shake = Math.max(shake, fx.shake * .8);
+  } };
+};
 const makeBoss = B => {
+  if (B.top === 'ox') return makeOx(B);
   if (B.top === 'warlord') return makeRatWarlord();
   if (B.top === 'ogre') return makeOgre(B);
   const g = new T.Group(), b = group(g), mats = [], m = (c, o) => { const x = W_M(c, 'rock', .3, o); mats.push(x); return x; };
@@ -1012,7 +1040,7 @@ const focus = e => { // who an enemy goes for: you, or now and then a companion 
 };
 const bossMove = e => {
   const rage = e.hp < e.max * .5, q = rage ? .78 : 1, mv = e.B.moves[e.n++ % e.B.moves.length], foe = focus(e), a = e.face = Math.atan2(foe.x - e.x, foe.z - e.z), H = o => hazard(Object.assign({ x: e.x, z: e.z, a, src: e, dmg: e.dmg, big: 1 }, o)); let w = 1.05 * q; e.mv = mv;
-  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); talk(e.B.top === 'warlord' ? 'The Warlord is furious! He is getting faster!' : e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
+  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); talk(e.B.top === 'warlord' ? 'The Warlord is furious! He is getting faster!' : e.B.top === 'ox' ? 'His hammer is blazing! He is getting faster!' : e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
   if (mv === 'slam') H({ k: 'circle', r: 6.2, t: w });
   if (mv === 'sweep') H({ k: 'cone', r: 9.5, half: 1.05, t: w });
   if (mv === 'slam3') for (let i = 0; i < 3; i++) H({ k: 'circle', x: e.x + Math.sin(a) * (3 + i * 4), z: e.z + Math.cos(a) * (3 + i * 4), r: 3.3, t: w + i * .28 });
@@ -1288,7 +1316,7 @@ const skipCine = () => { if (cine && cine.t > .35 && cine.k !== 'won') { cine.t 
 const cineCam = () => {
   if (duelRing) duelRing.visible = cine.k !== 'duel';
   const c = cine, o = c.o, p = clamp(c.t / c.dur, 0, 1), e = smooth(p), y = height(o.x, o.z), T2 = o.tall || 2, at = (r, a, h) => shot.set(o.x + Math.sin(a) * r, 0, o.z + Math.cos(a) * r).setY(Math.max(height(shot.x, shot.z) + .35, y + h));
-  if (c.k === 'boss') { if (p < .45) { const q = smooth(p / .45); at(lerp(7, 5.6, q), c.a + .75, .7); aim.set(o.x, y + lerp(1.2, T2 * .72, q), o.z); } else { const q = smooth((p - .45) / .55); at(lerp(9, 13.5, q), c.a - .32 + q * .2, lerp(1.6, 3.6, q)); aim.set(lerp(o.x, P.x, .12), y + T2 * .55, lerp(o.z, P.z, .12)); } }
+  if (c.k === 'boss') { if (p < .45) { const q = smooth(p / .45); at(lerp(7, 5.6, q) * (o.B.top === 'ox' ? 1.35 : 1), c.a + (o.B.top === 'ox' ? -.6 : .75), .7); aim.set(o.x, y + lerp(1.2, T2 * .72, q), o.z); } else { const q = smooth((p - .45) / .55); at(lerp(9, 13.5, q), c.a - .32 + q * .2, lerp(1.6, 3.6, q)); aim.set(lerp(o.x, P.x, .12), y + T2 * .55, lerp(o.z, P.z, .12)); } }
   else if (c.k === 'duel') { const mx = (o.x + P.x) / 2, mz = (o.z + P.z) / 2; if (p < .5) { const q = p * 2; at(1.75, c.a + .5 - q * .3, 1.55); aim.set(o.x, y + 1.5, o.z); } else { const q = smooth((p - .5) * 2), a = c.a + 1.57 - q * .35; shot.set(mx + Math.sin(a) * lerp(4.6, 5.6, q), 0, mz + Math.cos(a) * lerp(4.6, 5.6, q)); shot.y = Math.max(height(shot.x, shot.z) + .5, y + .75); aim.set(mx, y + 1.15, mz); } }
   else if (c.k === 'won') { const a = Math.atan2(o.x - P.x, o.z - P.z) + .55 - e * .3; shot.set(P.x + Math.sin(a) * 2.7, 0, P.z + Math.cos(a) * 2.7); shot.y = Math.max(height(shot.x, shot.z) + .4, P.y + 1.15); aim.set(P.x, P.y + 1.3, P.z); }
   else { at(lerp(10, 12.5, e), c.a + .5 + e * .7, lerp(1.4, 4, e)); aim.set(o.x, y + lerp(T2 * .55, 1, e), o.z); }
