@@ -1028,7 +1028,7 @@ let party = [], npcs = [], duel = null, duelC = null, duelRing = null, pend = nu
 const standing = () => party.filter(c => !c.out); // companions who are not knocked out
 const byId = id => ROSTER.find(r => r.id === id), talk = (t, s) => say((standing()[0] ? standing()[0].d.name + ': ' : '') + t, s), names = () => party.map(c => c.d.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const makeAlly = d => { const c = makeFolk(d); scene.add(c.g); return Object.assign(c, { d, name: d.name, x: 0, z: 0, face: Math.PI, spd: 0, cd: rand(1.5), at: 0, dur: .5, key: 's1', roll: 0, rcd: 0, cheer: 0, sw: 0, fl: 0, seen: 0, hp: maxHp(), out: 0, ko: 0, inv: 0, calm: 9, rad: .35, tall: 2, bar: allyBar(c.g) }); };
-const allyBar = g => { const b = bar(g, 2.35); b.c.material.color.set(0x3fc4b4); return b; };
+const allyBar = g => { const b = bar(g, 2.35); b.c.material.color.set(0x5fd01e); return b; };
 const standUp = (c, k = 1) => { if (FX) FX.revive(c); c.out = c.ko = 0; c.inv = 1.5; c.calm = 9; c.hp = Math.round(maxHp() * k); c.bar.b.visible = false; };
 const hurtAlly = (c, d) => { // true when it landed
   if (state !== 'play' || duel || c.out || c.inv > 0 || c.roll > 0) return false;
@@ -1228,20 +1228,36 @@ const talkShot = c => { // over the hero's shoulder, companion in focus
 
 /* ---------- Drawing ---------- */
 const dummy = () => dummy.o || (dummy.o = new T.Object3D()), look = {}; let vw = 0, vh = 0, artEls = [];
-const drawArts = () => { $('arts').innerHTML = ARTS.map((a, i) => `<button class="art" id="art${i}" aria-label="${a.name}"><b>${a.key || i + 1}</b>${S.lvl < a.lvl ? 'Level ' + a.lvl : a.name}<i></i></button>`).join(''); artEls = ARTS.map((a, i) => { const e = $('art' + i); e.onpointerdown = ev => { ev.preventDefault(); ev.stopPropagation(); art(i); }; return e; }); };
+const ICONS = ['<path class="f" d="M4 20A15 15 0 0 1 20 4 32 32 0 0 0 4 20Z"/><path d="M10 20A11 11 0 0 1 20 10"/>', '<path d="M20 4 9.5 14.500M7 12l5 5M8.500 15.500 4 20M20 4l-1.500 4.500-7 7M20 4l-4.500 1.500-7 7"/>', '<path d="M4 12a8 8 0 0 1 14-5.300M20 12a8 8 0 0 1-14 5.300M18.500 2.500v4.500H14M5.500 21.500V17H10"/><circle class="f" cx="12" cy="12" r="2"/>', '<path d="M12 2v13M7 10.500l5 5.500 5-5.500M3 20.500h18M4 15l-1.500-2M20 15l1.500-2"/>', '<circle class="f" cx="12" cy="6" r="3"/><circle class="f" cx="4.500" cy="8.500" r="2.200"/><circle class="f" cx="19.500" cy="8.500" r="2.200"/><path class="f" d="M7.500 20v-6.500a4.500 4 0 0 1 9 0V20ZM1 19v-4.500a3.300 3 0 0 1 5.300-2.300V19ZM23 19v-4.500a3.300 3 0 0 0-5.300-2.300V19Z"/>', '<path d="M9 3h6M10 3v6a6.300 6.300 0 1 0 4 0V3"/><path class="f" d="M7 14.500h10a5 5 0 0 1-10 0Z"/>'];
+const slotHTML = (id, name, key, icon, lock) => `<button class="art" id="${id}" aria-label="${name}" title="${name}"><svg class="dia" viewBox="0 0 72 72" aria-hidden="true"><path class="bg" d="M36 2 70 36 36 70 2 36Z"/><path class="in" d="M36 8 64 36 36 64 8 36Z"/>${lock ? '' : `<g transform="translate(21 21) scale(1.25)">${icon}</g>`}</svg><span class="cool"><i></i></span>${lock ? `<em>Lv. ${lock}</em>` : ''}<kbd>${key}</kbd></button>`;
+const drawArts = () => {
+  $('arts').innerHTML = ARTS.map((a, i) => slotHTML('art' + i, a.name, a.key || i + 1, ICONS[i], S.lvl < a.lvl ? a.lvl : 0)).join('') + slotHTML('artT', 'Drink tonic', 'Q', ICONS[5], 0);
+  const press = (e, f) => { e.onpointerdown = ev => { ev.preventDefault(); ev.stopPropagation(); f(); }; return e; }; artEls = ARTS.map((a, i) => press($('art' + i), () => art(i))); press($('artT'), tonic);
+};
+/* Face portraits, photographed once each from the game's own characters. */
+const faces = {};
+const portrait = d => {
+  if (faces[d.id]) return faces[d.id]; const N = 160, sc = new T.Scene(), c = makeFolk(d), k = new T.PerspectiveCamera(17.5, 1, .1, 20), l = new T.DirectionalLight(0xffffff, .7), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 });
+  l.position.set(1.2, 3, 3); l.castShadow = true; l.shadow.mapSize.set(256, 256); sc.fog = new T.Fog(0xffffff, 90, 100); sc.add(c.g, l, l.target, new T.HemisphereLight(0xffffff, 0xb0a8a0, .42)); c.pose(0, 0, {}); c.g.position.set(0, 0, 0); c.g.rotation.y = 0;
+  const y = 1.62; k.position.set(.42, y + .06, 1.35); k.lookAt(0, y, 0); const col = ren.getClearColor(new T.Color()).clone(), al = ren.getClearAlpha(), px = new Uint8Array(N * N * 4);
+  ren.setClearColor(0, 0); ren.setRenderTarget(rt); ren.clear(); ren.render(sc, k); ren.readRenderTargetPixels(rt, 0, 0, N, N, px); ren.setRenderTarget(null); ren.setClearColor(col, al); rt.dispose(); l.shadow.dispose(); drop(c.g);
+  const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), srgb = v => v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055;
+  for (let r = 0; r < N; r++) for (let q = 0; q < N * 4; q++) { const v = px[(N - 1 - r) * N * 4 + q]; im.data[r * N * 4 + q] = q % 4 === 3 ? v : srgb(v / 255) * 255; } x.putImageData(im, 0, 0); return faces[d.id] = cv.toDataURL();
+};
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const hudTick = () => {
-  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, xp: S.xp, need: need(), purse: `${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}` },
-    ...party.map(c => ({ id: c.d.id, name: c.name, level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
-  txt('quest', duel ? 'Win the duel against ' + duel.name : S.open > i ? (i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home') : S.kills[i] < I.need ? `Loosen the gate: ${S.kills[i]} of ${I.need} defeated` : `Defeat ${I.boss.name} in the arena` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''));
-  artEls.forEach((e, k) => { const a = ARTS[k], f = k === 4 ? 1 - P.link / 100 : P.cds[k] / a.cd; e.lastElementChild.style.height = f * 100 + '%'; e.classList.toggle('off', S.lvl < a.lvl || P.en < a.cost); e.classList.toggle('full', k === 4 && P.link >= 100); });
-  const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
+  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', face: portrait(HERO), level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, purse: `XP ${S.xp} / ${need()}, ${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}` },
+    ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
+  const [qt, qn] = duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? [i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : S.kills[i] < I.need ? ['Loosen the gate', `${S.kills[i]} / ${I.need}`] : [`Defeat ${I.boss.name}` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''), '0 / 1'];
+  txt('questT', qt); txt('questN', qn);
+  artEls.forEach((e, k) => { const a = ARTS[k], f = k === 4 ? 1 - P.link / 100 : P.cds[k] / a.cd; e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', S.lvl < a.lvl || P.en < a.cost); e.classList.toggle('full', k === 4 && P.link >= 100); }); $('artT').classList.toggle('off', !S.tonic);
+  const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.boss ? `Lv. ${I.boss.lvl}  ${b.name}` : b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
   $('prompt').hidden = !near; if (near) txt('prompt', (touch ? '' : 'E: ') + (near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
-  const c = $('map').getContext('2d'), s = 1.72, X = x => 132 + x * s, dot = (x, z, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fill(); }, hex = n => '#' + n.toString(16).padStart(6, '0');
-  c.clearRect(0, 0, 264, 264); c.fillStyle = hex(I.ground); c.beginPath(); for (let a = 0; a < 6.3; a += .12) c.lineTo(X(Math.cos(a) * edge(a)), X(Math.sin(a) * edge(a))); c.fill();
-  c.strokeStyle = hex(I.path); c.lineWidth = 9; c.beginPath(); for (let z = 44; z > -40; z -= 4) c.lineTo(X(Math.sin(z * .07) * 9 * smooth((44 - Math.abs(z)) / 24)), X(z)); c.stroke();
-  dot(CAMP.x, CAMP.z, 13, '#2b9c9f'); dot(ARENA.x, ARENA.z, 29, '#11171d88'); foes.forEach(e => dot(e.x, e.z, e.boss ? 13 : 5.5, '#e4573d')); standing().forEach(q => dot(q.x, q.z, 5.5, '#8ff0dc')); npcs.forEach(q => { dot(q.x, q.z, 9, '#17383d'); dot(q.x, q.z, 7, '#ffd45a'); });
+  const c = $('map').getContext('2d'), s = 1.72, X = x => 132 + x * s, dot = (x, z, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fill(); };
+  c.clearRect(0, 0, 264, 264); c.strokeStyle = 'rgba(130,195,240,.2)'; c.lineWidth = 1.5; c.beginPath(); for (let q = 22; q < 264; q += 44) { c.moveTo(q, 0); c.lineTo(q, 264); c.moveTo(0, q); c.lineTo(264, q); } c.stroke(); c.fillStyle = 'rgba(80,165,220,.3)'; c.beginPath(); for (let a = 0; a < 6.3; a += .12) c.lineTo(X(Math.cos(a) * edge(a)), X(Math.sin(a) * edge(a))); c.closePath(); c.fill(); c.strokeStyle = 'rgba(150,215,255,.85)'; c.lineWidth = 2.5; c.stroke();
+  c.strokeStyle = 'rgba(175,220,250,.3)'; c.lineWidth = 7; c.beginPath(); for (let z = 44; z > -40; z -= 4) c.lineTo(X(Math.sin(z * .07) * 9 * smooth((44 - Math.abs(z)) / 24)), X(z)); c.stroke();
+  dot(CAMP.x, CAMP.z, 13, '#5cb8ff'); dot(ARENA.x, ARENA.z, 29, 'rgba(8,24,46,.6)'); foes.forEach(e => dot(e.x, e.z, e.boss ? 13 : 5.5, '#ff3b3b')); standing().forEach(q => dot(q.x, q.z, 5.5, '#8cf04a')); npcs.forEach(q => { dot(q.x, q.z, 9, '#17383d'); dot(q.x, q.z, 7, '#ffd45a'); });
   c.save(); c.translate(X(P.x), X(P.z)); c.rotate(-P.face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
 };
 const fx = dt => {
@@ -1250,6 +1266,8 @@ const fx = dt => {
   if (P.mv) { hero.g.updateMatrixWorld(true); trail.unshift([hero.base.getWorldPosition(V()), hero.tip.getWorldPosition(V())]); if (trail.length > 13) trail.length = 13; } else trail.pop();
   const a = trailM.geometry.attributes, art = P.key && P.key[0] !== 's', c = art ? [2.2, 1.5, .5] : [.9, 1.7, 2]; for (let i = 0; i < 13; i++) { const q = trail[Math.min(i, trail.length - 1)], f = q && i < trail.length ? Math.pow(1 - i / 13, 1.5) * .85 : 0; for (let k = 0; k < 2; k++) { if (q) a.position.setXYZ(i * 2 + k, q[k].x, q[k].y, q[k].z); const g = f * (k ? 1 : .25); a.color.setXYZ(i * 2 + k, c[0] * g, c[1] * g, c[2] * g); } } a.position.needsUpdate = a.color.needsUpdate = true; trailM.visible = trail.length > 1;
   const v = V(); for (const n of numsPool) if (n.l > 0) { n.l -= dt; n.p.y += dt * 1.5; v.copy(n.p).project(cam); if (n.l <= 0 || v.z > 1) n.el.style.display = 'none'; else { n.el.style.transform = `translate(${(v.x + 1) * vw / 2}px,${(1 - v.y) * vh / 2}px) translate(-50%,-50%)`; n.el.style.opacity = Math.min(1, n.l * 3); } }
+  { const e = target && target.hp > 0 && (locked || target.boss && target.awake) && state === 'play' ? target : boss && boss.awake && boss.hp > 0 && state === 'play' ? boss : null, l = $('lock').style; // red marker over the locked target or the guardian
+    if (e) v.set(e.x, height(e.x, e.z) + (e.tall || 2) + .55, e.z).project(cam); if (!e || v.z > 1) l.display = 'none'; else { l.display = ''; l.transform = `translate(${(v.x + 1) * vw / 2}px,${Math.max(vw > 700 ? 110 : 270, (1 - v.y) * vh / 2)}px) translate(-50%,-50%)`; } }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').style.opacity = 0; if (banT > 0 && (banT -= dt) <= 0) $('banner').style.opacity = 0;
   const hu = $('hurt').style; if (+hu.opacity > 0) hu.opacity = Math.max(0, hu.opacity - dt * 2);
 };
@@ -1282,7 +1300,7 @@ const unlock = () => { if (document.pointerLockElement) document.exitPointerLock
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 const resume = () => { talking = null; bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 20px">${keysHTML}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.lvl < a.lvl ? ` (level ${a.lvl})` : ''}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
 const shop = () => {
   state = 'pause'; unlock(); P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); const w = (t, d, a, c, ok = 1) => `<div class="ware"><div>${t}<small>${d}</small></div><button data-a="${a}" ${ok && S.coin >= c ? '' : 'disabled'}>${ok ? c + ' coins' : 'Finished'}</button></div>`;
   const w2 = c => `<div class="ware"><div>${c.name}<small>In your party. They go home to ${ISLES[c.d.isle].name} if you part ways</small></div><button data-a="bye-${c.d.id}">Part ways</button></div>`;

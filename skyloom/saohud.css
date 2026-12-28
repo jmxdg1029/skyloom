@@ -1,34 +1,49 @@
-/* SAO-style health display, developed from the SAOUI package (SAOHUD.css): a pale see-through plate with a name slot,
-   a gauge that steps down halfway along, and a small tab under it for the numbers. */
-.sao-hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-weight:400;font-size:14px;line-height:1.2;letter-spacing:.04em;text-shadow:0 1px 3px rgba(0,0,0,.9)}
-.sao-stack{position:absolute;top:clamp(12px,2.2vh,26px);left:clamp(12px,2vw,28px);width:clamp(240px,27vw,380px)}
-.sao-plate{display:flex;align-items:stretch;gap:7px;height:34px;padding:5px 8px 5px 13px;background:linear-gradient(180deg,rgba(190,205,215,.55),rgba(105,122,134,.55));clip-path:polygon(0 0,100% 0,calc(100% - 9px) 72%,65% 72%,calc(65% - 7px) 100%,0 100%);position:relative}
-.sao-plate::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:rgba(255,255,255,.85)}
-.sao-name{flex:0 0 auto;min-width:34px;max-width:84px;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
-.sao-gauge{flex:1;padding:1.5px;background:rgba(255,255,255,.92);--cut:polygon(0 0,100% 0,calc(100% - 6px) 62%,50% 62%,calc(50% - 6px) 100%,0 100%);clip-path:var(--cut)}
-.sao-gauge>div{height:100%;background:rgba(18,26,32,.82);clip-path:var(--cut)}
+/* Party panel and character cards. --frame and the colours come from index.html. */
+.sao-hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-size:15px;line-height:1.15;text-shadow:0 1px 3px rgba(0,10,25,.9)}
+.sao-party-panel{pointer-events:auto;cursor:pointer;position:absolute;top:14px;left:clamp(12px,1.6vw,24px);width:244px}
+.sao-panel-heading{display:flex;gap:8px;width:80%;min-height:0;height:28px;margin:0 0 2px;padding:0 12px;align-items:center;border:0;border-image:none;border-left:3px solid #e6f4ff;background:linear-gradient(90deg,rgba(12,36,68,.85),rgba(12,36,68,0));box-shadow:0 -1px 0 rgba(215,238,255,.6);font:inherit;font-size:16px;text-shadow:inherit;text-align:left}
+.sao-panel-heading:hover{background:linear-gradient(90deg,rgba(30,80,135,.9),rgba(12,36,68,0));box-shadow:0 -1px 0 #fff}
+.sao-party-count{color:var(--dim);font-size:13px}
+.sao-party-box{border:1px solid transparent;border-image:var(--frame)}
+.sao-party-list{padding:7px 10px 0}
+.sao-party-member{display:grid;grid-template-columns:44px 1fr;gap:9px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(170,215,250,.22)}
+.sao-party-member:last-child{border-bottom:0}
+.sao-face{display:block;width:44px;height:44px;object-fit:cover;background:linear-gradient(180deg,rgba(120,180,225,.5),rgba(20,50,90,.6))}
+.sao-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sao-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sao-level{white-space:nowrap;font-size:14px}
+.sao-track{flex:1;height:7px;margin:2px 0;background:rgba(6,16,30,.75);box-shadow:0 0 0 1px rgba(170,210,240,.25);overflow:hidden}
 .sao-hp-fill,.sao-en-fill{display:block;height:100%;transition:width .42s cubic-bezier(.2,.7,.2,1)}
-.sao-hp-fill{background:linear-gradient(180deg,#d3f58c,#8fd43c 45%,#6fb52a)}
-.sao-hp-fill.is-half{background:linear-gradient(180deg,#fff0a0,#f2cc35 45%,#d9a81c)}
-.sao-hp-fill.is-low{background:linear-gradient(180deg,#ffb0a0,#ee4b36 45%,#c42c1c)}
-.sao-under{display:flex;align-items:flex-start;gap:8px;margin-top:3px}
-.sao-thin{flex:1;height:8px;padding:0;background:rgba(18,26,32,.82);border:1px solid rgba(255,255,255,.8);clip-path:polygon(0 0,100% 0,calc(100% - 5px) 100%,0 100%)}
-.sao-en-fill{position:relative;background:linear-gradient(180deg,#b5e3ff,#4fa8ec);transition-duration:.12s}
-.sao-tab{display:flex;gap:12px;padding:3px 10px 3px 14px;font-size:12px;white-space:nowrap;background:linear-gradient(180deg,rgba(120,138,150,.62),rgba(80,96,108,.62));clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
-.sao-extra{display:flex;flex-wrap:wrap;gap:0 14px;margin:5px 0 0 5px;font-size:12px;color:rgba(255,255,255,.92)}
-.sao-panel-heading{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:0;height:24px;margin-top:8px;padding:0 5px;border:0;background:none;box-shadow:none;color:#fff;font:inherit;font-size:12px;text-shadow:inherit}
-.sao-panel-heading:hover{background:rgba(235,243,248,.25);box-shadow:none}
-.sao-party-list{display:grid;gap:5px;margin-top:3px}
-.sao-party-member{width:82%}
-.sao-party-member .sao-plate{height:25px;padding:4px 7px 4px 11px}
-.sao-party-member .sao-name{font-size:13px;width:52px}
-.sao-party-member .sao-tab{width:max-content;margin:1px 12px 0 auto;padding-block:1px;font-size:11px}
-.sao-party-member.is-down{opacity:.55}
+.sao-hp-fill{background:linear-gradient(180deg,#a5f04e,#5fd01e)}
+.sao-hp-fill.is-half{background:linear-gradient(180deg,#ffe573,#edb91f)}
+.sao-hp-fill.is-low{background:linear-gradient(180deg,#ff8674,#e8321f)}
+.sao-en-fill{background:linear-gradient(180deg,#7cc6ff,#3390ee);transition-duration:.12s}
+.sao-hp-text{font-size:13px;text-align:right}
+.sao-chevron{width:16px;height:8px;margin:5px auto 7px;background:#fff;clip-path:polygon(0 0,100% 0,50% 100%)}
+.sao-party-panel.is-open .sao-chevron{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.sao-roster{position:absolute;left:clamp(12px,1.6vw,24px);bottom:16px;width:312px;display:grid;gap:5px}
+.sao-purse{padding-left:6px;font-size:14px}
+.sao-character-card{position:relative;display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;height:58px;padding:0 10px 0 9px}
+.sao-character-card::before{content:"";position:absolute;inset:0;border:1px solid transparent;border-image:var(--frame);-webkit-mask-image:linear-gradient(90deg,#000 62%,transparent);mask-image:linear-gradient(90deg,#000 62%,transparent)}
+.sao-character-card>*{position:relative}
+.sao-character-card .sao-face{width:52px;height:52px;clip-path:polygon(18% 0,82% 0,100% 18%,100% 82%,82% 100%,18% 100%,0 82%,0 18%)}
+.sao-character-card .sao-line{padding-right:88px;font-size:16px}
+.sao-stat{display:flex;align-items:center;gap:6px;height:16px}
+.sao-stat small{font-size:12px;color:#d5ebff}
+.sao-stat .sao-track{margin:0}
+.sao-hp-num,.sao-en-num{flex:0 0 82px;font-size:14px;text-align:right;white-space:nowrap}
+.is-down{opacity:.5}
 .sao-damage-flash{animation:sao-damage .42s ease-out}
 .sao-heal-flash{animation:sao-heal .55s ease-out}
-@keyframes sao-damage{0%{filter:drop-shadow(0 0 9px #ff4141) brightness(1.5) saturate(1.6)}}
-@keyframes sao-heal{0%{filter:drop-shadow(0 0 9px #48ff91) brightness(1.4)}}
-/* On touch and phones the party opens over whatever is below, so it gets a darker backing. */
-.tch .sao-party-list{position:absolute;left:0;right:0;z-index:1;padding:8px;background:rgba(24,33,40,.88)}
-@media(max-width:700px){.sao-stack{width:calc(100vw - 162px);max-width:380px}.sao-party-list{position:absolute;left:0;right:0;z-index:1;padding:8px;background:rgba(24,33,40,.88)}.sao-party-member{width:100%}.sao-tab{gap:8px}}
+@keyframes sao-damage{0%{filter:drop-shadow(0 0 8px #ff4141) brightness(1.5) saturate(1.6)}}
+@keyframes sao-heal{0%{filter:drop-shadow(0 0 8px #48ff91) brightness(1.4)}}
+/* Companions already show in the party panel, so their cards go first when room is short. */
+@media(max-width:1130px),(max-height:640px){.sao-character-card:not(.is-player){display:none}}
+@media(max-width:900px){.sao-roster{bottom:124px}}
+.tch .sao-character-card:not(.is-player){display:none}
+.tch .sao-roster{bottom:auto;top:72px;width:min(250px,calc(100vw - 162px))}
+.tch .sao-purse{order:2}
+.tch .sao-party-panel{z-index:1;width:min(228px,calc(100vw - 162px))}
+.tch .sao-party-panel.is-open .sao-party-box{border-image:var(--panel)}
+@media(max-width:700px){.sao-roster{bottom:auto;top:72px;width:min(250px,calc(100vw - 162px))}.sao-purse{order:2}.sao-party-panel{z-index:1;width:min(228px,calc(100vw - 162px))}.sao-party-panel.is-open .sao-party-box{border-image:var(--panel)}}
+@media(max-width:430px){.sao-character-card{grid-template-columns:42px 1fr;gap:7px;padding-right:4px}.sao-character-card .sao-face{width:42px;height:42px}.sao-character-card .sao-line{padding-right:4px}.sao-hp-num,.sao-en-num{flex-basis:70px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){.sao-hp-fill,.sao-en-fill{transition:none}.sao-damage-flash,.sao-heal-flash{animation:none}}
