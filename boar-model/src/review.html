@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boar model review</title>
+<style>
+:root{--ink:#241f27;--paper:#ece6da;--line:#c9bfae;--tusk:#d9c79f;--red:#b3201a}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:grid;grid-template:"ref stage" minmax(0,1fr) "bar bar" auto/minmax(0,1fr) minmax(0,1.5fr);background:var(--ink);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+#ref{grid-area:ref;margin:0;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}#ref img{width:100%;height:100%;object-fit:contain}
+#stage{grid-area:stage;min-width:0;min-height:0;overflow:hidden}#stage canvas{display:block;touch-action:none}
+body.noref{grid-template-columns:0 minmax(0,1fr)}body.noref #ref{display:none}
+#bar{grid-area:bar;background:var(--paper);display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;padding:12px 18px}
+.set{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.set>span{font-weight:600;margin-right:4px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:4px;padding:6px 11px;cursor:pointer}
+button:hover{background:var(--tusk)}button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+label{display:flex;gap:6px;align-items:center;cursor:pointer}input{accent-color:var(--red)}#stats{margin-left:auto;font-variant-numeric:tabular-nums}
+@media(max-width:760px){body{grid-template:"ref" 28% "stage" minmax(0,1fr) "bar" auto/minmax(0,1fr)}body.noref{grid-template:"stage" minmax(0,1fr) "bar" auto/minmax(0,1fr)}#stats{margin-left:0}}
+</style></head><body>
+<figure id="ref"><img alt="Your boar artwork"></figure><main id="stage"></main>
+<div id="bar"><div class="set" id="views"><span>View</span></div><div class="set" id="clips"><span>Movement</span></div>
+<div class="set"><label><input type="checkbox" id="showref" checked>Artwork</label><label><input type="checkbox" id="fx" checked>Attack effects</label><label><input type="checkbox" id="spin">Turntable</label><label><input type="checkbox" id="wire">Wireframe</label></div><div id="stats">Loading…</div></div>
+<script>/*APP*/</script></body></html>

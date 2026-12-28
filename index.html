@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skyloom</title>
+<meta name="claude:search" content="Skyloom is a 3D action RPG played in the browser. You explore four floating isles, duel wandering fighters to recruit them into a party of up to four, chain sword combos, parry, dodge, level up, upgrade your blade and defeat a guardian on each isle. Bright painterly fantasy look with cloth-patch menus. Works with keyboard and mouse or touch. A single-player virtual-world sword adventure, boss-rush and hack-and-slash game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabriela&family=Nunito+Sans:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--cloth:#fff6e4;--ink:#17383d;--teal:#1d6b70;--coral:#e4573d;--soft:#e8d8b8;--thread:#c9a869}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#8ecbd6;color:var(--ink);font:600 16px/1.45 "Nunito Sans",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+h1,h2{font-family:Gabriela,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+button{font:800 16px/1.2 "Nunito Sans",system-ui,sans-serif;color:var(--cloth);background:var(--teal);border:0;border-radius:10px;padding:12px 18px;min-height:44px;cursor:pointer}
+button:hover{background:#14555a}button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+button.go{background:var(--coral)}button.go:hover{background:#c8432b}
+button:disabled{background:#b9b6a4;color:#5f6257;cursor:default}
+[hidden]{display:none!important}
+.patch{background:var(--cloth);border-radius:14px;box-shadow:0 6px 0 #17383d33;outline:2px dashed var(--thread);outline-offset:-7px}
+#hud{position:fixed;inset:0;pointer-events:none}
+#plate{position:absolute;left:16px;top:16px;width:min(290px,54vw);padding:14px 18px}
+#plate b{display:flex;justify-content:space-between;font-size:15px}
+.bar{height:12px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:100%;border-radius:9px;background:var(--coral)}
+.bar.en{height:8px}.bar.en i{background:#2b9c9f}.bar.xp{height:5px}.bar.xp i{background:var(--thread)}
+#purse{font-size:14px;margin-top:7px;display:flex;gap:14px}
+#party{font-size:14px;margin-top:2px}
+#map{position:absolute;right:16px;top:16px;width:132px;height:132px;border-radius:50%;border:5px solid var(--cloth);background:#17383dcc}
+#quest{position:absolute;right:16px;top:158px;width:200px;text-align:right;color:#fff;font-size:15px;text-shadow:0 1px 3px #0b2529,0 0 8px #0b2529}
+#boss{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:min(440px,calc(100vw - 660px));min-width:270px;text-align:center;color:#fff;text-shadow:0 1px 3px #0b2529,0 0 8px #0b2529}
+#boss h2{font-size:24px}#boss .bar{height:14px;background:#17383dcc}#boss .st{height:5px}#boss .st i{background:#ffe08a}
+#say{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);max-width:min(520px,88vw);padding:12px 22px;text-align:center;transition:opacity .3s}
+#banner{position:absolute;left:0;right:0;top:27%;text-align:center;color:#fff;text-shadow:0 2px 0 #17383d,0 0 22px #17383d;opacity:0;transition:opacity .4s}
+#banner h2{font-size:clamp(34px,6vw,60px)}#banner p{margin:8px 0 0;font-size:18px}
+#arts{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:10px}
+.art{position:relative;width:86px;height:86px;padding:9px 5px;overflow:hidden;text-align:center;font-size:13px;line-height:1.15;pointer-events:auto;color:var(--ink);background:var(--cloth);border-radius:14px;box-shadow:0 4px 0 #17383d44}
+.art:hover{background:#fff}
+.art b{display:block;font:400 24px/1.1 Gabriela,Georgia,serif;color:var(--teal)}
+.art i{position:absolute;inset:auto 0 0;height:0;background:#17383d88}
+.art.off{opacity:.6}.art.full{background:#ffe08a}
+#prompt{position:absolute;left:50%;bottom:206px;transform:translateX(-50%);pointer-events:auto}
+.num{position:absolute;left:0;top:0;font-weight:800;font-size:20px;color:#fff;text-shadow:0 0 4px #17383d,0 1px 2px #17383d;will-change:transform}
+.num.big{font-size:30px;color:#ffe08a}.num.bad{color:#ff9c86}.num.good{color:#b9ffd2}
+#hurt{position:absolute;inset:0;box-shadow:inset 0 0 130px 30px #d23a22;opacity:0}
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto;touch-action:auto}
+#title{place-items:center start;padding:16px max(6vw,16px);background:linear-gradient(90deg,#0f4a50e6,#0f4a5099 42%,#0f4a5000 75%);color:#fff}
+#title>div{max-width:460px}
+#title h1{font-size:clamp(60px,10vw,112px)}
+#title p{font-size:17px;margin:14px 0 22px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;margin:22px 0 0;font-size:14px}
+.keys span b{color:#ffe08a}.card .keys span b{color:var(--coral)}
+.shade{background:#0f3a40aa}
+.card{width:min(540px,100%);padding:30px 32px}
+.card h2{font-size:36px;margin-bottom:10px}.card p{margin:0 0 16px}
+.ware{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--soft)}
+.ware small{display:block;font-size:14px;font-weight:500}
+#touch{position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;left:22px;bottom:24px;width:124px;height:124px;border-radius:50%;background:#fff6e455;border:2px solid #fff6e4aa;pointer-events:auto}
+#stick i{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:var(--cloth)}
+#pads{position:absolute;right:16px;bottom:24px;display:grid;grid-template-columns:repeat(3,58px);gap:8px;pointer-events:auto}
+#pads button{padding:0;height:58px;font-size:13px;border-radius:50%;background:#1d6b70dd}#pads #pA{background:var(--coral)}
+.tch #arts{bottom:166px;left:auto;right:16px;transform:none;gap:6px}.tch .art{width:44px;height:44px;font-size:0;padding:8px 0}.tch .art b{font-size:22px}
+.tch #say{bottom:226px}.tch #prompt{bottom:286px}
+body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;background:#050708;z-index:1;pointer-events:none;transition:height .45s cubic-bezier(.2,.8,.2,1)}body::before{top:0}body::after{bottom:0}
+.cine::before,.cine::after{height:9vh}.cine #plate,.cine #map,.cine #quest,.cine #arts,.cine #boss,.cine #prompt,.cine #say,.cine #touch,.cine #nums{visibility:hidden}
+.cine #banner{top:auto;bottom:13vh}.cine:has(#panel.talk:not([hidden])) #banner{visibility:hidden}
+#hud,#touch{z-index:2}#title,#panel{z-index:3}
+#panel.talk{background:none;place-items:end center;padding-bottom:12vh}#panel.talk .card{width:min(680px,100%);padding:22px 30px}#panel.talk .card h2{font-size:28px;margin-bottom:6px}#panel.talk .card p{margin-bottom:10px}
+@media(prefers-reduced-motion:reduce){body::before,body::after{transition:none}}
+@media(max-width:940px){#boss{top:126px;width:min(420px,calc(100vw - 180px));min-width:0;left:16px;transform:none;text-align:left}#boss h2{font-size:19px}}
+@media(max-width:700px){#title{background:linear-gradient(0deg,#0f4a50f2 45%,#0f4a5000 85%);align-items:end}#say{width:88vw;font-size:15px;padding:10px 18px}}
+@media(pointer:coarse){#keys{display:none}}
+@media(max-width:560px){#map{width:96px;height:96px}#quest{top:120px;width:130px;font-size:14px}.art{width:62px;height:74px;font-size:13px}.card{padding:24px 22px}#plate{padding:12px 14px}#arts{gap:5px}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Skyloom game view"></canvas>
+<div id="hud" hidden>
+  <div id="hurt"></div><div id="nums"></div>
+  <div id="plate" class="patch"><b><span id="lvl">Level 1</span><span id="hpT"></span></b>
+    <div class="bar"><i id="hp"></i></div><div class="bar en"><i id="en"></i></div><div class="bar xp"><i id="xp"></i></div>
+    <div id="purse"></div><div id="party"></div></div>
+  <canvas id="map" width="264" height="264" aria-label="Isle map"></canvas>
+  <div id="quest"></div>
+  <div id="boss" hidden><h2 id="bossN"></h2><div class="bar"><i id="bossH"></i></div><div class="bar st"><i id="bossS"></i></div></div>
+  <div id="banner"><h2></h2><p></p></div>
+  <div id="say" class="patch" style="opacity:0"></div>
+  <button id="prompt" class="go" hidden></button>
+  <div id="arts"></div>
+</div>
+<div id="touch" hidden><div id="stick"><i></i></div><div id="pads">
+  <button id="pT">Tonic</button><button id="pL">Target</button><button id="pM">Menu</button>
+  <button id="pG">Guard</button><button id="pD">Dodge</button><button id="pA">Slash</button></div></div>
+<section id="title" class="screen"><div>
+  <h1>Skyloom</h1>
+  <p id="intro">You've logged in to a world of drifting isles held up by thread. The guardians have tied the way out shut. Cut through all four to go home. You start alone, but there are fighters scattered across the isles. Beat one in a duel and they'll join your party.</p>
+  <div class="row"><button id="play" class="go" disabled>Loading</button><button id="fresh" hidden>New game</button></div>
+  <div class="keys" id="keys"></div>
+</div></section>
+<section id="panel" class="screen shade" hidden><div class="card patch"><h2 id="pH"></h2><div id="pB"></div></div></section>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="impact.js"></script>
+<script src="boar-data.js"></script>
+<script src="boar.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
