@@ -1318,7 +1318,8 @@ const lock = () => { if (touch || !view.requestPointerLock) return; try { const 
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
-const resume = () => { talking = null; bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); lock(); };
+// Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
+const resume = (grab = true) => { talking = null; bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
 const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
 const shop = () => {
   state = 'pause'; unlock(); P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); const w = (t, d, a, c, ok = 1) => `<div class="ware"><div>${t}<small>${d}</small></div><button data-a="${a}" ${ok && S.coin >= c ? '' : 'disabled'}>${ok ? c + ' coins' : 'Finished'}</button></div>`;
@@ -1351,7 +1352,7 @@ const mute = () => { muted = !muted; if (master) master.gain.value = muted ? 0 :
 const bindInput = () => {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
-    if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(); return; } if (state !== 'play') return;
+    if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (/^Digit[1-4]$/.test(k)) art(+k[5] - 1);
     const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: mute, KeyJ: slash, KeyK: () => skillTree(), Escape: pause, KeyP: pause }[k]; f && f();
