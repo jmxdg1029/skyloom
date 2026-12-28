@@ -1230,10 +1230,11 @@ const talkShot = c => { // over the hero's shoulder, companion in focus
 const dummy = () => dummy.o || (dummy.o = new T.Object3D()), look = {}; let vw = 0, vh = 0, artEls = [];
 const drawArts = () => { $('arts').innerHTML = ARTS.map((a, i) => `<button class="art" id="art${i}" aria-label="${a.name}"><b>${a.key || i + 1}</b>${S.lvl < a.lvl ? 'Level ' + a.lvl : a.name}<i></i></button>`).join(''); artEls = ARTS.map((a, i) => { const e = $('art' + i); e.onpointerdown = ev => { ev.preventDefault(); ev.stopPropagation(); art(i); }; return e; }); };
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const hudTick = () => {
-  const i = S.isle, I = ISLES[i]; txt('lvl', 'Level ' + S.lvl); txt('hpT', `${Math.ceil(P.hp)} / ${maxHp()}`); $('hp').style.width = P.hp / maxHp() * 100 + '%'; $('en').style.width = P.en + '%'; $('xp').style.width = S.xp / need() * 100 + '%';
-  txt('purse', `${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}`);
-  txt('party', party.length ? `Party ${party.length + 1} of ${PARTY_MAX}: ${names()}` : 'Travelling alone');
+  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', level: S.lvl, role: 'sword', hp: P.hp, maxHp: maxHp(), purse: `${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}`,
+    stats: [{ label: 'HP', kind: 'hp', v: P.hp, max: maxHp() }, { label: 'EN', kind: 'mp', v: P.en, max: 100 }, { label: 'XP', kind: 'xp', v: S.xp, max: need() }] },
+    ...party.map(c => ({ id: c.d.id, name: c.name, level: S.lvl, role: c.d.weapon, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
   txt('quest', duel ? 'Win the duel against ' + duel.name : S.open > i ? (i < 3 ? 'Take the thread in the arena to ' + ISLES[i + 1].name : 'Take the last thread home') : S.kills[i] < I.need ? `Loosen the gate: ${S.kills[i]} of ${I.need} defeated` : `Defeat ${I.boss.name} in the arena` + (tooLow() ? ` (level ${I.boss.lvl} advised)` : ''));
   artEls.forEach((e, k) => { const a = ARTS[k], f = k === 4 ? 1 - P.link / 100 : P.cds[k] / a.cd; e.lastElementChild.style.height = f * 100 + '%'; e.classList.toggle('off', S.lvl < a.lvl || P.en < a.cost); e.classList.toggle('full', k === 4 && P.link >= 100); });
   const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
@@ -1241,7 +1242,7 @@ const hudTick = () => {
   const c = $('map').getContext('2d'), s = 1.72, X = x => 132 + x * s, dot = (x, z, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(X(x), X(z), r, 0, 7); c.fill(); }, hex = n => '#' + n.toString(16).padStart(6, '0');
   c.clearRect(0, 0, 264, 264); c.fillStyle = hex(I.ground); c.beginPath(); for (let a = 0; a < 6.3; a += .12) c.lineTo(X(Math.cos(a) * edge(a)), X(Math.sin(a) * edge(a))); c.fill();
   c.strokeStyle = hex(I.path); c.lineWidth = 9; c.beginPath(); for (let z = 44; z > -40; z -= 4) c.lineTo(X(Math.sin(z * .07) * 9 * smooth((44 - Math.abs(z)) / 24)), X(z)); c.stroke();
-  dot(CAMP.x, CAMP.z, 13, '#2b9c9f'); dot(ARENA.x, ARENA.z, 29, '#17383d88'); foes.forEach(e => dot(e.x, e.z, e.boss ? 13 : 5.5, '#e4573d')); standing().forEach(q => dot(q.x, q.z, 5.5, '#8ff0dc')); npcs.forEach(q => { dot(q.x, q.z, 9, '#17383d'); dot(q.x, q.z, 7, '#ffd45a'); });
+  dot(CAMP.x, CAMP.z, 13, '#2b9c9f'); dot(ARENA.x, ARENA.z, 29, '#11171d88'); foes.forEach(e => dot(e.x, e.z, e.boss ? 13 : 5.5, '#e4573d')); standing().forEach(q => dot(q.x, q.z, 5.5, '#8ff0dc')); npcs.forEach(q => { dot(q.x, q.z, 9, '#17383d'); dot(q.x, q.z, 7, '#ffd45a'); });
   c.save(); c.translate(X(P.x), X(P.z)); c.rotate(-P.face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
 };
 const fx = dt => {
@@ -1282,7 +1283,7 @@ const unlock = () => { if (document.pointerLockElement) document.exitPointerLock
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 const resume = () => { talking = null; bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 20px">${keysHTML}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button></div>`); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 20px">${keysHTML}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button></div>`); };
 const shop = () => {
   state = 'pause'; unlock(); P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); const w = (t, d, a, c, ok = 1) => `<div class="ware"><div>${t}<small>${d}</small></div><button data-a="${a}" ${ok && S.coin >= c ? '' : 'disabled'}>${ok ? c + ' coins' : 'Finished'}</button></div>`;
   const w2 = c => `<div class="ware"><div>${c.name}<small>In your party. They go home to ${ISLES[c.d.isle].name} if you part ways</small></div><button data-a="bye-${c.d.id}">Part ways</button></div>`;
@@ -1303,6 +1304,7 @@ $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
   if (a === 'resume') resume(); if (a === 'brave') { if (boss) boss.brave = true; resume(); } if (a === 'revive') { enter(S.isle); resume(); }
+  if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
   if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
   if (a === 'blade' && S.coin >= bladeCost() && S.blade < 6) { S.coin -= bladeCost(); S.blade++; sfx.parry(); store(); shop(); }
   if (a === 'tonic' && S.coin >= 15 && S.tonic < 9) { S.coin -= 15; S.tonic++; sfx.coin(); store(); shop(); }
