@@ -17,7 +17,7 @@ const ISLES = [ // boss.lvl: the level a guardian is best fought at; below it yo
   { name: 'Fernreach', sub: 'Where every thread begins', need: 6, foes: ['boar'], tint: [0xa8573c],
     ground: 0x7fb85a, high: 0xb7cf6a, path: 0xe2cd98, rock: 0x8d7a68, leaf: [0x4f9a55, 0x6fb35b, 0xe9b04c], tree: 'round', bump: 4,
     sky: [0x3f9fc4, 0xd8f0dc], fog: 0xc4e6dd, sun: 0xfff0cf, amb: 0xcfeaf0, sunI: 1.05,
-    boss: { name: 'The Ember Ogre', hp: 1500, lvl: 3, color: 0xa03a26, glow: 0xff8a26, top: 'ogre', moves: ['slam', 'sweep', 'slam3', 'ring'] },
+    boss: { name: 'The Crimson Warlord', hp: 1500, lvl: 3, color: 0xa03a26, glow: 0xff8a26, top: 'warlord', moves: ['slam', 'sweep', 'slam3', 'ring'] },
     hello: 'Boars charge in a straight line, so sidestep the red lane. Clear a few and the gate will loosen.' },
   { name: 'Emberquay', sub: 'The kilns never went cold', need: 8, foes: ['wolf'], tint: [0x4d6076],
     ground: 0xc9824c, high: 0xe5b06a, path: 0xf0d6a4, rock: 0x7d4a3c, leaf: [0xd8552f, 0xeb8a35, 0xb63f38], tree: 'round', bump: 6,
@@ -781,7 +781,22 @@ const makeOgre = B => {
     const hurtBy = this.max ? 1 - this.hp / this.max : 0, glow = .55 + hurtBy * .9 + Math.sin(t * (3 + hurtBy * 6)) * .15 * (1 + hurtBy); heat.userData.i = glow; if (!this.lit) heat.emissiveIntensity = glow; // cracks blaze as he weakens
   } };
 };
+// The Crimson Warlord: the model is in warlord.js, its attack effects in warlord-fx.js. The game's wind-up timer drives each attack, so blows land as the red warning ends.
+const makeRatWarlord = () => {
+  const K = 1.95, m = makeWarlord(T, WARLORD_DATA), g = new T.Group(), b = group(g); b.add(m.g); m.g.scale.setScalar(K);
+  const fx = makeWarlordFX(T, m, { scale: K, ground: (x, z) => height(x * K, z * K) / K, reach: [3 / K, 7 / K, 11 / K], spikes: .5 }), after = dt => { if (!fx.group.parent) scene.add(fx.group); fx.update(dt); };
+  g.addEventListener('removed', () => drop(fx.group)); let u = -1, mv = '', pt = 0;
+  return { g, b, mats: m.mats, after, anim(t, w, walk) {
+    const dt = clamp(t - pt, 0, .05), M = m.MOVES; pt = t;
+    if (this.stag > 0) u = -1;
+    else if (this.wind > 0) { mv = this.mv; const hit = M[mv].hits[0], s = .16; u = this.wind > s ? smooth(clamp(1 - (this.wind - s) / (this.w0 - s), 0, 1)) * (hit - s) : hit - this.wind; } // draw back slowly, then strike at full speed
+    else if (u >= 0) { u += dt; if (u >= M[mv].end) u = -1; }
+    if (u >= 0) { m.attack(t, mv, u); g.updateMatrixWorld(true); fx.play(mv, u, dt); } else { m.anim(t, walk); fx.idle(); }
+    after(dt); shake = Math.max(shake, fx.shake * .8);
+  } };
+};
 const makeBoss = B => {
+  if (B.top === 'warlord') return makeRatWarlord();
   if (B.top === 'ogre') return makeOgre(B);
   const g = new T.Group(), b = group(g), mats = [], m = (c, o) => { const x = W_M(c, 'rock', .3, o); mats.push(x); return x; };
   const s = m(B.color), d = m(new T.Color(B.color).multiplyScalar(.7)), gl = new T.MeshBasicMaterial({ color: B.glow });
@@ -949,7 +964,7 @@ const focus = e => { // who an enemy goes for: you, or now and then a companion 
 };
 const bossMove = e => {
   const rage = e.hp < e.max * .5, q = rage ? .78 : 1, mv = e.B.moves[e.n++ % e.B.moves.length], foe = focus(e), a = e.face = Math.atan2(foe.x - e.x, foe.z - e.z), H = o => hazard(Object.assign({ x: e.x, z: e.z, a, src: e, dmg: e.dmg, big: 1 }, o)); let w = 1.05 * q; e.mv = mv;
-  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); talk(e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
+  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); talk(e.B.top === 'warlord' ? 'The Warlord is furious! He is getting faster!' : e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
   if (mv === 'slam') H({ k: 'circle', r: 6.2, t: w });
   if (mv === 'sweep') H({ k: 'cone', r: 9.5, half: 1.05, t: w });
   if (mv === 'slam3') for (let i = 0; i < 3; i++) H({ k: 'circle', x: e.x + Math.sin(a) * (3 + i * 4), z: e.z + Math.cos(a) * (3 + i * 4), r: 3.3, t: w + i * .28 });
@@ -965,6 +980,7 @@ const flashTick = (e, dt) => {
 const tickFoes = dt => {
   for (const e of foes) {
     if (e.duel) { tickDuelist(e, dt); continue; }
+    if (e.hp <= 0 && e.after) e.after(dt); // let flying rocks and dust settle
     if (e.hp <= 0 && FX) { if (FX.die(e, dt)) { e.deadT = 0; drop(e.g); } continue; } // every enemy topples, turns to glass and shatters
     if (e.hp <= 0) { // topple with a bounce, lie still, then come apart into motes
       e.deadT -= dt; const p = 1 - e.deadT / e.dead0, f = clamp(p / (e.boss ? .42 : .38), 0, 1), q = f * f * (1 + .12 * Math.sin(f * Math.PI)), gone = clamp((p - .68) / .32, 0, 1); if (e.bar) e.bar.b.visible = false; flashTick(e, dt);
