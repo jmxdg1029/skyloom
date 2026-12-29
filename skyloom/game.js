@@ -1004,7 +1004,7 @@ const tickHaz = dt => {
       eachAlly(h, c => Math.abs(Math.hypot(c.x - h.x, c.z - h.z) - h.r * .93) < .5); if (h.r > h.max) h.dead = 1;
     } else {
       h.t -= dt; const f = clamp(1 - h.t / h.t0, 0, 1); h.m.scale.set(h.k === 'lane' ? h.sx : h.sx * f, h.r * f, 1);
-      if (h.t <= 0) { h.dead = 1; if (inHaz(h, P.x, P.z)) hurt(h.dmg, h.src, h); eachAlly(h, c => inHaz(h, c.x, c.z, .2)); if (h.big) { shake = Math.max(shake, .35); sfx.heavy(); burst(h.x + (h.k === 'circle' ? 0 : Math.sin(h.a) * 3), height(h.x, h.z) + .3, h.z + (h.k === 'circle' ? 0 : Math.cos(h.a) * 3), 16, ISLES[S.isle].path, 8, .2, 4); } }
+      if (h.t <= 0) { h.dead = 1; if (inHaz(h, P.x, P.z)) hurt(h.dmg, h.src, h); eachAlly(h, c => inHaz(h, c.x, c.z, .2)); if (h.big) { shake = Math.max(shake, .35); sfx.heavy(); burst(h.x + (h.k === 'circle' ? 0 : Math.sin(h.a) * 3), height(h.x, h.z) + .3, h.z + (h.k === 'circle' ? 0 : Math.cos(h.a) * 3), 16, h.col || ISLES[S.isle].path, 8, .2, 4); } }
     }
     if (h.dead) drop(h.g);
   }
@@ -1069,11 +1069,12 @@ const gain = (xp, coin) => {
   if (shut && !sealed()) { sfx.parry(); talk(`Level ${S.lvl}! The boss chamber is open now. ` + (found() ? ISLES[S.isle].boss.name + ' is waiting in the cave.' : denClue() + '.'), 7); }
   store();
 };
-const addPoise = (e, n) => { if (e.stag > 0 || e.hp <= 0) return; e.poise += n; if (e.poise >= e.poiseM) { e.poise = 0; e.stag = e.boss ? 4 : 2.6; e.yell = null; e.wind = 0; e.charge = 0; e.then = null; clearHaz(e); number(e.x, e.y + e.tall, e.z, 'Stance broken', 'big'); if (e.boss) { e.yell = null; cry(e, 'stag'); talk('Its stance is broken. Hit it now!', 3); } } };
+const addPoise = (e, n) => { if (e.stag > 0 || e.hp <= 0 || e.shift > 0) return; e.poise += n; if (e.poise >= e.poiseM) { e.poise = 0; e.stag = e.boss ? 4 : 2.6; e.yell = null; e.wind = 0; e.charge = 0; e.then = null; clearHaz(e); number(e.x, e.y + e.tall, e.z, 'Stance broken', 'big'); if (e.boss) { e.yell = null; cry(e, 'stag'); e.plan = []; e.next = []; e.chain = 0; talk(BOSSES.broken(e) ? 'Its guard is broken. Hit it now!' : 'Its stance is broken. Hit it now!', 3); } } };
 const damage = (e, mult, from, heavy) => {
   if (e.hp <= 0) return; let block = false; if (from === P) { const k = P.key === 'link' ? 4 : /^art\d$/.test(P.key) ? +P.key[3] : -1; if (k >= 0) mult *= power(S.skills[k] || 1); }
   if (e.F && e.F.shield && !heavy && e.stag <= 0 && e.wind <= 0 && Math.abs(angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face)) < 1.1) { mult *= .3; block = true; if (from === P) { number(e.x, e.y + e.tall + .3, e.z, 'Blocked'); tone(520, .12, 'square', .07, 300); } }
-  const crit = Math.random() < .12, d = Math.max(1, Math.round(atk() * mult * rand(1.12, .9) * (crit ? 1.6 : 1) * (e.stag > 0 ? 1.5 : 1)));
+  const crit = Math.random() < .12; let d = Math.max(1, Math.round(atk() * mult * rand(1.12, .9) * (crit ? 1.6 : 1) * (e.stag > 0 ? 1.5 : 1)));
+  if (e.B) d = BOSSES.take(e, d); if (!d) { if (from === P && time > (e.no || 0)) { e.no = time + .5; number(e.x, e.y + e.tall * .8, e.z, 'Immune'); tone(520, .12, 'square', .07, 300); } return; }
   e.hp -= d; e.flash = .12; e.aggro = 1; e.fl = 1; e.fs = angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face); number(e.x, e.y + e.tall * .8, e.z, d, crit || heavy ? 'big' : ''); if (FX) FX.hit(e, from, heavy || crit, from === P ? P.key : '', !block && (!from.d || from.d.weapon !== 'hammer')); else burst(lerp(e.x, from.x, .3), e.y + e.tall * .5, lerp(e.z, from.z, .3), heavy ? 12 : 6, crit ? 0xffe08a : 0xffffff, 6);
   if (from === P) { heavy ? sfx.heavy() : sfx.hit(); stop = Math.max(stop, heavy ? .07 : .035); shake = Math.max(shake, heavy ? .2 : .07); P.link = Math.min(100, P.link + (P.key === 'link' ? 0 : 3.2)); P.en = Math.min(100, P.en + 2); }
   if (e.hp > 0 && !e.duel && !block && (!e.boss || e.wind <= 0) && time > (e.ow || 0) && Math.random() < (heavy || crit ? .8 : e.boss ? .3 : .55)) { e.ow = time + (e.boss ? 1.6 : .6); cry(e, 'hurt'); }
@@ -1082,13 +1083,13 @@ const damage = (e, mult, from, heavy) => {
   if (e.hp <= 0 && e.F && e.F.rise && !e.rose && !heavy) { // a light finishing blow only scatters the bones
     e.rose = 1; e.hp = Math.ceil(e.max * .35); e.down = e.stag = 1.7; e.poise = 0; e.wind = 0; e.then = null; clearHaz(e); number(e.x, e.y + 1.6, e.z, 'Rising again'); burst(e.x, e.y + 1, e.z, 16, 0xf2ead6, 5, .15);
   }
-  if (e.hp <= 0) kill(e);
+  if (e.B) BOSSES.after(e); if (e.hp <= 0) kill(e);
 };
 const kill = e => {
   if (e.duel) return endDuel(true);
   if (!e.boss) cry(e, 'death'); clearHaz(e); e.wind = 0; e.deadT = e.dead0 = e.boss ? 3 : 1.15; e.fall = Math.random() < .5 ? -1 : 1; burst(e.x, e.y + e.tall * .5, e.z, e.boss ? 90 : 22, e.col, e.boss ? 13 : 7, e.boss ? .3 : .17, 4); if (target === e) { target = null; locked = false; }
   const i = S.isle;
-  if (e.boss) { sfx.level(); shake = .8; cry(e, 'death'); if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(110 * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); banner(e.name + ' defeated', i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
+  if (e.boss) { foes.forEach(o => { if (o.called && o.hp > 0) { o.hp = 0; kill(o); } }); sfx.level(); shake = .8; cry(e, 'death'); if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(110 * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); banner(e.name + ' defeated', i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
   else { S.kills[i]++; gain(Math.round(17 * SCALE[i] * .8), Math.round(rand(12, 7) * SCALE[i] * .8)); }
 };
 const die = () => { if (CITY) CITY.fall(S); state = 'dead'; if (boss && boss.awake) { boss.yell = null; cry(boss, 'roar'); } P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (window.FPV) FPV.whole(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel('Thread snapped', `<p>${party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
@@ -1106,18 +1107,21 @@ const spawnFoe = (inDen = false) => {
     foes.push(Object.assign(f, { k, F: FO, name: FO.name, x, z, hx: x, hz: z, den: inDen, y: 0, hp, max: hp, dmg: FO.dmg * HURT[S.isle], rad: FO.rad, tall, poise: 0, poiseM: FO.poise, stag: 0, wind: 0, cd: rand(2), face: rand(6), kx: 0, kz: 0, col: I.tint[n], t: rand(9), bar: bar(f.g, tall + .35), flash: 0 })); return;
   }
 };
-const BOSS = { hp: [1.65, 1.5, 1.45, 1.3], dmg: [1.7, 1.5, 1.45, 1.3], rest: .85 }; // per floor, what being two levels above you means: more health, harder hits and shorter pauses. Tuned with test fights at the entry level. The red warnings last as long as ever
 const spawnBoss = () => {
-  const i = S.isle, B = ISLES[i].boss, f = makeBoss(B); scene.add(f.g);
-  boss = Object.assign(f, { boss: true, den: true, B, name: B.name, x: ARENA.x, z: ARENA.z - 4, y: 0, hp: Math.round(B.hp * BOSS.hp[i]), max: Math.round(B.hp * BOSS.hp[i]), dmg: 17 * HURT[i] * BOSS.dmg[i], rad: 1.9, tall: 6, poise: 0, poiseM: 380 + i * 110, stag: 0, wind: 0, cd: 2, face: 0, kx: 0, kz: 0, col: B.glow, t: 0, flash: 0, n: 0, awake: false }); foes.push(boss);
+  const i = S.isle, B = ISLES[i].boss, BO = BOSSES.spec(i), f = makeBoss(B); scene.add(f.g);
+  boss = Object.assign(f, { boss: true, den: true, B, name: B.name, x: ARENA.x, z: ARENA.z - 4, y: 0, hp: Math.round(B.hp * BO.hp), max: Math.round(B.hp * BO.hp), dmg: 17 * HURT[i] * BO.dmg, rad: 1.9, tall: 6, poise: 0, poiseM: 380 + i * 110, stag: 0, wind: 0, cd: 2, face: 0, kx: 0, kz: 0, col: B.glow, t: 0, flash: 0, n: 0, awake: false }); BOSSES.setup(boss, i); foes.push(boss);
 };
+const callFoes = (e, n) => { // regular enemies that join a guardian's fight and fall with it
+  for (let k = 0; k < n; k++) { const was = foes.length; spawnFoe(true); if (foes.length === was) continue; const f = foes[was], a = Math.atan2(P.x - e.x, P.z - e.z) + (k % 2 ? 1 : -1) * (1.5 + (k >> 1) * .5); f.x = f.hx = ARENA.x + Math.sin(a) * 13; f.z = f.hz = ARENA.z + Math.cos(a) * 13; f.called = 1; f.aggro = 1; f.cd = 1.4 + k * .5; f.g.position.set(f.x, height(f.x, f.z), f.z); burst(f.x, height(f.x, f.z) + 1, f.z, 18, e.B.glow, 5); waveRing(f.x, f.z, 2.6, e.B.glow); }
+};
+BOSSES.init({ get P() { return P; }, hazard: h => hazard(h), clear: e => clearHaz(e), burst: (...a) => burst(...a), wave: (...a) => waveRing(...a), shake: v => { shake = Math.max(shake, v); }, cry: (e, k) => cry(e, k), heavy: () => sfx.heavy(), banner: (...a) => banner(...a), call: callFoes,
+  drop: () => { S.tonic++; sfx.coin(); number(P.x, P.y + 2.3, P.z, 'Tonic +1', 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); } });
 const focus = e => { // who an enemy goes for: you, or now and then a companion standing close to it. Chosen again after every attack
   if (e.pick && e.wind <= 0 && !e.charge) { e.pick = 0; const near = duel ? [] : standing().filter(c => dist(c, e) < e.rad + 6); e.eye = near.length && Math.random() < .4 ? near[Math.random() * near.length | 0] : null; }
   if (e.eye && (duel || e.eye.out || !party.includes(e.eye) || dist(e.eye, e) > e.rad + 9)) e.eye = null; return e.eye || P;
 };
 const bossMove = e => {
-  const rage = e.hp < e.max * .5, q = rage ? .78 : 1, mv = e.B.moves[e.n++ % e.B.moves.length], foe = focus(e), a = e.face = Math.atan2(foe.x - e.x, foe.z - e.z), H = o => hazard(Object.assign({ x: e.x, z: e.z, a, src: e, dmg: e.dmg, big: 1 }, o)); let w = 1.05 * q; e.mv = mv;
-  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); cry(e, 'rage'); talk(e.B.top === 'warlord' ? 'The Warlord is furious! He is getting faster!' : e.B.top === 'ox' ? 'His hammer is blazing! He is getting faster!' : e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
+  const rage = !!e.raged, q = BOSSES.speed(e), mv = BOSSES.pick(e), foe = focus(e), a = e.face = Math.atan2(foe.x - e.x, foe.z - e.z), H = o => hazard(Object.assign({ x: e.x, z: e.z, a, src: e, dmg: e.dmg, big: 1 }, o)); let w = 1.05 * q; e.mv = mv;
   if (mv === 'slam') H({ k: 'circle', r: 6.2, t: w });
   if (mv === 'sweep') H({ k: 'cone', r: 9.5, half: 1.05, t: w });
   if (mv === 'slam3') for (let i = 0; i < 3; i++) H({ k: 'circle', x: e.x + Math.sin(a) * (3 + i * 4), z: e.z + Math.cos(a) * (3 + i * 4), r: 3.3, t: w + i * .28 });
@@ -1126,7 +1130,7 @@ const bossMove = e => {
   if (mv === 'fan') e.then = () => { const n = rage ? 9 : 6; for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .24; hazard({ k: 'shot', x: e.x + Math.sin(b) * 2, z: e.z + Math.cos(b) * 2, vx: Math.sin(b) * 11, vz: Math.cos(b) * 11, src: e, dmg: e.dmg * .7, col: e.B.glow, s: .45 }); } };
   if (mv === 'ring') e.then = () => { for (let i = 0; i < (rage ? 2 : 1); i++) hazard({ k: 'ring', x: e.x, z: e.z, v: 11 - i * 4, max: 22, src: e, dmg: e.dmg * .8 }); sfx.heavy(); shake = .4; };
   e.yell = (mv === 'slam3' ? [0, .28, .56] : [0]).map(q => [w + q - .06, 'atk']); if (Math.random() < .55) e.yell.unshift([.05, 'growl']); // a snarl while winding up, a grunt with every blow
-  e.wind = w; e.w0 = w; e.cd = w + (rage ? .75 : 1.35) * BOSS.rest;
+  BOSSES.more(e, mv, a, w); e.wind = w; e.w0 = w; e.cd = w + BOSSES.rest(e);
 };
 const flashTick = (e, dt) => {
   if (e.flash > 0 || e.lit) { e.flash -= dt; const on = e.flash > 0; if (on !== e.lit) { e.lit = on; e.mats.forEach(m => { if (m.userData.e === undefined) { m.userData.e = m.emissive.getHex(); m.userData.i = m.emissiveIntensity; } m.emissive.setHex(on ? 0xffffff : m.userData.e); m.emissiveIntensity = on ? (FX ? e.k === 'boar' ? .07 : .16 : .55) : m.userData.i; }); } }
@@ -1145,8 +1149,8 @@ const tickFoes = dt => {
     }
     if (duel) { e.aggro = 0; e.cd = Math.max(e.cd, .8); const x = e.x - duelC.x, z = e.z - duelC.z, q = Math.hypot(x, z) || .1; if (q < 15) { e.x += x / q * dt * 9; e.z += z / q * dt * 9; } }
     if (e.yell) e.yell = e.yell.filter(q => (q[0] -= dt) > 0 || cry(e, q[1]));
-    e.t += dt; const d = dist(e, P); let mv = 0; e.cd -= dt;
-    if (e.boss && !e.awake) { if (d < 15 && state === 'play') { e.awake = true; banner(e.name, 'Level ' + e.B.lvl + ' guardian of ' + ISLES[S.isle].name, 3.2); target = e; locked = true; sfx.heavy(); e.cd = 1.2; e.yell = [[.55, 'roar']]; play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); } }
+    e.t += dt; const d = dist(e, P); let mv = 0; e.cd -= dt; if (e.boss) BOSSES.tick(e, dt);
+    if (e.boss && !e.awake) { if (d < 15 && state === 'play') { e.awake = true; BOSSES.wake(e, standing().length); banner(e.name, 'Level ' + e.B.lvl + ' guardian of ' + ISLES[S.isle].name, 3.2); target = e; locked = true; sfx.heavy(); e.cd = 1.2; e.yell = [[.55, 'roar']]; play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); } }
     else if (e.stag > 0) { e.stag -= dt; if (e.stag <= 0) e.cd = Math.max(e.cd, .6); }
     else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .5); } } }
     else if (e.hold > 0) e.hold -= dt; // the boar plants its feet and rips upward with its tusks
@@ -1448,6 +1452,7 @@ const portrait = d => {
 const prompting = v => { const e = $('prompt'); if (e.dataset.v === v) return; e.dataset.v = v; e.innerHTML = '<kbd>E</kbd><span></span>'; e.lastChild.textContent = v; }; // the key and what it does
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
+const bossBar = new window.BOSSBAR($('hud'));
 const hudTick = (dt = 0) => {
   hud.exp(S.xp, need());
   if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !FPV.on; txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
@@ -1456,7 +1461,7 @@ const hudTick = (dt = 0) => {
   const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? CHESTS && CHESTS.waiting() ? ['Open the treasure chest in the boss chamber', '0 / 1'] : [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
   txt('questT', qt); txt('questN', qn);
   artEls.forEach((e, k) => { const a = ARTS[k], has = S.skills[k] > 0, f = !has ? 0 : k === 4 ? 1 - P.link / 100 : P.cds[k] / cdOf(k); e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', !has || P.en < a.cost); e.classList.toggle('full', has && k === 4 && P.link >= 100); }); $('artT').classList.toggle('off', !S.tonic); txt('artN', String(S.tonic));
-  const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.boss ? `Lv. ${I.boss.lvl}  ${b.name}` : b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
+  const b = boss && boss.awake ? boss : duel; bossBar.sync(b, b && b.boss ? { level: I.boss.lvl, tag: `Floor ${i + 1} Boss`, dt, signs: BOSSES.signs(b, b.wind > 0 || hazards.some(h => h.src === b)) } : { tag: 'Duel', dt });
   if (CHESTS) CHESTS.hud(near === 'chest', vw, vh); $('prompt').hidden = !near || near === 'chest'; if (near && near !== 'chest') prompting((near === 'stone' ? (stone.lit ? 'Use the waystone' : 'Unlock the waystone') : near === 'town' || near === 'passer' ? 'Talk to ' + (townNpc.name || 'the townsfolk') : near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
   const c = $('map').getContext('2d'); c.clearRect(0, 0, 264, 264); MAPS.ground(c, P); MAPS.corner(c, P);
   c.save(); c.translate(132, 132); c.rotate(-P.face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
@@ -1656,7 +1661,7 @@ const start = d => {
   MENU.init({ T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, meal: 0, q: {} }, party: () => party,
     face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, link: P.link, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, open: openMenu, close: grab => resume(grab), skills: () => { MENU.hide(); skillTree(); }, map: () => { resume(false); openMap(); } });
   load(d); size(); enter(S.isle, S.town); bindInput(); requestAnimationFrame(frame); loaded().then(() => pauseFor(60)).then(() => { try { ready(); } catch (e) { console.warn(e); } $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; });
-  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, BOSS, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
+  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
 else { const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ save: hasSave ? S : null })); if (hot && hot.ready) hot.ready(d => start(d || {})); else start((hot && hot.data) || {}); }

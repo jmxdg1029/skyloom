@@ -27,10 +27,6 @@ button:disabled{border-image:var(--btn);opacity:.5;cursor:default}
 #north{position:absolute;right:82px;top:7px;width:19px;height:19px;font-size:14px;line-height:18px;text-align:center;background:#123258;border:1px solid var(--line);border-radius:4px 4px 7px 7px}
 #quest{position:absolute;right:18px;top:182px;width:228px;display:grid;grid-template-columns:auto 1fr;gap:0 9px;padding:8px 13px;font-size:15px;line-height:1.25;border:1px solid transparent;border-image:var(--frame);text-shadow:0 1px 3px rgba(0,10,25,.9)}
 #quest::before{content:"";width:9px;height:9px;margin:5px 2px 0 3px;border:2px solid #ffd23c;transform:rotate(45deg);box-shadow:0 0 6px rgba(255,210,60,.7)}#questN{grid-column:2;text-align:right}#questN:empty{display:none}
-#boss{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:min(480px,calc(100vw - 620px));min-width:270px;color:#fff;text-shadow:0 1px 3px #05101f}
-#boss h2{width:fit-content;padding:3px 40px 4px 10px;font-size:18px;background:linear-gradient(90deg,rgba(12,34,64,.75),rgba(12,34,64,0))}
-#boss .bar{height:14px;margin:3px 0 0;padding:1.5px;border:0;background:var(--glow);--cut:polygon(0 0,calc(100% - 9px) 0,100% 100%,5px 100%);clip-path:var(--cut)}
-#boss .bar>span{display:block;height:100%;background:#14283f;clip-path:var(--cut)}#boss .bar i{background:linear-gradient(180deg,#ff6a58,#e8281c)}#boss .st{width:62%;height:6px;padding:1px}#boss .st i{background:#ffd23c}
 #say{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);max-width:min(520px,88vw);padding:12px 22px;text-align:center;transition:opacity .3s}
 #banner{position:absolute;left:0;right:0;top:27%;text-align:center;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8),0 0 22px rgba(8,16,22,.9);opacity:0;transition:opacity .4s}
 #banner h2{font-size:clamp(32px,5.4vw,56px);letter-spacing:.06em}#banner p{margin:8px 0 0;font-size:18px}
@@ -76,9 +72,8 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 #hud,#touch{z-index:2}#title,#panel{z-index:3}
 #panel.talk{background:none;place-items:end center;padding-bottom:12vh}#panel.talk .card{width:min(680px,100%);padding:0 28px 22px}#panel.talk .card h2{margin-bottom:12px}#panel.talk .card p{margin-bottom:10px}
 @media(prefers-reduced-motion:reduce){body::before,body::after{transition:none}}
-@media(max-width:940px){#boss{left:290px;right:184px;width:auto;min-width:0;transform:none}#boss h2{font-size:16px;padding-right:12px}}
 @media(max-width:900px){#say{bottom:232px}#prompt{bottom:320px}}
-@media(max-width:700px){#boss{top:200px;left:12px;right:160px}#title{background:linear-gradient(0deg,rgba(8,26,52,.95) 45%,rgba(8,26,52,0) 85%);align-items:end}#say{width:88vw;font-size:16px;padding:10px 18px}}
+@media(max-width:700px){#title{background:linear-gradient(0deg,rgba(8,26,52,.95) 45%,rgba(8,26,52,0) 85%);align-items:end}#say{width:88vw;font-size:16px;padding:10px 18px}}
 @media(pointer:coarse){#keys{display:none}}
 @media(max-width:560px){#map{width:96px;height:96px}#north{right:57px}#quest{top:128px;right:12px;width:134px;padding:6px 9px;gap:0 6px;font-size:14px}.card{padding:0 20px 22px}.art{width:58px}.art .dia,.art .cool{width:58px;height:58px}.art{height:84px}}
 @media(max-height:500px){.tch #quest{left:clamp(12px,2vw,28px);right:auto;top:164px;width:250px}.tch #say{left:160px;right:276px;bottom:20px;transform:none;max-width:none;padding:10px 14px;font-size:14px}.tch #prompt{left:160px;right:276px;bottom:112px;transform:none}}
@@ -96,6 +91,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height:18px;border:0;border-image:none;background:none;color:#fff;text-shadow:0 0 3px rgba(8,16,28,.95),0 1px 2px rgba(8,16,28,.95),0 0 8px rgba(8,16,28,.6)}body:not(.tch) :is(#fpH,#swH):hover{color:#cfeaff}body:not(.tch) :is(#fpH,#swH) b{min-width:18px;padding:0 4px;font-size:11px;line-height:16px;text-align:center;text-shadow:none;border-color:rgba(215,238,255,.6)}body:not(.tch) #swH{margin-top:25px}
 </style>
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="bossbar.css">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Skyloom game view"></canvas>
@@ -111,7 +107,6 @@ body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height
   <button id="swH" class="patch" hidden><b>X</b><span id="swT">Put sword away</span></button>
   <div id="quest"><span id="questT"></span><span id="questN"></span></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
-  <div id="boss" hidden><h2 id="bossN"></h2><div class="bar"><span><i id="bossH"></i></span></div><div class="bar st"><span><i id="bossS"></i></span></div></div>
   <div id="banner"><h2></h2><p></p></div>
   <div id="say" class="patch" style="opacity:0"></div>
   <button id="prompt" class="go" hidden></button>
@@ -175,6 +170,8 @@ body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height
 <script src="chatter.js"></script>
 <script src="chest.js"></script>
 <script src="hits.js"></script>
+<script src="bosses.js"></script>
+<script src="bossbar.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

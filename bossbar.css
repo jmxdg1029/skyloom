@@ -1,0 +1,28 @@
+/* The guardian's name, health bars, status signs and phase list. Drawn by bossbar.js. */
+#boss{--bw:var(--ui-line,rgba(236,247,255,.96));--glass:var(--ui-boss-glass,rgba(150,200,245,.34));--s:.46;position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(760px,calc(100vw - 960px));min-width:270px;color:#fff;text-shadow:0 0 6px rgba(20,90,180,.75),0 1px 2px rgba(4,20,48,.85)}
+#boss svg{position:absolute;left:0;top:0;overflow:visible}
+#bossW{fill:none;stroke:var(--bw);stroke-width:1.7;stroke-linejoin:miter;filter:drop-shadow(0 0 3px rgba(120,205,255,.95))}
+#bossW .g{fill:var(--glass);stroke:none}#bossW .p{fill:rgba(205,232,255,.5);stroke:none}#bossW .d{fill:rgba(18,52,108,.8);stroke:none}
+#bossW .hp,#bossW .next{stroke:none}#bossW .next{filter:brightness(.72)}#bossX{fill:#fff;stroke:rgba(6,24,56,.85);stroke-width:3px;paint-order:stroke;font-family:var(--font);font-weight:600}#bossW .lag{fill:#fff;opacity:.6;stroke:none}#bossW .st{fill:#eaf6ff;stroke:none}#bossW .e{fill:#eaf6ff;stroke:none}
+#boss.shut #bossW .hp{opacity:.6}#boss.shut #bossW{filter:drop-shadow(0 0 6px #bfeaff)}
+#bossF{fill:#fff;stroke:none;opacity:0}#bossF.on{animation:bossflash .7s ease-out}@keyframes bossflash{0%{opacity:.95}100%{opacity:0}}
+#bossT{position:absolute;left:86px;right:20px;top:0;height:25px;display:flex;align-items:flex-end;gap:14px;font-size:22px;font-weight:500;line-height:25px;white-space:nowrap}
+#bossT i{flex:1;height:1px;margin-bottom:5px;background:linear-gradient(90deg,var(--bw),transparent)}#bossG{display:flex;align-items:center;gap:7px;font-size:14px}#bossG::before{content:"";width:7px;height:7px;border:1.6px solid #fff;background:#9fd8ff;transform:rotate(45deg);box-shadow:0 0 5px #7fd0ff}
+#bossN{overflow:hidden;text-overflow:ellipsis}
+#bossI{position:absolute;left:0;right:0;display:flex;justify-content:center}
+#bossI span{width:42px;height:24px;display:grid;place-items:center;border-left:1px solid rgba(225,242,255,.75);opacity:.38;transition:opacity .2s}#bossI span svg{position:static;width:21px;height:21px;fill:#eaf6ff;stroke:none}
+#bossI span.on{opacity:1}#bossI .danger.on svg,#bossI .power.on svg{filter:drop-shadow(0 0 3px #ff2b3c) drop-shadow(0 0 5px #ff2b3c)}#bossI .frenzy.on svg{fill:#e6dcff;filter:drop-shadow(0 0 3px #7a4dff) drop-shadow(0 0 6px #7a4dff)}#bossI .guard.on svg{filter:drop-shadow(0 0 5px #8fd4ff)}#bossI .weak.on svg{fill:#aef0ff;filter:drop-shadow(0 0 3px #19b8ff) drop-shadow(0 0 6px #19b8ff)}
+#bossP{position:absolute;right:18px;top:218px;width:206px;padding:2px 0 12px 16px;color:#fff;font-size:15px;line-height:1.2;text-shadow:0 0 5px rgba(20,90,180,.7),0 1px 2px rgba(4,20,48,.9)}
+#bossP::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1.5px;background:linear-gradient(180deg,#eaf6ff 70%,transparent)}
+#bossP h3{margin:0 0 9px;padding-bottom:5px;font:500 16px/1.2 var(--font);border-bottom:1px solid;border-image:linear-gradient(90deg,#eaf6ff,transparent) 1}
+#bossP div{position:relative;height:28px;padding:4px 0 0 32px;opacity:.72;transition:opacity .4s}#bossP div.far{opacity:.5}
+#bossP div::before{content:"";position:absolute;left:4px;top:7px;width:10px;height:10px;border:1.6px solid #d8edff;background:rgba(150,200,245,.25);transform:rotate(45deg)}
+#bossP div+div::after{content:"";position:absolute;left:9.5px;top:-9px;width:1.5px;height:13px;background:#d8edff}
+#bossP div.now{opacity:1}#bossP div.now::before{border-color:#fff;background:#39c0ff;box-shadow:0 0 8px 2px #27b4ff}#bossP div.done{opacity:.45;text-decoration:line-through}#bossP div.done::before{background:#d8edff}
+.bossOn #quest{display:none}.cine #bossP{visibility:hidden}
+@media(max-width:1500px){#boss{width:min(760px,calc(100vw - 770px))}}
+@media(max-width:940px){#boss{left:290px;right:184px;width:auto;min-width:0;transform:none}#bossT{font-size:17px;left:60px;gap:9px}#bossG{display:none}#bossI span{width:32px}}
+@media(max-width:700px){#boss{top:204px;left:12px;right:14px}#bossP{display:none}#bossI span svg{width:17px;height:17px}}
+@media(max-height:500px){#bossP{display:none}}
+@media(prefers-reduced-motion:reduce){#bossF.on{animation:none}}
+@media(max-width:700px){.bossOn #banner{top:46%}.bossOn #banner h2{font-size:30px}}
