@@ -4,8 +4,8 @@
    game.js only says where the chamber is and when. S.chests lists the floors whose chest has been emptied.
    The gear inside is one roll from the guardian's own pool, see drops.js. Beside an emptied chest you can call the guardian back; beating it again fills the chest. */
 window.CHESTS = (() => {
-// Coins and tonics per floor, on top of the drop. After the first time: a quarter of the coins and one tonic. A piece you already own turns into its worth in coins.
-const LOOT = [{ coin: 120, tonic: 2 }, { coin: 280, tonic: 2 }, { coin: 550, tonic: 3 }, { coin: 1200, tonic: 4 }], D = window.DROPS;
+// Coins and potions per floor, on top of the drop. After the first time: a quarter of the coins and one potion. Which potion: SUPPLIES.prize. A piece you already own turns into its worth in coins.
+const LOOT = [{ coin: 120, n: 2 }, { coin: 280, n: 2 }, { coin: 550, n: 3 }, { coin: 1200, n: 4 }], D = window.DROPS;
 const LOOK = [ // panel, metal, inlay (crystal corners), light of the sign and sparks
   { wood: 0xa8653c, metal: 0x666a76, dark: 0x1d1512, glow: 0xffc27a, planks: 1 },
   { wood: 0x3f6bc4, metal: 0xc3cbdb, dark: 0x141a30, glow: 0x9cc8ff, planks: 1 },
@@ -166,9 +166,9 @@ const frameShot = (c, p, shot, aim, w, h) => { // the camera for both moments. L
   shot.set(q.x + Math.sin(a) * d, lerp(2.1, 2.25, e), q.z + Math.cos(a) * d); aim.set(q.x + Math.cos(a) * side, tall && c.k === 'chest' ? lerp(.8, -.1, e) : .95, q.z - Math.sin(a) * side); shot.x += Math.cos(a) * side; shot.z -= Math.sin(a) * side;
 };
 const open = () => {
-  if (!near()) return; if (ot >= 0) return ask(); const S = K.S, first = !S.wins[isle], B = first ? LOOT[isle] : { coin: Math.round(LOOT[isle].coin / 4), tonic: 1 }, g = K.gear(), id = D.drop(isle, api.rnd || Math.random), k = id[0], n = +id.slice(1), it = D.item(id), has = g[k].includes(n), room = Math.max(0, 9 - S.tonic), tonic = Math.min(B.tonic, room), spare = (B.tonic - tonic) * 15; rise(id); S.wins[isle]++;
-  won = { id, r: D.rarity(id), coin: B.coin + spare + (has ? it.cost : 0), tonic, spare: B.tonic - tonic, gear: has ? null : id, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
-  S.chests.push(isle); S.coin += won.coin; S.tonic += tonic; if (!has) g[k].push(n); K.store(); // kept from the first moment, whatever happens to the page after
+  if (!near()) return; if (ot >= 0) return ask(); const S = K.S, first = !S.wins[isle], B = first ? LOOT[isle] : { coin: Math.round(LOOT[isle].coin / 4), n: 1 }, g = K.gear(), id = D.drop(isle, api.rnd || Math.random), k = id[0], n = +id.slice(1), it = D.item(id), has = g[k].includes(n), sup = SUPPLIES.prize(S, isle), got = SUPPLIES.add(S, sup, B.n), spare = (B.n - got) * Math.round(SUPPLIES.get(sup).cost / 2); rise(id); S.wins[isle]++;
+  won = { id, r: D.rarity(id), coin: B.coin + spare + (has ? it.cost : 0), sup, got, gear: has ? null : id, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
+  S.chests.push(isle); S.coin += won.coin; if (!has) g[k].push(n); K.store(); // kept from the first moment, whatever happens to the page after
   ot = 0; shut = 0; el.p.hidden = true; const q = spot(); K.stand(q.x, q.z, FACE); K.play('chest', { x: q.x, z: q.z, tall: 1.3 }, 2.5, () => { ot = Math.max(ot, 2.5); show(); });
 };
 
@@ -197,7 +197,7 @@ const hud = (on, w, h) => { // the sign hangs beside the chest, joined to it by 
 const about = (k, a) => k === 'w' ? `+${a.atk} attack` : [a.def && `Takes ${Math.round(a.def * 100)}% off every hit`, a.hp && `+${a.hp} health`].filter(Boolean).join(', ');
 const show = () => {
   const w = won, q = D.RARITY[w.r], rows = [`<li class="top" style="border-color:${q.tint};box-shadow:0 0 14px ${q.tint}66">${pic(w.id)}<span><span style="color:${q.tint}">${w.it.name}</span><small>${D.tag(w.id, 1)} ${w.k === 'w' ? 'weapon' : 'armor, ' + D.SETS[isle]}. ${about(w.k, w.it)}</small></span><b></b></li>`];
-  rows.push(`<li>${COIN}<span>Coins${w.had ? `<small>Includes ${w.it.cost} for the ${w.had}, which you already own</small>` : ''}</span><b>+${w.coin.toLocaleString('en-US')}</b></li>`); if (w.tonic) rows.push(`<li>${pic('tonic')}<span>Tonic<small>Restores nearly half your health</small></span><b>+${w.tonic}</b></li>`);
+  rows.push(`<li>${COIN}<span>Coins${w.had ? `<small>Includes ${w.it.cost} for the ${w.had}, which you already own</small>` : ''}</span><b>+${w.coin.toLocaleString('en-US')}</b></li>`); if (w.got) { const q = SUPPLIES.get(w.sup); rows.push(`<li>${pic(w.sup)}<span>${q.name}<small>${SUPPLIES.effect(q)}</small></span><b>+${w.got}</b></li>`); }
   el.l.innerHTML = `<div><h2>Treasure Chest</h2><p><b style="--k:${q.tint}">${q.name}</b><span style="flex:1">${D.rate(w.r)} drop from ${K.boss1(isle)}</span></p><ul>${rows.join('')}</ul><footer>${w.gear ? `<button data-a="equip">${key('E')}Equip and close</button>` : ''}<button data-a="close">${key(w.gear ? 'Esc' : 'E')}${w.gear ? 'Keep in bag' : 'Close'}</button></footer></div>`; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); const b = el.l.querySelector('button'); b && b.focus({ preventScroll: true });
 };
 // beside an emptied chest: what this guardian can drop, and calling it back

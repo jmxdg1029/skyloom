@@ -5,14 +5,17 @@
 window.CTRL = (() => {
   const KEY = 'skyloom-controls';
   const ACTS = [['Moving', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump or dodge'], ['KeyZ', 'Sit or stand']]],
-    ['Fighting', [['KeyJ', 'Slash'], ['KeyF', 'Block'], ['Tab', 'Lock target'], ['KeyX', 'Draw or put away sword'], ['KeyQ', 'Drink tonic'], ['Digit1', 'Hotbar slot 1'], ['Digit2', 'Hotbar slot 2'], ['Digit3', 'Hotbar slot 3'], ['Digit4', 'Hotbar slot 4'], ['KeyR', 'Hotbar slot 5']]],
+    ['Fighting', [['KeyJ', 'Slash'], ['KeyF', 'Block'], ['Tab', 'Lock target'], ['KeyX', 'Draw or put away sword'], ['Digit1', 'Hotbar slot 1'], ['Digit2', 'Hotbar slot 2'], ['Digit3', 'Hotbar slot 3'], ['Digit4', 'Hotbar slot 4'], ['Digit5', 'Hotbar slot 5'], ['KeyQ', 'Hotbar slot 6'], ['KeyR', 'Hotbar slot 7']]],
     ['Everything else', [['KeyE', 'Interact'], ['KeyV', 'Change view'], ['KeyM', 'Map'], ['KeyC', 'Character'], ['KeyI', 'Bag'], ['KeyK', 'Skill tree'], ['KeyN', 'Sound on or off']]]];
   const ALL = ACTS.flatMap(g => g[1]), NAME = Object.fromEntries(ALL), BAD = /^(Escape|Enter|NumpadEnter|CapsLock|F\d+|Control.*|Alt.*|Meta.*|ContextMenu|PrintScreen|Unidentified|)$/;
   let map = {}, look = 100, flip = false, back = {}, wait = null, playing = () => false; const heard = [], down = {};
   const index = () => { back = {}; ALL.forEach(([k]) => { back[map[k]] = k; }); };
   const fresh = () => { map = {}; ALL.forEach(([k]) => { map[k] = k; }); look = 100; flip = false; index(); };
+  // The keys the player changed come first, then everything else keeps its own key. An action whose key is taken (one added after they made their changes) gets a key nobody uses.
+  const settle = saved => { const m = {}, used = new Set(), take = (k, c) => { if (m[k] || used.has(c)) return; m[k] = c; used.add(c); }, old = saved && typeof saved === 'object' ? saved : {};
+    ALL.forEach(([k]) => { const c = old[k]; if (typeof c === 'string' && c !== k && !BAD.test(c)) take(k, c); }); ALL.forEach(([k]) => take(k, k)); ALL.forEach(([k]) => { if (!m[k]) take(k, ALL.find(([c]) => !used.has(c))[0]); }); return m; };
   fresh();
-  try { const s = JSON.parse(localStorage.getItem(KEY)) || {}, m = {}; ALL.forEach(([k]) => { m[k] = s.map && typeof s.map[k] === 'string' && !BAD.test(s.map[k]) ? s.map[k] : k; }); if (new Set(Object.values(m)).size === ALL.length) map = m; if (Number.isFinite(s.look)) look = Math.min(200, Math.max(20, s.look)); flip = !!s.flip; index(); } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; map = settle(s.map); if (Number.isFinite(s.look)) look = Math.min(200, Math.max(20, s.look)); flip = !!s.flip; index(); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ map, look, flip })); } catch (e) {} };
   const WORD = { Space: 'Space', Tab: 'Tab', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', Backspace: 'Backspace', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Comma: ',', Period: '.', Slash: '/', PageUp: 'Page Up', PageDown: 'Page Down' };
   const word = c => WORD[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ').replace(/([a-z])([A-Z])/g, '$1 $2'), label = k => word(map[k] || k);
@@ -29,7 +32,7 @@ window.CTRL = (() => {
   const html = () => `<div class="ctl"><div class="ctlR"><span id="ctl-look">Look speed<small>Mouse, or your finger on a phone</small></span><input type="range" min="20" max="200" step="10" aria-labelledby="ctl-look"><output></output></div>
     <div class="ctlR"><span id="ctl-flip">Flip up and down<small>Moving up looks down</small></span><button data-flip aria-labelledby="ctl-flip"></button></div>
     <div class="ctlK">${ACTS.map(([h, l]) => `<h3>${h}</h3><div>${l.map(([k, t]) => `<span>${t}<button data-bind="${k}" aria-label="${t}, change key"></button></span>`).join('')}</div>`).join('')}<p>Left click also slashes and holding right click also blocks. Esc always pauses, and the arrow keys look around.</p></div>
-    <p class="ctlT">Left circle: move. Drag anywhere else: look around. The round buttons on the right slash, block, dodge, drink a tonic and lock a target.</p><p class="ctlM" role="status"></p></div>`;
+    <p class="ctlT">Left circle: move. Drag anywhere else: look around. The round buttons on the right slash, block, dodge and lock a target. Tap a hotbar slot to use the skill, potion or food on it.</p><p class="ctlM" role="status"></p></div>`;
   const wire = (el, ok = () => {}) => {
     const box = el.querySelector('.ctl'), i = box.querySelector('input'), f = box.querySelector('[data-flip]'), msg = t => { box.querySelector('.ctlM').textContent = t; };
     const show = () => { i.value = look; i.style.setProperty('--v', (look - 20) / 180); box.querySelector('output').textContent = look; f.textContent = flip ? 'On' : 'Off'; f.setAttribute('aria-pressed', flip); box.querySelectorAll('[data-bind]').forEach(b => { b.textContent = label(b.dataset.bind); b.classList.toggle('mine', map[b.dataset.bind] !== b.dataset.bind); }); };
