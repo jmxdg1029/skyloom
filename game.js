@@ -30,7 +30,7 @@ const ISLES = [ // boss.entry: the level that opens the guardian's chamber. boss
     ground: 0xc9824c, high: 0xe5b06a, path: 0xf0d6a4, rock: 0x7d4a3c, leaf: [0xd8552f, 0xeb8a35, 0xb63f38], tree: 'round', bump: 6,
     sky: [0xe07a4e, 0xffe3b0], fog: 0xf6c795, sun: 0xffd9a0, amb: 0xffd9c0, sunI: 1.05,
     boss: { name: 'Kilnheart', hp: 3900, entry: 6, lvl: 8, color: 0x6b3a34, glow: 0xff7a2a, top: 'ox', moves: ['sweep', 'fan', 'charge', 'ring', 'slam'] },
-    hello: 'Wolves are quick. When one crouches, dodge or guard before it pounces.' },
+    hello: 'Wolves are quick. When one crouches, dodge or block before it pounces.' },
   { name: 'Glasswinter', sub: 'Every breath leaves a mark', foes: ['lizard'], tint: [0xc48a3e],
     ground: 0xeaf4f7, high: 0xffffff, path: 0xb9d4de, rock: 0x7f9db5, leaf: [0x5c9aa0, 0x86bcc0, 0xc8e4e8], tree: 'pine', bump: 7,
     sky: [0x5b8fc7, 0xf6dfe6], fog: 0xdde6f0, sun: 0xffeae4, amb: 0xc6dcf5, sunI: 0.85,
@@ -74,7 +74,7 @@ const MOVES = {
   art3: { dur: 1.05, hits: [[.74, 6, 7, 5]], lunge: 6, leap: 4.2, safe: 1, a: [-3.2, 0, 0, .3], b: [-.7, 0, .1, 0], heavy: 1, wave: 6 },
   link: { dur: 1.15, hits: [[.3, 7, 7, 2.2], [.6, 7, 7, 2.2], [.92, 8, 7, 5]], lunge: 1, spin: 2, safe: 1, a: [-1.6, -1.6, -1, 0], b: [-1.6, 1.6, 1, 0], heavy: 1, wave: 8 },
 };
-const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['C', 'character'], ['I', 'bag'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['V', 'first or third person'], ['X', 'put away or draw sword'], ['M', 'full map'], ['N', 'sound'], ['Esc', 'pause']];
+const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'hold to block'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['C', 'character'], ['I', 'bag'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['V', 'first or third person'], ['X', 'put away or draw sword'], ['M', 'full map'], ['N', 'sound'], ['Esc', 'pause']];
 const keysHTML = KEYS.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
 $('keys').innerHTML = keysHTML;
 
@@ -132,6 +132,7 @@ const noise = (d, f, v, q = 1) => {
 const sfx = {
   swing: () => noise(.16, 2400, .22), hit: () => { noise(.09, 900, .5); tone(190, .1, 'triangle', .3, 80); },
   heavy: () => { noise(.3, 380, .8); tone(110, .3, 'triangle', .5, 38); }, step: () => noise(.05, 420, .05), hurt: () => tone(240, .22, 'sawtooth', .13, 80),
+  raise: () => noise(.07, 3400, .10), block: () => { noise(.08, 2300, .4); tone(660, .13, 'triangle', .2, 330); }, shatter: () => { noise(.4, 3200, .6); noise(.3, 420, .7); tone(900, .5, 'sawtooth', .12, 70); },
   parry: () => { tone(1180, .4, 'triangle', .28); tone(1770, .5, 'sine', .2); }, dodge: () => noise(.2, 800, .2),
   coin: () => { tone(880, .09, 'triangle', .1); tone(1320, .15, 'triangle', .1, 1320, .07); },
   level: () => [392, 494, 587, 784].forEach((f, i) => tone(f, .4, 'triangle', .18, f, i * .1)), no: () => tone(170, .12, 'square', .06),
@@ -1043,13 +1044,13 @@ const moveDir = () => {
   return l < .15 ? null : { a: Math.atan2(-Math.sin(yaw) * y + Math.cos(yaw) * x, -Math.cos(yaw) * y - Math.sin(yaw) * x), l: Math.min(1, l) };
 };
 const startMove = k => {
-  P.mv = MOVES[k]; P.key = k; P.mt = 0; P.done = 0; P.queue = 0; P.tagged = new Set(); trail = [];
+  P.guard = 0; P.mv = MOVES[k]; P.key = k; P.mt = 0; P.done = 0; P.queue = 0; P.tagged = new Set(); trail = [];
   const near2 = k === 'art1' ? 11 : 5.5, e = locked && target ? target : fp() ? inView(near2) : nearest(near2), d = moveDir(); P.aim = e; if (window.FPV) FPV.sheathe(false, true); bared();
   if (e) P.face = Math.atan2(e.x - P.x, e.z - P.z); else if (fp()) P.face = ahead(); else if (d) P.face = d.a;
   P.lv = P.mv.lunge; if (e && !P.mv.dash) P.lv = Math.min(P.lv, Math.max(0, (dist(e, P) - e.rad - 1) * 5));
   if (P.mv.safe) P.inv = Math.max(P.inv, P.mv.dur); sfx.swing();
 };
-const slash = () => { if (HIT.hold('slash')) return; if (state !== 'play' || P.dodge > 0) return; if (P.mv) { P.queue = 1; return; } startMove(P.combo > 0 && P.nextK ? P.nextK : 's1'); };
+const slash = () => { if (HIT.hold('slash')) return; if (state !== 'play' || P.dodge > 0) return; if (P.mv || time < (P.busy || 0)) { P.queue = 1; return; } startMove(P.combo > 0 && P.nextK ? P.nextK : 's1'); };
 const art = i => {
   if (S.skills[i] && HIT.hold(i)) return;
   if (state !== 'play' || P.dodge > 0 || (P.mv && P.mt < P.mv.dur * .45)) return; const A = ARTS[i];
@@ -1058,18 +1059,25 @@ const art = i => {
   if (P.cds[i] > 0 || P.en < A.cost) return sfx.no();
   P.en -= A.cost; P.cds[i] = cdOf(i); startMove('art' + i);
 };
-const dodge = () => { if (HIT.hold('dodge')) return; if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d && !fp()) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
-const guardOn = v => { if (v ? HIT.hold('guard') : HIT.free('guard')) return; if (v && !P.guard && state === 'play' && !P.mv) { if (window.FPV) FPV.sheathe(false, true); P.guard = 1; P.gt = time; } if (!v) P.guard = 0; };
+const dodge = () => { if (HIT.hold('dodge')) return; if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.guard = 0; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d && !fp()) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
+// Blocking. P.want: the button is held, so the block comes back by itself after an attack, a dodge, a stagger or a cutscene. Pressing it cuts a swing short.
+const PARRY = .26, raise = press => {
+  if (P.guard || state !== 'play' || HIT.out > 0 || P.dodge > .2) return; const m = P.mv; if (m && (!press || m.safe || P.hop > .3)) return;
+  if (m) { P.busy = time + (m.dur - P.mt) / HIT.rate(); P.nextK = m.next; P.combo = .5 + P.busy - time; P.mv = null; P.queue = 0; P.hop = 0; }
+  P.dodge = 0; if (window.FPV) FPV.sheathe(false, true); P.guard = 1; P.gt = P.fresh && time - P.press < .2 ? time : -9; P.fresh = 0; sfx.raise();
+};
+const guardOn = v => { if (v) raise(true); else P.guard = 0; };
+const block = v => { if (!v) { P.want = 0; P.guard = 0; HIT.free('guard'); return; } if (P.want) return; P.want = 1; P.fresh = !(time - P.press < .5); P.press = time; raise(true); }; // the button itself. Tapping it quickly doesn't parry
 const tonic = () => { if (state !== 'play' && !MENU.isOpen) return; if (!S.tonic || P.hp >= maxHp()) return sfx.no(); S.tonic--; const h = Math.round(maxHp() * .45); P.hp = Math.min(maxHp(), P.hp + h); number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); sfx.coin(); store(); };
 const lockOn = () => { if (locked) { locked = false; return; } target = nearest(24); locked = !!target; if (!locked) sfx.no(); };
 const HIT = window.HITS || { tick: () => false, hold: () => false, free() {}, land() {}, clear() {}, frame() {}, cam() {}, rate: () => 1, act: () => null, pitch: 0, roll: 0, daze: 0 }; // hits.js: push back, stagger and stun
 const hurt = (d, src, h) => { // true when the attack is used up
   if (state !== 'play' || P.inv > 0) return false; let held = false;
   if (P.guard) {
-    if (time - P.gt < .26) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(100, P.en + 20); P.inv = .35; P.par = .4; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
-    if (P.en >= 8) { held = true; d *= .35; P.en = Math.max(0, P.en - 12); }
+    if (time - P.gt < PARRY) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(100, P.en + 20); P.inv = .35; P.par = .4; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
+    held = true; if (window.BLOCK && BLOCK.hit(h, src, S.isle)) held = 'broken'; else d *= .35; // the blow that breaks the block hurts in full
   }
-  d = Math.max(1, Math.round(d * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, .3); $('hurt').style.opacity = .75; sfx.hurt(); number(P.x, P.y + 2, P.z, d, 'bad');
+  d = Math.max(1, Math.round(d * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, held === true ? .12 : .3); $('hurt').style.opacity = held === true ? .2 : .75; held === 'broken' ? sfx.shatter() : held ? sfx.block() : sfx.hurt(); if (held) { const q = fp() ? 1.6 : .7; burst(P.x + Math.sin(P.face) * q, P.y + 1.3, P.z + Math.cos(P.face) * q, held === true ? 8 : 26, 0xcfeaff, held === true ? 5 : 8, fp() ? .035 : .09, 2); } number(P.x, P.y + 2, P.z, d, 'bad');
   P.fl = 1; HIT.land(h, src, held); if (P.hp <= 0) { if (duel) { P.hp = 1; endDuel(false); } else { P.hp = 0; die(); } } return true;
 };
 const gain = (xp, coin) => {
@@ -1332,6 +1340,7 @@ const tick = dt => {
   P.inv -= dt; P.combo -= dt; P.seen += dt; P.cds = P.cds.map(c => Math.max(0, c - dt)); if (!P.guard) P.en = Math.min(100, P.en + dt * 13 * (1 + gear().en)); if (P.seen > 7 && !(boss && boss.awake)) P.hp = Math.min(mh, P.hp + dt * mh * .035);
   const d = moveDir(); let act = null, vis = 0;
   if (state === 'play') {
+    if (window.BLOCK) BLOCK.tick(dt, P.guard); if (P.want && !P.guard) raise(false); if (P.queue && !P.mv && P.dodge <= 0 && !(HIT.out > 0) && time >= (P.busy || 0)) { P.queue = 0; slash(); }
     if (HIT.tick(dt)) { if (fp()) P.face = ahead(); }
     else if (P.dodge > 0) { P.dodge -= dt; const v = 5.6 + 4.4 * clamp(P.dodge / .5, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = P.dodge <= 0 && d && !P.back ? 5.6 : 0; }
     else if (P.mv) {
@@ -1344,7 +1353,7 @@ const tick = dt => {
       if (m.next && P.queue && t > m.dur * .72) startMove(m.next); else if (t >= m.dur) { P.nextK = m.next; P.combo = .5; P.mv = null; P.hop = 0; if (P.queue) startMove('s1'); }
       P.spd = 0;
     } else {
-      const run = P.guard ? 2.2 : 7.2, want = d ? run * d.l : 0; P.spd = lerp(P.spd, want, Math.min(1, dt * 12));
+      const run = P.guard ? 3.4 : 7.2, want = d ? run * d.l : 0; P.spd = lerp(P.spd, want, Math.min(1, dt * 12));
       if (fp()) P.face = ahead(); else if (d) P.face += angDiff(d.a, P.face) * Math.min(1, dt * 13); else if (P.guard && target) P.face += angDiff(Math.atan2(target.x - P.x, target.z - P.z), P.face) * Math.min(1, dt * 12);
       if (d) P.ma = d.a; const a = d ? d.a : fp() && P.ma !== undefined ? P.ma : P.face; P.x += Math.sin(a) * P.spd * dt; P.z += Math.cos(a) * P.spd * dt; act = P.guard ? { guard: 1 } : null;
     }
@@ -1471,7 +1480,7 @@ const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const bossBar = new window.BOSSBAR($('hud'));
 const hudTick = (dt = 0) => {
-  hud.exp(S.xp, need());
+  hud.exp(S.xp, need()); if (window.BLOCK) BLOCK.sync(P.guard, dt);
   if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !FPV.on; txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
   const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'Player', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, coins: S.coin },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
@@ -1599,7 +1608,7 @@ const townAct = a => { if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const
 const enter = (i, town = false) => {
   S.isle = i; VX.hush(); VX.quiet(); S.town = town && joined(); cave = false; setFloor(i);
   if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; if (buildIsle()) makeMotes(); raiseStones(); thin();
-  Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: 100, mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = 0; P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
+  Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: 100, mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = P.busy = P.queue = 0; HIT.clear(); if (window.BLOCK) BLOCK.reset(); P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
   setCave(false); for (let k = 0; k < FIELD; k++) spawnFoe(); for (let k = 0; k < 5; k++) spawnFoe(true); if (S.open <= i) { spawnBoss(); portal.visible = false; } else portal.visible = true; if (CHESTS) CHESTS.place(i);
   if (joined()) ['folk-m', 'folk-f', 'folk-m2', 'folk-f2', 'guard', ...new Set(CITY.folk.filter(c => c.npc).map(folkVoice))].forEach(w => VX.load(w));
   ['tam', ...S.party, ...(host(i) ? [host(i)] : []), ...(ISLES[i].boss.top === 'ox' ? [] : ['boss-' + ISLES[i].boss.top]), ...ISLES[i].foes.map(k => 'mob-' + k)].forEach(w => VX.load(w)); // voices for this isle
@@ -1626,23 +1635,27 @@ $('panel').onclick = ev => {
 const mute = () => say(SOUND.toggle() ? 'Sound on.' : 'Sound off. Press N to turn it back on.', 2.5); // N
 const bindInput = () => {
   addEventListener('keydown', e => {
+    if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey && state !== 'title') P.want || block(true);
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
     if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e); if (SHOP.isOpen) return SHOP.key(e); if (CHESTS && CHESTS.isOpen) return CHESTS.key(e);
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (/^Digit[1-4]$/.test(k)) art(+k[5] - 1);
-    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyJ: slash, KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
+    const f = { KeyR: () => art(4), Space: dodge, KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyJ: slash, KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
   });
-  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') guardOn(false); });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; guardOn(false); });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') block(false); });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; block(false); });
   let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === view; if (held && !on) pause(); held = on; });
   addEventListener('contextmenu', e => e.preventDefault());
   let drag = null; const turn = (x, y, s) => { if (!locked) yaw -= x * s; pitch += y * s; };
+  const press = b => { if (b === 0) near === 'stone' && !nearest(7) && Math.cos(yaw - Math.atan2(P.x - stone.x, P.z - stone.z)) > .4 ? interact() : slash(); if (b === 2) block(true); };
+  view.addEventListener('mousedown', e => { if (!touch && state === 'play' && e.buttons & (e.buttons - 1)) press(e.button); });
+  addEventListener('mouseup', e => { if (e.button === 2) block(false); });
   view.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') { if (!touch) { touch = true; setTouch(); } skipCine(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
-    if (touch) { touch = false; setTouch(); } if (skipCine() || state !== 'play') return; view.focus(); if (!document.pointerLockElement) lock(); if (e.button === 0) near === 'stone' && !nearest(7) && Math.cos(yaw - Math.atan2(P.x - stone.x, P.z - stone.z)) > .4 ? interact() : slash(); if (e.button === 2) guardOn(true);
+    if (touch) { touch = false; setTouch(); } if (skipCine() || state !== 'play') return; view.focus(); if (!document.pointerLockElement) lock(); press(e.button);
   });
-  addEventListener('pointerup', e => { if (e.button === 2) guardOn(false); if (drag && drag.id === e.pointerId) drag = null; });
+  addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && !e.buttons && P.want && !keys.KeyF) block(false); if (drag && drag.id === e.pointerId) drag = null; });
   addEventListener('pointermove', e => {
     if (state !== 'play') return; if (e.pointerType === 'touch') { if (drag && drag.id === e.pointerId) { turn(e.clientX - drag.x, e.clientY - drag.y, .006); drag.x = e.clientX; drag.y = e.clientY; } return; }
     if (document.pointerLockElement || e.buttons) turn(e.movementX, e.movementY, .0026); else if (e.target === view) turn(e.movementX, e.movementY, .004);
@@ -1651,7 +1664,7 @@ const bindInput = () => {
   const st = $('stick'), nub = st.firstElementChild; let sid = null; const mv = e => { const b = st.getBoundingClientRect(); let x = (e.clientX - b.left - 62) / 48, y = (e.clientY - b.top - 62) / 48; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; nub.style.transform = `translate(${stick.x * 37}px,${stick.y * 37}px)`; };
   st.onpointerdown = e => { sid = e.pointerId; st.setPointerCapture(sid); mv(e); }; st.onpointermove = e => { if (e.pointerId === sid) mv(e); }; st.onpointerup = st.onpointercancel = () => { sid = null; stick.x = stick.y = 0; nub.style.transform = ''; };
   const on = (id, f, up) => { $(id).onpointerdown = e => { e.preventDefault(); f(); }; if (up) $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = up; };
-  on('pA', slash); on('pD', dodge); on('pG', () => guardOn(true), () => guardOn(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(false); view.focus(); }; $('prompt').onclick = interact;
+  on('pA', slash); on('pD', dodge); on('pG', () => block(true), () => block(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(false); view.focus(); }; $('prompt').onclick = interact;
   addEventListener('resize', size); $('play').onclick = begin; let sure = false;
   $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave({ den: S.den, spots: S.spots }); hasSave = false; const was = built; enter(0, true); if (built !== was) ready(); begin(); };
 };
@@ -1688,7 +1701,7 @@ const start = d => {
   MENU.init({ part: id => leave(id), T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, meal: 0, q: {} }, party: () => party,
     face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, link: P.link, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, open: openMenu, close: grab => resume(grab), skills: () => { MENU.hide(); skillTree(); }, map: () => { resume(false); openMap(); } });
   load(d); size(); enter(S.isle, S.town); bindInput(); requestAnimationFrame(frame); loaded().then(() => pauseFor(60)).then(() => { try { ready(); } catch (e) { console.warn(e); } $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; });
-  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
+  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, block, hurt, hazard, addPoise, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
 else { const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ save: hasSave ? S : null })); if (hot && hot.ready) hot.ready(d => start(d || {})); else start((hot && hot.data) || {}); }

@@ -273,9 +273,9 @@ function makeHero(THREE, DATA) {
     let mode = i.ko ? 'ko' : i.roll ? (i.back ? 'back' : 'roll') : i.key || '', fresh = false;
     if (mode) { const kt = i.key && !i.ko && !i.roll ? i.kt : null; fresh = mode !== D.key || (kt !== null ? kt < D.lt - .001 : false) || (D.mode !== 'clip'); D.key = mode; if (kt !== null) { D.ct = D.lt = kt; } else D.ct = fresh ? dt : D.ct + dt; D.mode = 'clip'; }
     else if (i.parry > D.par + .05) { D.key = 'parry'; D.ct = 0; D.mode = 'tail'; fresh = true; }
-    else if (D.mode === 'clip' || D.mode === 'tail') { const c = clip(D.key), go = i.spd > .8 || i.guard || i.cheer || D.key === 'ko'; if (D.mode === 'clip' && D.key === 'roll' || D.ct + dt >= c.len || (go && D.key !== 'parry')) { fresh = true; D.mode = 'loco'; } else { D.mode = 'tail'; D.ct += dt; } }
+    else if (D.mode === 'clip' || D.mode === 'tail') { const c = clip(D.key), go = i.spd > .8 || i.guard || i.cheer || D.key === 'ko'; D.up = i.guard; if (D.mode === 'clip' && D.key === 'roll' || D.ct + dt >= c.len || (go && D.key !== 'parry')) { fresh = true; D.mode = 'loco'; } else { D.mode = 'tail'; D.ct += dt; } }
     else if (i.land && !D.land) { D.key = 'land'; D.ct = 0; D.mode = 'tail'; fresh = true; }
-    else { const m = i.cheer ? 'cheer' : i.guard ? 'guard' : 'loco'; fresh = m !== D.mode; D.mode = m; }
+    else { const m = i.cheer ? 'cheer' : i.guard ? 'guard' : 'loco'; fresh = m !== D.mode; D.mode = m; D.up = m === 'guard' && fresh; }
     D.par = i.parry; D.land = i.land;
     { const go = D.go ? i.spd > .5 : i.spd > .9; if (go !== !!D.go) { D.go = go; if (D.mode === 'loco' || D.mode === 'guard') fresh = true; } } // setting off and stopping flow out of the last pose
     // the moving base: standing, readiness, walking, running
@@ -302,7 +302,7 @@ function makeHero(THREE, DATA) {
       if (f.u < 1) { f.u = Math.min(1, f.u + dt / (c ? .13 : .20)); const e = ez(f.u), q = W(...want); f.x = f.fx + (q[0] - f.fx) * e; f.z = f.fz + (q[1] - f.fz) * e; f.a = f.fa + angle(yaw + v[k + 3] - f.fa) * e; p = Lc(f.x, f.z); a = angle(f.a - yaw); v[k + 1] += Math.sin(f.u * Math.PI) * (f.h || .05); v[k + 4] += Math.sin(f.u * Math.PI) * .25; }
       v[k] = p[0]; v[k + 2] = p[1]; v[k + 3] = a; }
     // carry position and speed over from the last move, then let the difference die away
-    if (D.v && (fresh || D.tier !== tier)) { const wrap = D.v[43] > Math.PI ? 2 * Math.PI : 0; D.v[43] -= wrap; const sv = D.src && !fresh ? D.src : v; D.off = v.map((x, k) => D.v[k] - x); D.vel = D.dv.map((x, k) => cl(x, -9, 9) * (k > 42 ? 0 : .8)); if (i.spin) for (let k = 33; k < 43; k++) D.vel[k] = 0; D.lam = D.mode === 'clip' ? D.key === 'ko' ? 13 : D.key === 'roll' || D.key === 'back' ? 30 : 27 : D.mode === 'guard' ? 22 : i.spd > .8 ? 13 : 10; if (D.key === 'parry') D.lam = 34; }
+    if (D.v && (fresh || D.tier !== tier)) { const wrap = D.v[43] > Math.PI ? 2 * Math.PI : 0; D.v[43] -= wrap; const sv = D.src && !fresh ? D.src : v; D.off = v.map((x, k) => D.v[k] - x); D.vel = D.dv.map((x, k) => cl(x, -9, 9) * (k > 42 ? 0 : .8)); if (i.spin) for (let k = 33; k < 43; k++) D.vel[k] = 0; D.lam = D.mode === 'clip' ? D.key === 'ko' ? 13 : D.key === 'roll' || D.key === 'back' ? 30 : 27 : D.mode === 'guard' ? D.up ? 60 : 22 : i.spd > .8 ? 13 : 10; if (D.key === 'parry') D.lam = 34; }
     D.tier = tier; let o = v; if (D.off) { const L = D.lam, e = Math.exp(-L * dt); let big = 0; o = v.map((x, k) => { const a = D.off[k], g = D.vel[k], q = g + L * a; D.off[k] = (a + q * dt) * e; D.vel[k] = (g - L * q * dt) * e; big = Math.max(big, Math.abs(D.off[k])); return x + D.off[k]; }); if (big < .0008) D.off = null; }
     for (const k of [34, 39]) o[k] = Math.max(0, o[k]);
     if (dt) D.dv = D.v ? o.map((x, k) => (x - D.v[k]) / d) : new Array(N).fill(0); D.v = o.slice();
