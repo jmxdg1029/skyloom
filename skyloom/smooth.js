@@ -22,8 +22,8 @@ window.SMOOTH = (() => {
   const hold = () => { const p = ren.info.programs; if (p.length === held) return; p.forEach(q => { if (!q.kept && q.name !== 'ShaderMaterial') { q.kept = true; q.usedTimes++; } }); held = p.length; };
   const prime = (cam, target, skip = [], extra = []) => {
     const back = [], box = new T.Group(); extra.forEach(o => box.add(o)); scene.add(box); const keep = o => back.push([o, o.visible, o.frustumCulled]);
-    const all = o => { keep(o); if (skip.includes(o)) { o.visible = false; return; } o.visible = true; o.frustumCulled = false; o.children.forEach(all); }; scene.children.forEach(all);
-    const was = ren.getRenderTarget(); ren.setRenderTarget(target); try { ren.render(scene, cam); } finally { ren.setRenderTarget(was); back.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; }); scene.remove(box); } hold();
+    const own = lamps.map(l => l.deref()).filter(l => l && !spare.includes(l)).map(l => [l, l.visible, lit(l)]), all = o => { keep(o); if (skip.includes(o)) { o.visible = false; return; } o.visible = true; o.frustumCulled = false; o.children.forEach(all); }; scene.children.forEach(all); own.forEach(([l, , on]) => { l.visible = on; });
+    const was = ren.getRenderTarget(); ren.setRenderTarget(target); try { ren.render(scene, cam); } finally { ren.setRenderTarget(was); back.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; }); own.forEach(([l, v]) => { l.visible = v; }); scene.remove(box); } hold();
   };
   const settle = () => { const g = ren.getContext(); ren.setRenderTarget(null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); }; // waits until the graphics card is done
   return { init, hold, prime, settle };

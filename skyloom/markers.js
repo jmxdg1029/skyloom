@@ -37,7 +37,7 @@ const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
     pos.array[i] = v.x; pos.array[i + 1] = v.y + m.y + Math.sin(o.time * 2.2 + m.a) * .02 * s; pos.array[i + 2] = v.z; pos.array[i + 3] = s; tint.array[i] = q[0]; tint.array[i + 1] = q[1]; tint.array[i + 2] = q[2]; tint.array[i + 3] = o.time * 1.7 + m.a;
   };
   const free = c => c !== o.talking && !(c.bubble && c.bubble.visible);
-  o.foes.forEach(c => put(c, true, c.hp > 0)); o.party.forEach(c => put(c, false, !c.out && free(c))); o.npcs.forEach(c => put(c, false, !c.kneel && free(c))); if (o.tam) { o.tam.deep = true; put(o.tam, false, free(o.tam)); } o.folk.forEach(c => put(c, false, free(c)));
+  o.foes.forEach(c => put(c, true, c.hp > 0)); o.party.forEach(c => put(c, false, !c.out && free(c))); o.npcs.forEach(c => put(c, false, !c.kneel && free(c))); if (o.tam) { o.tam.deep = true; put(o.tam, false, free(o.tam)); } o.folk.forEach(c => put(c, !!c.foe, c.hp !== 0 && free(c))); // red while a guard is after you
   mesh.geometry.instanceCount = n; pos.needsUpdate = tint.needsUpdate = true;
 };
 const lockAt = e => (e.boss && !e.duel && TOPS[e.B.top] || e.tall || 2) * .55; // the lock-on sign sits on the body, so it never covers the diamond
