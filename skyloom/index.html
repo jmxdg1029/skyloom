@@ -84,14 +84,25 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 @media(max-height:500px){.tch #quest{left:clamp(12px,2vw,28px);right:auto;top:164px;width:250px}.tch #say{left:160px;right:276px;bottom:20px;transform:none;max-width:none;padding:10px 14px;font-size:14px}.tch #prompt{left:160px;right:276px;bottom:112px;transform:none}}
 </style>
 <link rel="stylesheet" href="worldmap.css">
+<style>
+#fpX,#fpT{display:none;position:absolute;left:50%;top:50%}.fp:not(.cine) #fpX,.fp:not(.cine) #fpT{display:block}
+#fpX{width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1.5px rgba(8,22,40,.55)}#fpX.hot{background:#ffd23c;transform:scale(1.35)}
+#fpT i{position:absolute;left:-30px;top:-11px;width:60px;height:22px;transform-origin:30px 11px;background:#ff3b4e;clip-path:polygon(50% 0,100% 100%,50% 62%,0 100%);filter:drop-shadow(0 0 4px #40000a)}
+#viewB{display:none;position:absolute;right:143px;top:39px;transform:translate(50%,-50%);min-height:0;padding:0 7px;font-size:14px;line-height:19px;pointer-events:auto;background:#123258;border:1px solid var(--line);border-image:none;border-radius:5px;-webkit-tap-highlight-color:transparent}#viewB::after{content:"";position:absolute;inset:-14px -16px -10px}.tch #viewB{display:block}.cine #viewB{visibility:hidden}@media(max-width:560px){#viewB{right:100px;top:34px}}
+#swB{display:none;position:absolute;left:22px;bottom:160px;min-height:36px;padding:4px 10px;font-size:14px;pointer-events:auto}.tch #swB{display:block}.cine #swB,.cine #fpH{visibility:hidden}
+#fpH{position:absolute;left:18px;top:46%;display:flex;align-items:center;gap:9px;min-height:0;padding:6px 13px 6px 8px;font-size:15px;pointer-events:auto}#fpH b{padding:0 7px;font-weight:500;line-height:21px;background:rgba(16,28,44,.85);border:1px solid rgba(215,238,255,.7);border-radius:3px}.tch #fpH b{display:none}.tch #fpH{left:12px;padding:9px 13px;top:42%}@media(max-height:500px){.tch #swB{left:278px;top:172px;bottom:auto;min-height:34px}.tch #fpH{left:278px;top:124px}}
+</style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Skyloom game view"></canvas>
 <div id="hud" hidden>
-  <div id="hurt"></div><div id="nums"></div>
+  <div id="hurt"></div><i id="fpX" aria-hidden="true"></i><div id="fpT" aria-hidden="true"></div><div id="nums"></div>
   <canvas id="map" width="264" height="264" aria-label="Isle map"></canvas>
   <span id="north" aria-hidden="true">N</span>
   <button id="mapB" aria-label="Open the full map"><span>M</span><span>Map</span></button>
+  <button id="viewB" aria-label="Switch between first and third person">View</button>
+  <button id="swB">Sword away</button>
+  <button id="fpH" class="patch" hidden><b>V</b><span>Switch to third person</span></button>
   <div id="quest"><span id="questT"></span><span id="questN"></span></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
   <div id="boss" hidden><h2 id="bossN"></h2><div class="bar"><span><i id="bossH"></i></span></div><div class="bar st"><span><i id="bossS"></i></span></div></div>
@@ -103,7 +114,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <div id="touch" hidden><div id="stick"><i></i></div><div id="pads">
   <button id="pT">Tonic</button><button id="pL">Target</button><button id="pM">Menu</button>
   <button id="pG">Guard</button><button id="pD">Dodge</button><button id="pA">Slash</button></div></div>
-<div id="warp"></div>
+<div id="warp"></div><div id="blink"></div>
 <section id="title" class="screen"><div>
   <h1>Skyloom</h1>
   <p id="intro">You've logged in to a world of drifting isles held up by thread. The guardians have tied the way out shut. Cut through all four to go home. You start alone, but there are fighters scattered across the isles. Beat one in a duel and they'll join your party.</p>
@@ -125,6 +136,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <script src="warlord.js"></script>
 <script src="warlord-fx.js"></script>
 <script src="city.js"></script>
+<script src="floors.js"></script>
 <script src="waystone.js"></script>
 <script src="worldmap.js"></script>
 <script src="hero-data.js"></script>
@@ -132,6 +144,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <script src="folk-data.js"></script>
 <script src="folk.js"></script>
 <script src="music.js"></script>
+<script src="firstperson.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

@@ -14,3 +14,4 @@
 @media(max-width:760px) and (orientation:portrait){#wmap{grid-template:auto minmax(0,1.25fr) minmax(0,1fr)/minmax(0,1fr);gap:0;padding-left:10px;padding-right:10px}#wmL{margin-top:10px}}
 @media(max-height:500px){#wmap{grid-template-columns:minmax(0,1fr) 240px;padding-top:8px;padding-bottom:8px}#wmap header{padding-bottom:6px}#wmap h2{font-size:20px}}
 #warp{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(circle,#f1e6ff,#8d5fe0 60%,#3a2170)}#warp.on{animation:warp .9s ease-out}@keyframes warp{from{opacity:.85}to{opacity:0}}
+#blink{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;background:#04060a}#blink.on{animation:warp2 1s ease-in}@keyframes warp2{0%,35%{opacity:1}to{opacity:0}}

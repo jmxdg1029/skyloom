@@ -60,7 +60,7 @@ window.IMPACT = (() => {
     streak = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { now: clock },
       vertexShader: `attribute vec4 mid, axis, fly; attribute vec3 hue; uniform float now; varying vec3 H; varying vec2 q; varying float k;
         void main(){ float a = now - mid.w; k = a / fly.w; q = position.xy; H = hue; if (k < 0. || k > 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
-          vec3 at = mid.xyz + fly.xyz * a, eye = normalize(cameraPosition - at), side = normalize(cross(axis.xyz, eye) + 1e-5); at += eye * .9 + axis.xyz * position.x * (.55 + .45 * smoothstep(0., .25, k)) + side * position.y * axis.w * (1. - k * k); // pulled towards the camera so the body never hides it
+          vec3 at = mid.xyz + fly.xyz * a, eye = normalize(cameraPosition - at), side = normalize(cross(axis.xyz, eye) + 1e-5); float far = distance(cameraPosition, at), z = clamp(far / 5., .24, 1.); at += eye * min(.9, far * .3) + (axis.xyz * position.x * (.55 + .45 * smoothstep(0., .25, k)) + side * position.y * axis.w * (1. - k * k)) * z; // pulled towards the camera so the body never hides it
           gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.); }`,
       fragmentShader: `varying vec3 H; varying vec2 q; varying float k; void main(){ float edge = pow(max(1. - q.x * q.x, 0.), 1.6), d = abs(q.y) / max(edge, .001), core = 1. - smoothstep(.1, .3, d), halo = pow(max(1. - d, 0.), 2.2); float sweep = smoothstep(-1.1, -.9, k * 9. - q.x - 1.); gl_FragColor = vec4((H * halo * .75 + vec3(1.5, 1.6, 1.7) * core) * (1. - k) * (1. - k * .5) * sweep, 1.);
         #include <encodings_fragment>
