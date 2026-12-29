@@ -7,7 +7,7 @@ window.FOLK = window.FOLK_DATA && window.heroFace ? (() => {
   const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
   const shoulder = o => .162 - (o.lash ? .017 : 0) + .15 * Math.max(-.05, (o.wide || 1) - 1);
   // what this person wears
-  const wear = o => { const h = hash(o.id), fighter = !!o.weapon, w = new Set(['base', fighter || o.pad || h % 3 === 0 ? 'boots' : 'shoes']); if (o.pad) w.add('pads'); if (fighter || o.pad) w.add('bracers'); if (fighter) w.add('strap').add('pouches'); if (o.apron) w.add('apron'); else if (h % 4 === 1 || (o.weapon && o.lining)) w.add('vest'); if (!fighter && h % 5 === 2) w.add('pouches'); return w; };
+  const wear = o => { const h = hash(o.id), fighter = !!o.weapon || !!o.kit, w = new Set(['base', fighter || o.pad || h % 3 === 0 ? 'boots' : 'shoes']); if (o.pad) w.add('pads'); if (fighter || o.pad) w.add('bracers'); if (fighter) w.add('strap').add('pouches'); if (o.apron) w.add('apron'); else if (h % 4 === 1 || (o.weapon && o.lining)) w.add('vest'); if (!fighter && h % 5 === 2) w.add('pouches'); return w; };
   const bodies = {};
   const body = (T, o, light) => {
     const key = o.id + (light ? 1 : 0); if (bodies[key]) return bodies[key];
