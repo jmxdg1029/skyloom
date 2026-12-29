@@ -79,7 +79,7 @@ window.CHATTER = (() => {
       if (v.mine) VOX().volume(near === v ? loud(gap(v.c, P)) : 0); if ((v.t -= dt) < 0) line(v, P);
     });
     // bubbles keep about the same size on screen near or far, and in first person
-    pool.forEach(b => { if (!b.who) return; if (b.left && (b.left -= dt) <= 0) b.left = b.on = 0; b.a = clamp((b.a || 0) + (b.on ? dt * 6 : -dt * 7), 0, 1); const c = b.who, d = gap(c, P); if (!b.on && b.a <= 0 || !c.g.visible) { if (c.bubble === b.s) c.bubble = null; b.who = null; b.s.visible = false; return; } const y = crown(c), k = clamp(K.camD(c.x, y, c.z) / 7 * Math.tan((K.fov ? K.fov() : 44) * .00873) / .404, .3, 2.6); b.s.visible = true; b.s.position.set(c.x, y + .03, c.z); b.s.scale.set(2.3 * k * (.8 + .2 * b.a), 2.3 * H / W * k * (.8 + .2 * b.a), 1); b.s.material.opacity = b.a * clamp((30 - d) / 6, 0, 1); });
+    pool.forEach(b => { if (!b.who) return; if (b.left && (b.left -= dt) <= 0) b.left = b.on = 0; b.a = clamp((b.a || 0) + (b.on ? dt * 6 : -dt * 7), 0, 1); const c = b.who, d = gap(c, P); if (!b.on && b.a <= 0 || !c.g.visible) { if (c.bubble === b.s) c.bubble = null; b.who = null; b.s.visible = false; return; } const y = crown(c), k = clamp(K.camD(c.x, y, c.z) / 7 * Math.tan((K.fov ? K.fov() : 44) * .00873) / .404, .3, 2.6); b.s.visible = true; b.s.position.set(c.x, y + .03, c.z); b.s.scale.set(1.6 * k * (.8 + .2 * b.a), 1.6 * H / W * k * (.8 + .2 * b.a), 1); b.s.material.opacity = b.a * clamp((30 - d) / 6, 0, 1); });
   };
   // the player speaks to somebody: they drop their own chat
   const stop = c => { if (c && c.busy) end(c.busy, 1); };
