@@ -218,6 +218,12 @@ function makeHero(THREE, DATA) {
       [.08, { sp: [-.04, -.22, 0], ch: [-.08, -.34, -.06], R: { at: [-.44, 1.52, .32], el: [-1, -.6, -.1], bl: [-.45, .86, .22] }, L: { at: [.18, 1.16, .32], el: [1, -.5, -.2], bl: [-.5, .4, .7] } }],
       [.22, { sp: [-.02, -.24, 0], ch: [-.06, -.36, -.06], R: { at: [-.45, 1.50, .26], el: [-1, -.6, -.1], bl: [-.60, .76, .05] }, L: { at: [.18, 1.16, .32], el: [1, -.5, -.2], bl: [-.5, .4, .7] } }],
       [.42, { sp: [.08, 0, 0], ch: [.06, 0, 0], R: { at: [-.24, 1.32, .36], el: [-1, -.6, -.1], bl: [.35, .85, .35] } }]] },
+    bench: { len: .7, free: 9, keys: [ // sitting on a bench, hands resting on his legs
+      [0, { pos: [0, .74, .02], hp: [.42, 0, 0], sp: [.20, 0, 0], ch: [.12, 0, 0], hd: [0, 0, 0], R: { at: [-.24, 1.02, .26], el: [-1, -.2, -.5], bl: [0, -.25, 1] }, L: { at: [.24, 1.02, .26], el: [1, -.2, -.5], bl: [0, -.25, 1] }, fR: [-.13, 0, .30, -.12, 0], fL: [.13, 0, .30, .12, 0], lv: .5 }],
+      [.7, { pos: [0, .585, -.02], hp: [-.06, 0, 0], sp: [.06, 0, 0], ch: [.05, 0, 0], hd: [0, 0, 0], R: { at: [-.185, 1.045, .31], el: [-1, -.1, -.55], bl: [.10, -.12, 1] }, L: { at: [.185, 1.045, .31], el: [1, -.1, -.55], bl: [-.10, -.12, 1] }, fR: [-.15, 0, .43, -.16, 0], fL: [.14, 0, .47, .14, 0], lv: .4 }]] },
+    floor: { len: .9, free: 9, keys: [ // cross-legged on the ground
+      [0, { pos: [0, .60, .0], hp: [.45, 0, 0], sp: [.25, 0, 0], ch: [.15, 0, 0], hd: [0, 0, 0], R: { at: [-.28, 1.0, .28], el: [-1, -.2, -.4], bl: [0, -.3, 1] }, L: { at: [.28, 1.0, .28], el: [1, -.2, -.4], bl: [0, -.3, 1] }, fR: [-.06, 0, .22, -.6, 0], fL: [.08, 0, .28, .6, 0], lv: .4 }],
+      [.9, { pos: [0, .155, -.10], hp: [-.05, 0, 0], sp: [.10, 0, 0], ch: [.08, 0, 0], hd: [0, 0, 0], R: { at: [-.33, 1.06, .27], el: [-1, -.2, -.45], bl: [-.35, -.10, 1] }, L: { at: [.33, 1.06, .27], el: [1, -.2, -.45], bl: [.35, -.10, 1] }, fR: [.13, .02, .27, -1.15, .2], fL: [-.13, .02, .36, 1.15, .2], lv: .3 }]] },
     ko: { len: 1.25, free: 9, keys: [ // a stagger, the knees give, and he goes down on his back
       [0, { pos: [0, .82, -.04], hp: [-.10, -.2, 0], sp: [-.12, 0, .05], ch: [-.16, 0, .06], hd: [-.2, .2, .1], R: { at: [-.38, 1.10, .16], el: [-1, -.3, -.4], bl: [-.5, -.5, .7] }, L: { at: [.36, 1.20, .20], el: [1, -.3, -.4], bl: [.3, .4, .8] }, fR: [-.15, 0, -.18, -.4, .2], fL: [.14, 0, .18, .1, 0] }],
       [.22, { pos: [.02, .74, .02], hp: [.24, -.1, .06], sp: [.30, 0, .08], ch: [.26, 0, .08], hd: [.45, .1, .1], R: { at: [-.32, .96, .14], el: [-1, -.2, -.6], bl: [-.35, -.75, .55] }, L: { at: [.16, 1.05, .26], el: [1, -.2, -.4], bl: [-.6, .1, .7] }, fR: [-.15, 0, -.12, -.4, .2], fL: [.14, 0, .18, .1, 0] }],
@@ -270,7 +276,7 @@ function makeHero(THREE, DATA) {
   function drive(i, dt) {
     t = i.time; let step = false; const d = Math.max(dt, 1e-4), jumpYaw = D.yaw === null ? 0 : angle(i.yaw - D.yaw); if (!i.spin && !D.spun && Math.abs(jumpYaw) > .22 && dt) D.yo = cl(angle(D.yo - jumpYaw), -2.6, 2.6); D.yaw = i.yaw; D.spun = i.spin; D.yo *= Math.exp(-17 * dt); const yaw = i.yaw + D.yo; // a sudden change of facing is turned through, not snapped
     // which move is showing
-    let mode = i.ko ? 'ko' : i.roll ? (i.back ? 'back' : 'roll') : i.key || '', fresh = false;
+    let mode = i.ko ? 'ko' : i.roll ? (i.back ? 'back' : 'roll') : i.sit || i.key || '', fresh = false;
     if (mode) { const kt = i.key && !i.ko && !i.roll ? i.kt : null; fresh = mode !== D.key || (kt !== null ? kt < D.lt - .001 : false) || (D.mode !== 'clip'); D.key = mode; if (kt !== null) { D.ct = D.lt = kt; } else D.ct = fresh ? dt : D.ct + dt; D.mode = 'clip'; }
     else if (i.parry > D.par + .05) { D.key = 'parry'; D.ct = 0; D.mode = 'tail'; fresh = true; }
     else if (D.mode === 'clip' || D.mode === 'tail') { const c = clip(D.key), go = i.spd > .8 || i.guard || i.cheer || D.key === 'ko'; D.up = i.guard; if (D.mode === 'clip' && D.key === 'roll' || D.ct + dt >= c.len || (go && D.key !== 'parry')) { fresh = true; D.mode = 'loco'; } else { D.mode = 'tail'; D.ct += dt; } }
@@ -302,13 +308,13 @@ function makeHero(THREE, DATA) {
       if (f.u < 1) { f.u = Math.min(1, f.u + dt / (c ? .13 : .20)); const e = ez(f.u), q = W(...want); f.x = f.fx + (q[0] - f.fx) * e; f.z = f.fz + (q[1] - f.fz) * e; f.a = f.fa + angle(yaw + v[k + 3] - f.fa) * e; p = Lc(f.x, f.z); a = angle(f.a - yaw); v[k + 1] += Math.sin(f.u * Math.PI) * (f.h || .05); v[k + 4] += Math.sin(f.u * Math.PI) * .25; }
       v[k] = p[0]; v[k + 2] = p[1]; v[k + 3] = a; }
     // carry position and speed over from the last move, then let the difference die away
-    if (D.v && (fresh || D.tier !== tier)) { const wrap = D.v[43] > Math.PI ? 2 * Math.PI : 0; D.v[43] -= wrap; const sv = D.src && !fresh ? D.src : v; D.off = v.map((x, k) => D.v[k] - x); D.vel = D.dv.map((x, k) => cl(x, -9, 9) * (k > 42 ? 0 : .8)); if (i.spin) for (let k = 33; k < 43; k++) D.vel[k] = 0; D.lam = D.mode === 'clip' ? D.key === 'ko' ? 13 : D.key === 'roll' || D.key === 'back' ? 30 : 27 : D.mode === 'guard' ? D.up ? 60 : 22 : i.spd > .8 ? 13 : 10; if (D.key === 'parry') D.lam = 34; }
+    if (D.v && (fresh || D.tier !== tier)) { const wrap = D.v[43] > Math.PI ? 2 * Math.PI : 0; D.v[43] -= wrap; const sv = D.src && !fresh ? D.src : v; D.off = v.map((x, k) => D.v[k] - x); D.vel = D.dv.map((x, k) => cl(x, -9, 9) * (k > 42 ? 0 : .8)); if (i.spin) for (let k = 33; k < 43; k++) D.vel[k] = 0; D.lam = D.mode === 'clip' ? D.key === 'ko' ? 13 : i.sit ? 8 : D.key === 'roll' || D.key === 'back' ? 30 : 27 : D.mode === 'guard' ? D.up ? 60 : 22 : i.spd > .8 ? 13 : 10; if (D.key === 'parry') D.lam = 34; }
     D.tier = tier; let o = v; if (D.off) { const L = D.lam, e = Math.exp(-L * dt); let big = 0; o = v.map((x, k) => { const a = D.off[k], g = D.vel[k], q = g + L * a; D.off[k] = (a + q * dt) * e; D.vel[k] = (g - L * q * dt) * e; big = Math.max(big, Math.abs(D.off[k])); return x + D.off[k]; }); if (big < .0008) D.off = null; }
     for (const k of [34, 39]) o[k] = Math.max(0, o[k]);
     if (dt) D.dv = D.v ? o.map((x, k) => (x - D.v[k]) / d) : new Array(N).fill(0); D.v = o.slice();
-    if (!c || c.upper) o[13] += cl(i.look, -1.1, 1.1) * (1 - .4 * r); wear(o);
+    if (i.sit) { o[9] += br * .016; o[16] += br * .004; o[25] += br * .004; o[13] += Math.sin(t * .45) * .16; } if (!c || c.upper) o[13] += cl(i.look, -1.1, 1.1) * (1 - .4 * r); wear(o);
     D.lean += (cl(i.turn * .055, -.30, .30) * r - D.lean) * (1 - Math.exp(-9 * dt)); const rx = o[43], C = V(0, CY, CZ).applyEuler(E.set(rx, 0, 0, 'XYZ')); b.rotation.set(rx, 0, -D.lean); b.position.set(0, o[45] - C.y, CZ - C.z); g.rotation.y = D.yo;
-    act = r > .5 || D.key === 'roll' && D.mode === 'clip' || i.spin ? 'run' : playing ? 'slash' : D.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6);
+    act = r > .5 || D.key === 'roll' && D.mode === 'clip' || i.spin ? 'run' : playing && !i.sit ? 'slash' : D.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6);
     feel(forced || (i.ko || i.flinch > .25 || D.dz > .5 ? 'shut' : D.mode === 'cheer' || i.wave ? 'grin' : D.mode === 'clip' && /art|link|s3/.test(D.key) ? 'shout' : t % 4.1 < .12 ? 'shut' : 'calm')); return step;
   }
   const api = { g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; },

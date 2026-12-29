@@ -87,8 +87,8 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 #fpT i{position:absolute;left:-30px;top:-11px;width:60px;height:22px;transform-origin:30px 11px;background:#ff3b4e;clip-path:polygon(50% 0,100% 100%,50% 62%,0 100%);filter:drop-shadow(0 0 4px #40000a)}
 #viewB{display:none;position:absolute;right:143px;top:39px;transform:translate(50%,-50%);min-height:0;padding:0 7px;font-size:14px;line-height:19px;pointer-events:auto;background:#123258;border:1px solid var(--line);border-image:none;border-radius:5px;-webkit-tap-highlight-color:transparent}#viewB::after{content:"";position:absolute;inset:-14px -16px -10px}.tch #viewB{display:block}.cine #viewB{visibility:hidden}@media(max-width:560px){#viewB{right:100px;top:34px}}
 #swB{display:none;position:absolute;left:22px;bottom:160px;min-height:36px;padding:4px 10px;font-size:14px;pointer-events:auto}.tch #swB{display:block}.cine #swB,.cine #fpH,.cine #swH{visibility:hidden}
-#swH{margin-top:44px}.tch #swH{display:none}#fpH,#swH{position:absolute;left:18px;top:46%;display:flex;align-items:center;gap:9px;min-height:0;padding:6px 13px 6px 8px;font-size:15px;pointer-events:auto}#fpH b,#swH b{padding:0 7px;font-weight:500;line-height:21px;background:rgba(16,28,44,.85);border:1px solid rgba(215,238,255,.7);border-radius:3px}.tch #fpH b{display:none}.tch #fpH{left:12px;padding:9px 13px;top:42%}@media(max-height:500px){.tch #swB{left:278px;top:172px;bottom:auto;min-height:34px}.tch #fpH{left:278px;top:124px}}
-body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height:18px;border:0;border-image:none;background:none;color:#fff;text-shadow:0 0 3px rgba(8,16,28,.95),0 1px 2px rgba(8,16,28,.95),0 0 8px rgba(8,16,28,.6)}body:not(.tch) :is(#fpH,#swH):hover{color:#cfeaff}body:not(.tch) :is(#fpH,#swH) b{min-width:18px;padding:0 4px;font-size:11px;line-height:16px;text-align:center;text-shadow:none;border-color:rgba(215,238,255,.6)}body:not(.tch) #swH{margin-top:25px}
+.stroll #swH{margin-top:0}#sitH{margin-top:44px}.tch #sitH{display:none}#pS{display:none}.stroll #pS{display:block}.stroll :is(#pA,#pD,#pG,#pL){display:none}.stroll #arts .art:not(#artT){display:none}.cine #sitH{visibility:hidden}#swH{margin-top:44px}.tch #swH{display:none}#fpH,#swH,#sitH{position:absolute;left:18px;top:46%;display:flex;align-items:center;gap:9px;min-height:0;padding:6px 13px 6px 8px;font-size:15px;pointer-events:auto}#fpH b,#swH b,#sitH b{padding:0 7px;font-weight:500;line-height:21px;background:rgba(16,28,44,.85);border:1px solid rgba(215,238,255,.7);border-radius:3px}.tch #fpH b{display:none}.tch #fpH{left:12px;padding:9px 13px;top:42%}@media(max-height:500px){.tch #swB{left:278px;top:172px;bottom:auto;min-height:34px}.tch #fpH{left:278px;top:124px}}
+body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-height:18px;border:0;border-image:none;background:none;color:#fff;text-shadow:0 0 3px rgba(8,16,28,.95),0 1px 2px rgba(8,16,28,.95),0 0 8px rgba(8,16,28,.6)}body:not(.tch) :is(#fpH,#swH,#sitH):hover{color:#cfeaff}body:not(.tch) :is(#fpH,#swH,#sitH) b{min-width:18px;padding:0 4px;font-size:11px;line-height:16px;text-align:center;text-shadow:none;border-color:rgba(215,238,255,.6)}body:not(.tch) #swH{margin-top:25px}body:not(.tch) #sitH{margin-top:50px}body:not(.tch) #swH[hidden]+#sitH{margin-top:25px}.stroll #blk{display:none}
 </style>
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="bossbar.css">
@@ -104,8 +104,9 @@ body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height
   <button id="bagB" aria-label="Open your bag"><span>I</span><span>Bag</span></button>
   <button id="viewB" aria-label="Switch between first and third person">View</button>
   <button id="swB">Sword away</button>
-  <button id="fpH" class="patch" hidden><b>V</b><span>Switch to third person</span></button>
+  <button id="fpH" class="patch" hidden><b>V</b><span id="fpN">Third person</span></button>
   <button id="swH" class="patch" hidden><b>X</b><span id="swT">Put sword away</span></button>
+  <button id="sitH" class="patch" hidden><b>Z</b><span id="sitT">Sit down</span></button>
   <div id="quest"><span id="questT"></span><span id="questN"></span></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
   <div id="banner"><h2></h2><p></p></div>
@@ -115,7 +116,7 @@ body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height
 </div>
 <div id="touch" hidden><div id="stick"><i></i></div><div id="pads">
   <button id="pT">Tonic</button><button id="pL">Target</button><button id="pM">Menu</button>
-  <button id="pG">Block</button><button id="pD">Dodge</button><button id="pA">Slash</button></div></div>
+  <button id="pG">Block</button><button id="pD">Dodge</button><button id="pA">Slash</button><button id="pS">Sit</button></div></div>
 <div id="going" role="status" style="position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#0b1622;color:#e8f4ff;font-size:22px;opacity:0;visibility:hidden;transition:opacity .15s"></div><div id="warp"></div><div id="blink"></div>
 <section id="title" class="screen"><div>
   <h1>Skyloom</h1>

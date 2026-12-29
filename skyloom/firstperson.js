@@ -2,8 +2,7 @@
    FPV.init(kit) once; FPV.on = you chose this view; FPV.live = it is showing right now (cutscenes, talks and falling in battle use the outside view).
    Arm targets below are in the hero's own space: +z ahead, +x to his left, eyes at EYE. */
 window.FPV = (() => {
-  let K, T, on = false, live = false, built = null, phase = 0, cur = null, kick = 0, dip = 0, tilt = 0, sway = [0, 0], last = [0, 0], eyeY, legs = true, arrows = [], seenFl = 0, away = false, swapT = 0, hung = null; const swap = [];
-  try { on = localStorage.getItem('skyloom-view') === 'first'; } catch (e) {}
+  let K, T, on = true, live = false, built = null, phase = 0, cur = null, kick = 0, dip = 0, tilt = 0, sway = [0, 0], last = [0, 0], eyeY, legs = true, arrows = [], seenFl = 0, away = false, swapT = 0, hung = null; const swap = [];
   const EYE = [0, 1.60, .05], $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ez = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   // a pose: right hand xyz, blade direction, left hand xyz, left palm direction, camera [pitch, roll]
   const p = (r, b, l, c = [0, 0], lb = [-.5, .7, .5]) => [...r, ...b, ...l, ...lb, ...c], LOW = [.34, 1.06, .22];
@@ -74,7 +73,7 @@ window.FPV = (() => {
   const frame = (dt, s) => { // s: P, yaw, pitch, combat, shake, calm, fov, vw, vh. Sets the camera and the arms
     wearLens(dt, s.calm); const { P, calm } = s, cam = K.cam(), h = K.hero().model, e = r => 1 - Math.exp(-r * dt), mv = P.mv ? P.key : ''; if (eyeY === undefined) eyeY = P.y;
     eyeY += (P.y - eyeY) * e(18); if (Math.abs(P.y - eyeY) > 1) eyeY = P.y; const r = clamp(P.spd / 7.2, 0, 1); phase = (phase + dt * P.spd / 2.75) % 1; const ph = phase * Math.PI * 2, roll = P.dodge > 0 ? 1 - P.dodge / .5 : 0;
-    if (P.fl > seenFl + .3) kick = 1; seenFl = P.fl || 0; kick *= Math.exp(-9 * dt); dip += ((P.dodge > 0 ? Math.sin(roll * Math.PI) * .62 : P.land > 0 ? .30 : P.ko ? 1.0 : 0) - dip) * e(P.dodge > 0 ? 30 : 11);
+    if (P.fl > seenFl + .3) kick = 1; seenFl = P.fl || 0; kick *= Math.exp(-9 * dt); dip += ((P.dodge > 0 ? Math.sin(roll * Math.PI) * .62 : P.land > 0 ? .30 : P.ko ? 1.0 : P.sit ? P.sit.bench ? .40 : .80 : 0) - dip) * e(P.dodge > 0 ? 30 : P.sit ? 7 : 11);
     const side = P.dodge > 0 && !P.back ? Math.sin(wrap(P.da - s.yaw - Math.PI)) : 0; tilt += ((calm ? 0 : -side * .16 * Math.sin(roll * Math.PI) + (P.ko ? .35 : 0)) - tilt) * e(16);
     let goal = mv ? sample(mv, P.mt) : P.dodge > 0 ? ROLL : P.guard ? GUARD : P.cheer > 0 && P.spd < .5 ? CHEER : swapT > 0 ? swapping() : away ? EMPTY : s.combat ? FIGHT : REST; if (P.par > 0 && !mv) goal = mix(goal, p([-.16, 1.46, .60], [.90, .42, .10], [.18, 1.40, .52]), ez(P.par / .4)); if (kick > .02 && !mv && !P.guard) goal = mix(goal, HURT, kick);
     if (!cur) cur = goal.slice(); const f = e(mv ? 48 : swapT > 0 ? 34 : P.guard ? 60 : P.dodge > 0 ? 22 : 11); cur = cur.map((x, i) => x + (goal[i] - x) * f);
@@ -89,6 +88,6 @@ window.FPV = (() => {
     if (h) { legs = !(P.dodge > 0) && !(P.hop > .05) && !P.ko && Math.abs(h.b.rotation.x) < .12; body(false); wear(h, cam, q); } };
   const threats = (list, yaw, P, W, H) => { // a red mark points at anything winding up an attack outside your view
     const box = $('fpT'); let n = 0; if (live) for (const e of list) { const a = -wrap(Math.atan2(e.x - P.x, e.z - P.z) - yaw - Math.PI), half = Math.atan(Math.tan(K.cam().fov * Math.PI / 360) * W / H) * .92; if (Math.abs(a) < half || n > 5) continue; const el = arrows[n] || (arrows[n] = box.appendChild(document.createElement('i'))); el.style.display = ''; el.style.transform = `rotate(${a}rad) translateY(${-Math.min(W, H) * .30}px)`; n++; } for (; n < arrows.length; n++) arrows[n].style.display = 'none'; };
-  const set = v => { on = v; try { localStorage.setItem('skyloom-view', v ? 'first' : 'third'); } catch (e) {} };
+  const set = v => { on = v; }; // the game always opens in first person; third person is only for walking around
   return { lens, LENS, unbend, init(k) { K = k; T = k.T; HOLD = quat().setFromEuler(new T.Euler(Math.PI / 2, 0, 0)).multiply(quat().setFromAxisAngle(v3([0, 1, 0]), Math.PI / 2)); }, get on() { return on; }, get live() { return live; }, set, sync, sheathe, get away() { return away; }, frame, threats, whole() { if (live) { live = false; document.body.classList.remove('fp'); body(true); const c = K.cam(); c.near = .1; c.updateProjectionMatrix(); cur = null; eyeY = undefined; } }, M };
 })();
