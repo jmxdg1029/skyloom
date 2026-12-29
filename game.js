@@ -1429,7 +1429,7 @@ const portrait = d => {
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const hudTick = (dt = 0) => {
-  if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); }
+  if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !FPV.on; txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
   const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', face: portrait(HERO), level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, purse: `XP ${S.xp} / ${need()}, ${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}` },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
   const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
@@ -1590,7 +1590,7 @@ const bindInput = () => {
   const st = $('stick'), nub = st.firstElementChild; let sid = null; const mv = e => { const b = st.getBoundingClientRect(); let x = (e.clientX - b.left - 62) / 48, y = (e.clientY - b.top - 62) / 48; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; nub.style.transform = `translate(${stick.x * 37}px,${stick.y * 37}px)`; };
   st.onpointerdown = e => { sid = e.pointerId; st.setPointerCapture(sid); mv(e); }; st.onpointermove = e => { if (e.pointerId === sid) mv(e); }; st.onpointerup = st.onpointercancel = () => { sid = null; stick.x = stick.y = 0; nub.style.transform = ''; };
   const on = (id, f, up) => { $(id).onpointerdown = e => { e.preventDefault(); f(); }; if (up) $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = up; };
-  on('pA', slash); on('pD', dodge); on('pG', () => guardOn(true), () => guardOn(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('fpH').onclick = () => { setFP(false); view.focus(); }; $('prompt').onclick = interact;
+  on('pA', slash); on('pD', dodge); on('pG', () => guardOn(true), () => guardOn(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(false); view.focus(); }; $('prompt').onclick = interact;
   addEventListener('resize', size); $('play').onclick = begin; let sure = false;
   $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave(); hasSave = false; enter(0, true); begin(); };
 };
