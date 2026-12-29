@@ -54,6 +54,10 @@ const FOES = { // hp and damage are multiplied per isle. New enemies get sword c
   golem: { name: 'Cairn Walker', hp: 74, dmg: 14, spd: 2.2, reach: 3.4, rad: 1.1, wind: 1, poise: 95 },
 };
 const SCALE = [1.15, 2.6, 4.6, 7], HURT = [1.1, 1.9, 2.9, 4];
+// Enemy levels. Ordinary enemies are MOBLVL on floors 1 to 4 (a guardian's own level is boss.lvl). An ordinary enemy's hit on you grows by base, plus step for each level
+// it has. gap is added for every level an enemy or guardian is above yours, up to most. Companions, duels and the city guards are left out.
+const MOBLVL = [2, 5, 8, 12], BITE = { base: .2, step: .06, gap: .06, most: .6 };
+const SPREAD = { field: 26, den: 9, fight: 1.5 }; // metres between the homes of two enemies outside, and in a cave; and the room they leave each other while they chase you
 const EXP = { foe: 4.6, boss: 55 }; // experience for one enemy and for a guardian, multiplied by SCALE. Lower means a longer climb
 // Stamina. base at level 1, plus lvl for each level after it. Every sword swing takes its cost, and so do dodges and skills (a skill's cost is in ARTS).
 // It fills at fill (plus grow for each level) a second, once you have gone wait seconds without spending any. Run out and nothing comes back for dry seconds.
@@ -1098,13 +1102,14 @@ const potTip = () => { // once per game: hurt, with a potion in the bag but none
   if (S.potTip || P.hp >= maxHp() * .4 || S.bar.some(i => SUPPLIES.is(i) && SUPPLIES.get(i).kind === 'potion')) return; const q = SUPPLIES.LIST.find(q => q.kind === 'potion' && SUPPLIES.count(S, q.id)); if (!q) return; S.potTip = 1; say(`Low health. ${touch ? 'Open your bag' : `Press ${KL('KeyI')} for your bag`} and drag a ${q.name} onto the hotbar.`, 5); };
 const lockOn = () => { if (noFight()) return; if (locked) { locked = false; return; } target = nearest(24); locked = !!target; if (!locked) sfx.no(); };
 const HIT = window.HITS || { tick: () => false, hold: () => false, free() {}, land() {}, clear() {}, frame() {}, cam() {}, rate: () => 1, act: () => null, pitch: 0, roll: 0, daze: 0 }; // hits.js: push back, stagger and stun
+const bite = src => { if (!src || src.duel || src.folk) return 1; const l = src.boss ? src.B.lvl : MOBLVL[S.isle]; return (src.boss ? 1 : 1 + BITE.base + BITE.step * l) * (1 + Math.min(BITE.most, BITE.gap * Math.max(0, l - S.lvl))); };
 const hurt = (d, src, h) => { // true when the attack is used up
   if (state !== 'play' || P.inv > 0 || (src && !src.boss && !(h && h.k === 'shot') && WILDS.aloft())) return false; let held = false; // up on a ledge, blows from below miss
   if (P.guard) {
     if (time - P.gt < PARRY) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(maxEn(), P.en + 20); P.inv = .35; P.par = .4; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
     held = true; if (window.BLOCK && BLOCK.hit(h, src, S.isle)) held = 'broken'; else d *= .35; // the blow that breaks the block hurts in full
   }
-  d = Math.max(1, Math.round(d * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, held === true ? .12 : .3); $('hurt').style.opacity = held === true ? .2 : .75; held === 'broken' ? sfx.shatter() : held ? sfx.block() : sfx.hurt(); if (held) { const q = fp() ? 1.6 : .7; burst(P.x + Math.sin(P.face) * q, P.y + 1.3, P.z + Math.cos(P.face) * q, held === true ? 8 : 26, 0xcfeaff, held === true ? 5 : 8, fp() ? .035 : .09, 2); } number(P.x, P.y + 2, P.z, d, 'bad');
+  d = Math.max(1, Math.round(d * bite(src) * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, held === true ? .12 : .3); $('hurt').style.opacity = held === true ? .2 : .75; held === 'broken' ? sfx.shatter() : held ? sfx.block() : sfx.hurt(); if (held) { const q = fp() ? 1.6 : .7; burst(P.x + Math.sin(P.face) * q, P.y + 1.3, P.z + Math.cos(P.face) * q, held === true ? 8 : 26, 0xcfeaff, held === true ? 5 : 8, fp() ? .035 : .09, 2); } number(P.x, P.y + 2, P.z, d, 'bad');
   P.fl = 1; riseUp(); if (strolling()) caught(src || h); HIT.land(h, src, held); if (P.hp <= 0) { if (duel) { P.hp = 1; endDuel(false); } else { P.hp = 0; die(); } } return true;
 };
 let part = 1; // a guardian you have beaten before gives a quarter of its experience and coins
@@ -1143,15 +1148,17 @@ const die = () => { const caught = WATCH.hot; SUPPLIES.reset(); state = 'dead'; 
 
 /* ---------- Enemies ---------- */
 const bar = (g, y) => { const b = group(g, 0, y, 0), f = m => new T.Mesh(G('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ color: m, fog: false })); const a = f(0xa9c6ea), c = f(0xe0201a); a.scale.set(1.3, .15, 1); c.scale.set(1.24, .09, 1); c.position.z = .01; b.add(a, c); b.visible = false; return { b, c }; };
-const GATEFOES = [[15, 190], [25, 201], [12, 212], [34, 190]]; // floor 1: always a few in sight of the city gate
+const GATEFOES = [[14, 188], [38, 196], [14, 216], [44, 222]]; // floor 1: always a few in sight of the city gate
 const openSpot = () => { const a = rand(6.283), d = Math.sqrt(Math.random()) * edge(a) * .9; return [F.x + Math.cos(a) * d, F.z + Math.sin(a) * d]; };
 const nearSpot = () => { // the floors are wide, so enemies keep to the woods around you
-  const gate = joined() && Math.hypot(P.x, P.z) < 215, a = rand(6.283), d = rand(92, 26), x = (gate ? 0 : P.x) + Math.cos(a) * d, z = (gate ? 262 : P.z) + Math.sin(a) * d; return inland(x, z) > 5 && WILDS.open(x, z, .8) ? [x, z] : null; };
+  const gate = joined() && Math.hypot(P.x, P.z) < 215, a = rand(6.283), d = Math.sqrt(rand(115 * 115, 26 * 26)), x = (gate ? 0 : P.x) + Math.cos(a) * d, z = (gate ? 262 : P.z) + Math.sin(a) * d; return inland(x, z) > 5 && WILDS.open(x, z, .8) ? [x, z] : null; };
+const roomy = (x, z, inDen, gap) => !foes.some(f => f.hp > 0 && !f.boss && !f.duel && !!f.den === inDen && (Math.hypot(f.hx - x, f.hz - z) < gap || Math.hypot(f.x - x, f.z - z) < gap * .7)) && (inDen || !joined() || !GATEFOES.some(p => Math.hypot(p[0] - x, p[1] - z) < gap)); // nobody else lives this close
 const spawnFoe = (inDen = false) => {
   const I = ISLES[S.isle], cnt = I.foes.map(q => foes.filter(f => f.k === q).length), n = cnt.indexOf(Math.min(...cnt)), k = I.foes[n], FO = FOES[k], g = !inDen && joined() && GATEFOES.find(p => !foes.some(f => f.hp > 0 && f.hx === p[0] && f.hz === p[1]) && Math.hypot(P.x - p[0], P.z - p[1]) > 22);
   for (let q = 0; q < 90; q++) {
     let x, z; if (g) [x, z] = g; else if (inDen) { const o = CAVES.rooms()[foes.filter(f => f.den && !f.boss).length % 2], a = rand(6.283), d = rand(o.r - 3); x = o.x + Math.cos(a) * d; z = o.z + Math.sin(a) * d; } else { const o = nearSpot(); if (!o) continue; [x, z] = o; }
     if (!g && !inDen && (Math.hypot(x - CAMP.x, z - CAMP.z) < 17 || Math.hypot(x - MOUTH.x, z - MOUTH.z) < 16 || (joined() && Math.hypot(x, z) < 200)) || Math.hypot(x - P.x, z - P.z) < 14) continue;
+    if (!g && !roomy(x, z, inDen, inDen ? SPREAD.den * (1 - q / 100) : SPREAD.field)) continue; // no room left: try again later, further on
     const f = makeFoe(k, I.tint[n]), hp = Math.round(FO.hp * SCALE[S.isle]); scene.add(f.g); const tall = FO.tall || (k === 'golem' ? 2.9 : k === 'wisp' ? 2.5 : 1.9);
     foes.push(Object.assign(f, { k, F: FO, name: FO.name, x, z, hx: x, hz: z, den: inDen, y: 0, hp, max: hp, dmg: FO.dmg * HURT[S.isle], rad: FO.rad, tall, poise: 0, poiseM: FO.poise, stag: 0, wind: 0, cd: rand(2), face: rand(6), kx: 0, kz: 0, col: I.tint[n], t: rand(9), bar: bar(f.g, tall + .35), flash: 0 })); return;
   }
@@ -1227,7 +1234,7 @@ const tickFoes = dt => {
       e.x += Math.sin(e.face) * mv * dt; e.z += Math.cos(e.face) * mv * dt;
     }
     if (e.kx || e.kz) { e.x += e.kx * dt; e.z += e.kz * dt; const k = Math.exp(-9 * dt); e.kx *= k; e.kz *= k; }
-    if (e.boss) keepRing(e, 14.5, true); else { collide(e, e.rad * .6); if (e.den) keepRing(e, 25, false); else if (joined()) { const q = Math.hypot(e.x, e.z); if (q < 178) { e.x *= 178 / q; e.z *= 178 / q; } } for (const o of foes) if (o !== e && o.hp > 0 && !o.boss) { const q = dist(o, e), m = (o.rad + e.rad); if (q < m && q > .01) { e.x += (e.x - o.x) / q * (m - q) * .4; e.z += (e.z - o.z) / q * (m - q) * .4; } } }
+    if (e.boss) keepRing(e, 14.5, true); else { collide(e, e.rad * .6); if (e.den) keepRing(e, 25, false); else if (joined()) { const q = Math.hypot(e.x, e.z); if (q < 178) { e.x *= 178 / q; e.z *= 178 / q; } } for (const o of foes) if (o !== e && o.hp > 0 && !o.boss) { const q = dist(o, e), m = (o.rad + e.rad); if (e.aggro && o.aggro && !e.charge && !(e.wind > 0) && q > .01 && q < m + SPREAD.fight) { const k = Math.min(1, dt * 5) * (m + SPREAD.fight - q) / q; e.x += (e.x - o.x) * k; e.z += (e.z - o.z) * k; } if (q < m && q > .01) { e.x += (e.x - o.x) / q * (m - q) * .4; e.z += (e.z - o.z) / q * (m - q) * .4; } } }
     e.y = height(e.x, e.z); e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.face;
     e.rel = Math.max(0, (e.rel || 0) - dt * 2.9); e.fl = Math.max(0, (e.fl || 0) - dt * 5); e.alert = Math.max(0, (e.alert || 0) - dt); e.mvS = lerp(e.mvS || 0, mv ? 1 : 0, Math.min(1, dt * 10)); const ws = e.wind > 0 ? smooth(1 - e.wind / e.w0 + .15) : 0;
     e.b.rotation.set(0, 0, 0); e.b.position.set(0, 0, 0); e.anim(e.t, ws, e.mvS, { rel: smooth(e.rel), ch: e.charge && e.wind <= 0 ? clamp(1 - e.charge.d / (e.charge.d0 || e.charge.d + .001), .02, 1) : 0 });
@@ -1237,7 +1244,7 @@ const tickFoes = dt => {
     if (e.bar) { e.bar.b.visible = e.hp < e.max || e === target; const f = clamp(e.hp / e.max, 0, 1); e.bar.c.scale.x = 1.24 * f + .001; e.bar.c.position.x = -.62 * (1 - f); e.bar.b.rotation.y = yaw - e.face; }
   }
   foes = foes.filter(e => e.hp > 0 || e.deadT > 0); if (boss && !foes.includes(boss)) boss = null;
-  if (!duel && !indoors() && !(boss && boss.awake) && (respawn -= dt) < 0) { respawn = cave ? 5 : 1.6; if (!cave) { const e = foes.find(q => !q.den && !q.boss && !q.duel && q.hp > 0 && !q.aggro && q !== target && dist(q, P) > 128 && !GATEFOES.some(p => q.hx === p[0] && q.hz === p[1])); if (e) { foes = foes.filter(q => q !== e); drop(e.g); } } if (cave) { if (foes.filter(e => e.den && !e.boss).length < 5 && Math.random() < .25) spawnFoe(true); } else if (foes.filter(e => !e.den).length < FIELD) spawnFoe(); }
+  if (!duel && !indoors() && !(boss && boss.awake) && (respawn -= dt) < 0) { respawn = cave ? 5 : 1.6; if (!cave) { const e = foes.find(q => !q.den && !q.boss && !q.duel && q.hp > 0 && !q.aggro && q !== target && dist(q, P) > 135 && !GATEFOES.some(p => q.hx === p[0] && q.hz === p[1])); if (e) { foes = foes.filter(q => q !== e); drop(e.g); } } if (cave) { if (foes.filter(e => e.den && !e.boss).length < 5 && Math.random() < .25) spawnFoe(true); } else if (foes.filter(e => !e.den).length < FIELD) spawnFoe(); }
 };
 
 /* ---------- Companions: found on the isles, won over in a duel, then fight beside you ---------- */
