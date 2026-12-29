@@ -3,13 +3,14 @@
    A cave is drawn far south of the land (CAVE_Z), and you are moved there when you walk into its mouth. */
 window.FLOORS = (() => {
 let T, K; const TAU = Math.PI * 2, CAVE_Z = 1400, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
-// a: direction of the cave from the middle of the floor (0 = east, 1.57 = south). at: where the tunnel runs, as x, z, half width, height
+// a: direction of the cave from the middle of the floor (0 = east, 1.57 = south). game.js draws a new one for every new game; the ones here are for games saved before that. at: where the tunnel runs, as x, z, half width, height
 const PLAN = [
-  { R: 112, a: .88, clue: 'Boars keep away from the cliffs in the far southeast', rock: 0x7b7068, at: [[0, 3, 3.8, 5.6], [-2, -15, 3.6, 5.6], [10, -31, 9.8, 9], [15, -50, 3.8, 6], [2, -67, 10.4, 9.5], [-5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
-  { R: 106, a: -2.3, clue: 'Warm air blows from the rocks in the far northwest', rock: 0x744a3e, at: [[0, 3, 3.8, 5.6], [4, -14, 3.8, 5.6], [-9, -30, 10, 9.5], [-17, -48, 3.8, 6], [-6, -66, 9.6, 9], [3, -83, 4, 6.4], [0, -114, 24, 16.5]] },
-  { R: 106, a: .02, clue: 'A cold light shows between the rocks on the eastern cliffs', rock: 0x7f9ab0, at: [[0, 3, 3.8, 5.6], [0, -17, 3.6, 5.8], [-12, -33, 10.4, 9.5], [2, -48, 3.8, 6], [13, -64, 9.6, 9], [5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
-  { R: 106, a: -1.95, clue: 'Every loose thread drifts toward the northern edge', rock: 0x474a68, at: [[0, 3, 3.8, 5.6], [-5, -14, 3.8, 5.6], [8, -29, 10.4, 9.5], [18, -46, 3.8, 6], [6, -65, 10, 9], [-6, -83, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 112, a: .88, clue: d => `Boars keep away from the cliffs in the far ${d}`, rock: 0x7b7068, at: [[0, 3, 3.8, 5.6], [-2, -15, 3.6, 5.6], [10, -31, 9.8, 9], [15, -50, 3.8, 6], [2, -67, 10.4, 9.5], [-5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 106, a: -2.3, clue: d => `Warm air blows from the rocks in the far ${d}`, rock: 0x744a3e, at: [[0, 3, 3.8, 5.6], [4, -14, 3.8, 5.6], [-9, -30, 10, 9.5], [-17, -48, 3.8, 6], [-6, -66, 9.6, 9], [3, -83, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 106, a: .02, clue: d => `A cold light shows between the rocks on the ${d}ern cliffs`, rock: 0x7f9ab0, at: [[0, 3, 3.8, 5.6], [0, -17, 3.6, 5.8], [-12, -33, 10.4, 9.5], [2, -48, 3.8, 6], [13, -64, 9.6, 9], [5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 106, a: -1.95, clue: d => `Every loose thread drifts toward the ${d}ern edge`, rock: 0x474a68, at: [[0, 3, 3.8, 5.6], [-5, -14, 3.8, 5.6], [8, -29, 10.4, 9.5], [18, -46, 3.8, 6], [6, -65, 10, 9], [-6, -83, 4, 6.4], [0, -114, 24, 16.5]] },
 ];
+const HOME = PLAN.map(p => p.a), WIND = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'], wind = a => WIND[(Math.round(a / (Math.PI / 4)) % 8 + 8) % 8];
 let plan = PLAN[0], ground = [], lamps = [], lights = [], glow = 0xffffff, segs = [], pic = null;
 const use = i => { plan = PLAN[i]; segs = plan.at.slice(1).map((b, k) => [plan.at[k], b]); return plan; };
 const wob = (x, z) => (K.noise(x * .3 + 50, z * .3 + 50) - .5) * 1.5;
@@ -75,5 +76,5 @@ let t = 0; const tick = (dt, P) => {
   lights.forEach((o, i) => { const q = o.userData.q, want = q && !o.userData.free ? q[4] * (q[3] === 0xff9a4a ? 1 + Math.sin(t * 12 + i * 4) * .07 : 1) : 0; o.intensity += (want - o.intensity) * Math.min(1, dt * (o.userData.free ? 9 : 5)); });
 };
 const SPAN = 158, picture = () => { if (pic) return pic; const N = 512; pic = document.createElement('canvas'); pic.width = pic.height = N; const x = pic.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = probe((i / N - .5) * SPAN, (j / N - .5) * SPAN + CAVE_Z - 58)[0], o = (j * N + i) * 4, v = d > 0 ? d < .9 ? [214, 236, 252] : [92, 122, 152] : [22, 34, 52], f = d > 0 ? 1 : clamp(1 + d / 7, 0, 1); im.data.set([v[0], v[1], v[2], f * 255], o); } x.putImageData(im, 0, 0); return pic; };
-return { init: k => { K = k; T = k.T; }, PLAN, CAVE_Z, SPAN, use, build, mouth, mouthSolids, probe, collide, camDist, rooms, boss, tick, picture, get plan() { return plan; }, get clue() { return plan.clue; } };
+return { init: k => { K = k; T = k.T; }, PLAN, CAVE_Z, SPAN, use, build, mouth, mouthSolids, probe, collide, camDist, rooms, boss, tick, picture, get plan() { return plan; }, HOME, wind, get clue() { return plan.clue(wind(plan.a)); } };
 })();

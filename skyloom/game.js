@@ -80,13 +80,14 @@ $('keys').innerHTML = keysHTML;
 
 /* ---------- Save ---------- */
 const SAVE_KEY = 'skyloom-save-1';
-const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), town: !!CITY, gear: null, way: [], found: [], chests: [], souls: {} }); // souls: what people remember about you, see souls.js. // found: floors whose boss cave you have found. // way: the waystones you have unlocked, 'town' or an isle's number
+const newSave = last => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), town: !!CITY, gear: null, way: [], found: [], chests: [], souls: {}, den: [], pals: [], spots: [], last }); // souls: what people remember about you, see souls.js. // den: the direction of each floor's boss cave, pals: the one companion on each floor, spots: where they wait. All three are drawn anew for every new game. last: where they were in the game before. found: floors whose boss cave you have found. // way: the waystones you have unlocked, 'town' or an isle's number
 let S = newSave(), hasSave = false;
 const store = () => { hasSave = true; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
 const load = d => {
   let s = d && d.save;
   if (!s) try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
-  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q]) && l.indexOf(q) === i); S.found = [0, 1, 2, 3].map(i => !!(Array.isArray(S.found) && S.found[i]) || S.open > i); if (S.isle) S.town = false; if (CHESTS) CHESTS.load(S); hasSave = true; }
+  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q]) && l.indexOf(q) === i); S.found = [0, 1, 2, 3].map(i => !!(Array.isArray(S.found) && S.found[i]) || S.open > i); ['den', 'pals', 'spots'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; }); if (!Array.isArray(s.den)) S.den = CAVES.HOME.slice(); // a game from before caves moved around keeps them where they were
+    if (S.isle) S.town = false; if (CHESTS) CHESTS.load(S); hasSave = true; }
 };
 // Points are worked out from your level, so saves from before the skill tree get theirs back to spend.
 const points = () => S.lvl - 1 - S.skills.reduce((a, b) => a + b, 0), opened = i => ARTS[i].after.every(k => S.skills[k]), canLearn = i => points() > 0 && S.skills[i] < RANKS && opened(i);
@@ -317,7 +318,7 @@ const vnoise = (x, y) => {
 const edge = a => R * (.9 + .1 * Math.sin(a * 3 + S.isle) * Math.cos(a * 2 + 1)); // seen from the middle of the floor
 const setFloor = i => { // where everything stands on this floor
   const p = CAVES.use(i), city = CITY && i === 0; R = p.R; F.x = 0; F.z = city ? 274 : 0; ROAD[0] = city ? -112 : -66; ROAD[1] = city ? 66 : 60; Object.assign(CAMP, city ? { x: -26, z: 214 } : { x: 0, z: 64 }); Object.assign(ARENA, CAVES.boss());
-  const d = edge(p.a) - 15; Object.assign(MOUTH, { x: F.x + Math.cos(p.a) * d, z: F.z + Math.sin(p.a) * d, face: Math.atan2(-Math.cos(p.a), -Math.sin(p.a)) });
+  drawPals(); if (!Number.isFinite(S.den[i])) S.den[i] = +drawDen(i).toFixed(3); p.a = S.den[i]; Object.assign(MOUTH, denAt(p.a)); const q = S.spots[i]; if (!Array.isArray(q) || !spotFits(q[0], q[1])) S.spots[i] = drawSpot(i);
 };
 const roadX = z => { z -= F.z; return Math.sin(z * .07) * 9 * smooth(Math.min(z - ROAD[0], ROAD[1] - z) / 24); };
 const pathD = (x, z) => { const q = clamp(z, F.z + ROAD[0], F.z + ROAD[1]); return Math.hypot(x - F.x - roadX(q), z - q); };
@@ -332,6 +333,14 @@ const height = (x, z) => {
   const q = Math.hypot(x, z); if (q < 175) return CITY.height(x, z); const k = smooth((q - 175) / 19) * Math.max(smooth(inland(x, z) / 10), smooth((q - 196) / 18)); // the city's meadow runs over into the floor
   return k <= 0 ? CITY.height(x, z) : k >= 1 ? wild(x, z) : lerp(CITY.height(x, z), wild(x, z), k);
 };
+// New places for every new game: drawn once, kept in the save, and away from where they were in the game before
+const LAST = k => i => ((S.last || {})[k] || [])[i];
+const drawPals = () => ISLES.forEach((I, i) => { const l = ROSTER.filter(q => q.isle === i).map(q => q.id); if (!l.includes(S.pals[i])) S.pals[i] = S.party.find(q => l.includes(q)) || S.beat.find(q => l.includes(q)) || pick(l); });
+const host = i => S.party.includes(S.pals[i]) ? S.beat.find(q => byId(q).isle === i && !S.party.includes(q)) : S.pals[i]; // who waits on a floor. In games from before, someone you won over earlier takes the place of the one who left with you
+const denAt = a => { const d = edge(a) - 15; return { x: F.x + Math.cos(a) * d, z: F.z + Math.sin(a) * d, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }; };
+const drawDen = i => { const was = LAST('den')(i), ok = a => { const m = denAt(a); return pathD(m.x, m.z) > 28 && Math.hypot(m.x - CAMP.x, m.z - CAMP.z) > 45 && !(joined() && Math.hypot(m.x, m.z) < 225) && !(Number.isFinite(was) && Math.cos(a - was) > .7); }; let a = CAVES.HOME[i]; for (let q = 0; q < 400; q++) { const b = rand(Math.PI, -Math.PI); if (ok(b)) { a = b; break; } } return a; };
+const spotFits = (x, z) => pathD(x, z) > 4.5 && Math.hypot(x - CAMP.x, z - CAMP.z) > 24 && Math.hypot(x - MOUTH.x, z - MOUTH.z) > 30 && inland(x, z) > 15 && !(joined() && Math.hypot(x, z) < 210);
+const drawSpot = i => { const was = LAST('spots')(i); for (let q = 0; q < 600; q++) { const [x, z] = openSpot(); if (spotFits(x, z) && !(q < 500 && was && Math.hypot(x - was[0], z - was[1]) < 40)) return [+x.toFixed(1), +z.toFixed(1)]; } return [F.x + 24, F.z + 10]; };
 let solids = [], gate, portal;
 let townWorld = null, field = null, den = null, chunks = [], built = -1; // field: the open land, den: the cave. Only the one you are in is drawn
 const leaveWorld = () => { if (townWorld && townWorld.parent) townWorld.parent.remove(townWorld); drop(world); }; // the city is built once and kept
@@ -372,7 +381,7 @@ const cavelight = () => { // underground: dark, with a little light from above s
   const I = ISLES[S.isle], c = new T.Color(I.boss.glow); sky.visible = false; sunFor(false); scene.fog.near = 12; scene.fog.far = 82; scene.fog.color.set(0x0c0f16).lerp(c, .035); sun.color.set(0xcfdcf2); sun.intensity = .3; hemi.color.set(0x9fb0cc).lerp(c, .16); hemi.groundColor.set(0x4a3f38); hemi.intensity = .5;
 };
 const buildIsle = () => {
-  if (built === S.isle && world) return false; built = S.isle;
+  const plot = [S.isle, S.den[S.isle], S.spots[S.isle]].join(); if (built === plot && world) return false; built = plot; const pal = S.spots[S.isle];
   leaveWorld(); world = new T.Group(); scene.add(world); solids = []; chunks = []; field = group(world); if (joined()) raiseTown();
   const I = ISLES[S.isle], c = new T.Color(), c2 = new T.Color();
   // top surface and underside are both polar grids
@@ -409,9 +418,9 @@ const buildIsle = () => {
       q.boundingSphere = s; field.add(o); chunks.push({ o, x: s.center.x, z: s.center.z, r: s.radius, far }); return o;
     });
   };
-  const spot = (gap) => { for (let k = 0; k < 40; k++) { const a = rand(6.283), d = Math.sqrt(Math.random()) * edge(a) * .94, x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d, mx = x - MOUTH.x, mz = z - MOUTH.z, f = mx * Math.sin(MOUTH.face) + mz * Math.cos(MOUTH.face); if (pathD(x, z) > gap && Math.hypot(x - CAMP.x, z - CAMP.z) > 12 && Math.hypot(mx, mz) > (gap > 3.5 ? 11 : 9) && !(gap > 3.5 && f > 0 && f < 17 && Math.hypot(mx, mz) < 17 && Math.abs(mx * Math.cos(MOUTH.face) - mz * Math.sin(MOUTH.face)) < 3.4) && !(joined() && Math.hypot(x, z) < (gap > 3.5 ? 198 : 172 + 16 * Math.random()))) return [x, height(x, z), z]; } return null; };
+  const spot = (gap) => { for (let k = 0; k < 40; k++) { const a = rand(6.283), d = Math.sqrt(Math.random()) * edge(a) * .94, x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d, mx = x - MOUTH.x, mz = z - MOUTH.z, f = mx * Math.sin(MOUTH.face) + mz * Math.cos(MOUTH.face); if (pathD(x, z) > gap && (gap < 4 || Math.hypot(x - pal[0], z - pal[1]) > 2.6) && Math.hypot(x - CAMP.x, z - CAMP.z) > 12 && Math.hypot(mx, mz) > (gap > 3.5 ? 11 : 9) && !(gap > 3.5 && f > 0 && f < 17 && Math.hypot(mx, mz) < 17 && Math.abs(mx * Math.cos(MOUTH.face) - mz * Math.sin(MOUTH.face)) < 3.4) && !(joined() && Math.hypot(x, z) < (gap > 3.5 ? 198 : 172 + 16 * Math.random()))) return [x, height(x, z), z]; } return null; };
   const way0 = wayAt(S.isle), room = (gap, rad) => { // a spot for something solid, with space to walk between it and everything else
-    for (let k = 0; k < 25; k++) { const p = spot(gap); if (p && Math.hypot(p[0] - MOUTH.x, p[2] - MOUTH.z) > 16 + rad && Math.hypot(p[0] - way0.x, p[2] - way0.z) > 2.3 + rad && !(joined() && p[2] < 224 && Math.abs(p[0]) < 5 + rad) && solids.every(s => Math.hypot(s[0] - p[0], s[1] - p[2]) > s[2] + rad + 1.1)) return p; } return null;
+    for (let k = 0; k < 25; k++) { const p = spot(gap); if (p && Math.hypot(p[0] - MOUTH.x, p[2] - MOUTH.z) > 16 + rad && Math.hypot(p[0] - pal[0], p[2] - pal[1]) > 4.5 + rad && Math.hypot(p[0] - way0.x, p[2] - way0.z) > 2.3 + rad && !(joined() && p[2] < 224 && Math.abs(p[0]) < 5 + rad) && solids.every(s => Math.hypot(s[0] - p[0], s[1] - p[2]) > s[2] + rad + 1.1)) return p; } return null;
   };
   const trees = [[], [], []], bark = [[], [], []], rocks = [], tufts = [[], []], shrubs = [], blooms = [], pine = I.tree === 'pine';
   for (let i = 0; i < 215; i++) {
@@ -1223,11 +1232,11 @@ const hurtAlly = (c, d) => { // true when it landed
 const eachAlly = (h, hits) => { for (const c of party) if (!(h.met && h.met.has(c)) && hits(c) && hurtAlly(c, h.dmg)) (h.met = h.met || new Set()).add(c); };
 const place = (c, x, z, face = c.face) => { c.x = x; c.z = z; c.face = face; c.g.position.set(x, height(x, z), z); c.g.rotation.y = face; };
 const mark = c => { c.mark = group(c.g, 0, 2.45, 0); }; // the diamond itself is drawn by markers.js
-const npcSpot = () => { let best = null, bs = -1; for (let q = 0; q < 160; q++) { const [x, z] = openSpot(), pd = pathD(x, z); if (pd < 3.5 || pd > 20 || Math.hypot(x - CAMP.x, z - CAMP.z) < 17 || Math.hypot(x - MOUTH.x, z - MOUTH.z) < 24 || inland(x, z) < 14 || (joined() && Math.hypot(x, z) < 202)) continue; const free = Math.min(5, ...solids.map(s => Math.hypot(s[0] - x, s[1] - z) - s[2])), gap = Math.min(30, ...npcs.map(n => Math.hypot(n.x - x, n.z - z))), sc = free * 3 + gap * .4 + rand(4); if (free > 1.6 && sc > bs) { bs = sc; best = [x, z]; } } return best || [F.x + 14, F.z + 10]; };
-const settle = () => { // called whenever an isle loads: party follows you, everyone else is scattered about
+const wait = r => { const c = npcs.find(n => n.d.id === r.id) || makeAlly(r), p = S.spots[S.isle]; npcs.filter(n => n !== c).forEach(n => drop(n.g)); npcs = [c]; place(c, p[0], p[1], Math.atan2(CAMP.x - p[0], CAMP.z - p[1])); return c; }; // the floor's one companion takes their place
+const settle = () => { // called whenever an isle loads: party follows you, and this floor's companion waits at their spot
   npcs.forEach(c => drop(c.g)); npcs = []; party = party.filter(c => S.party.includes(c.d.id) || (drop(c.g), false));
   S.party.forEach(id => { if (!party.some(c => c.d.id === id)) party.push(makeAlly(byId(id))); }); party.forEach((c, i) => { standUp(c); place(c, P.x + [1.8, -1.8, -3.1][i], P.z + [.8, 1, .1][i], Math.PI); c.pose(0, 0); });
-  ROSTER.filter(r => r.isle === S.isle && !S.party.includes(r.id)).forEach(r => { const c = makeAlly(r), p = npcSpot(); place(c, p[0], p[1], rand(6.28)); mark(c); c.pose(0, 0); npcs.push(c); });
+  const r = byId(host(S.isle)); if (r) { const c = wait(r); mark(c); c.pose(0, 0); }
 };
 const swingAct = (key, p, combat) => { const m = MOVES[key], k = smooth((p - .22) / .4); return { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: key === 's2', dash: key === 'art1', combat }; };
 const SWINGS = { sword: ['s1', 's2', 's3'], spear: ['art1', 'art0'], hammer: ['s3', 'art0'] };
@@ -1289,7 +1298,7 @@ const dialog = (c, k, mid) => { // one small conversation per companion; the cho
   showPanel(c.name, body + talkRow + `<div class="row">${k === 'lose' ? b('duel', 'Try again', 1) : b('duel', `Duel ${c.name}`, 1)}${b('resume', 'Not now')}</div>`);
 };
 const join = c => { if (S.party.length >= PARTY_MAX - 1 || S.party.includes(c.d.id)) return; S.party.push(c.d.id); npcs = npcs.filter(n => n !== c); drop(c.mark); standUp(c); c.rad = .35; c.cheer = 1.2; party.push(c); store(); sfx.level(); banner(c.name + ' joined', `Party ${party.length + 1} of ${PARTY_MAX}`, 2.4); };
-const leave = id => { const c = party.find(q => q.d.id === id); S.party = S.party.filter(q => q !== id); party = party.filter(q => q !== c); if (c) { standUp(c); if (c.d.isle === S.isle && !cave) { const p = npcSpot(); place(c, p[0], p[1]); mark(c); c.seen = 0; npcs.push(c); } else drop(c.g); } store(); };
+const leave = id => { const c = party.find(q => q.d.id === id); S.party = S.party.filter(q => q !== id); party = party.filter(q => q !== c); if (c) { S.pals[c.d.isle] = id; standUp(c); if (c.d.isle === S.isle && !cave) { npcs.forEach(n => drop(n.g)); npcs = [c]; wait(c.d); mark(c); c.seen = 0; } else drop(c.g); } store(); }; // whoever goes home is that floor's companion again
 const tickDuelist = (e, dt) => {
   e.t += dt; e.cd -= dt; e.roll -= dt; e.sw -= dt; e.block -= dt; e.rcd -= dt; e.fl = Math.max(0, e.fl - dt * 4); const d = dist(e, P), a = Math.atan2(P.x - e.x, P.z - e.z), half = e.hp < e.max * .5, f0 = e.face; let act = { combat: 1, look: 0 }, sp = 0; e.F.shield = e.block > 0;
   if (state !== 'play') act = { combat: 1 };
@@ -1593,7 +1602,7 @@ const enter = (i, town = false) => {
   Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: 100, mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = 0; P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
   setCave(false); for (let k = 0; k < FIELD; k++) spawnFoe(); for (let k = 0; k < 5; k++) spawnFoe(true); if (S.open <= i) { spawnBoss(); portal.visible = false; } else portal.visible = true; if (CHESTS) CHESTS.place(i);
   if (joined()) ['folk-m', 'folk-f', 'folk-m2', 'folk-f2', 'guard', ...new Set(CITY.folk.filter(c => c.npc).map(folkVoice))].forEach(w => VX.load(w));
-  ['tam', ...S.party, ...ROSTER.filter(r => r.isle === i).map(r => r.id), ...(ISLES[i].boss.top === 'ox' ? [] : ['boss-' + ISLES[i].boss.top]), ...ISLES[i].foes.map(k => 'mob-' + k)].forEach(w => VX.load(w)); // voices for this isle
+  ['tam', ...S.party, ...(host(i) ? [host(i)] : []), ...(ISLES[i].boss.top === 'ox' ? [] : ['boss-' + ISLES[i].boss.top]), ...ISLES[i].foes.map(k => 'mob-' + k)].forEach(w => VX.load(w)); // voices for this isle
 };
 const arrive = () => { if (inTown()) { banner(CITY.NAME, CITY.SUB, 3.6); say(party.length ? 'Shops are east of the clock tower. Fernreach is past the south gate, behind you.' : 'Linnet, the city guide, is waiting just ahead. The south gate is behind you.', 6); return store(); } banner(ISLES[S.isle].name, `Floor ${S.isle + 1}. ` + ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
 const interact = () => {
@@ -1612,7 +1621,7 @@ $('panel').onclick = ev => {
   if (a === 'sound') soundPanel(); if (a === 'paused') { VX.hush(); pausePanel(); } if (a === 'soundReset') { SOUND.reset($('pB')); if (MUSIC) MUSIC.want(themeHere()); }
   if (a === 'view') { setFP(!FPV.on); ev.target.textContent = `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
   if (a === 'goods') return tamGoods();
-  if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave(); enter(0, true); drawArts(); resume(); firstTime(); arrive(); });
+  if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave({ den: S.den, spots: S.spots }); enter(0, true); drawArts(); resume(); firstTime(); arrive(); });
 };
 const mute = () => say(SOUND.toggle() ? 'Sound on.' : 'Sound off. Press N to turn it back on.', 2.5); // N
 const bindInput = () => {
@@ -1644,7 +1653,7 @@ const bindInput = () => {
   const on = (id, f, up) => { $(id).onpointerdown = e => { e.preventDefault(); f(); }; if (up) $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = up; };
   on('pA', slash); on('pD', dodge); on('pG', () => guardOn(true), () => guardOn(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(false); view.focus(); }; $('prompt').onclick = interact;
   addEventListener('resize', size); $('play').onclick = begin; let sure = false;
-  $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave(); hasSave = false; const was = built; enter(0, true); if (built !== was) ready(); begin(); };
+  $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave({ den: S.den, spots: S.spots }); hasSave = false; const was = built; enter(0, true); if (built !== was) ready(); begin(); };
 };
 const start = d => {
   try { ren = new T.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return fail('This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration, then reload.'); }
