@@ -118,7 +118,7 @@ body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height
 <div id="touch" hidden><div id="stick"><i></i></div><div id="pads">
   <button id="pT">Tonic</button><button id="pL">Target</button><button id="pM">Menu</button>
   <button id="pG">Guard</button><button id="pD">Dodge</button><button id="pA">Slash</button></div></div>
-<div id="warp"></div><div id="blink"></div>
+<div id="going" role="status" style="position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#0b1622;color:#e8f4ff;font-size:22px;opacity:0;visibility:hidden;transition:opacity .15s"></div><div id="warp"></div><div id="blink"></div>
 <section id="title" class="screen"><div>
   <h1>Skyloom</h1>
   <p id="intro">You've logged in to a world of drifting isles held up by thread. The guardians have tied the way out shut. Cut through all four to go home. You start alone, but there are fighters scattered across the isles. Beat one in a duel and they'll join your party.</p>
@@ -137,6 +137,7 @@ body:not(.tch) :is(#fpH,#swH){gap:7px;padding:2px 4px;font-size:13px;line-height
 </section>
 <section id="panel" class="screen shade" hidden><div class="card patch"><h2 id="pH"></h2><div id="pB"></div></div></section>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="smooth.js"></script>
 <script src="impact.js"></script>
 <script src="boar-data.js"></script>
 <script src="boar.js"></script>

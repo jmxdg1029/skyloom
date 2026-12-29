@@ -144,6 +144,14 @@ window.IMPACT = (() => {
       turn.setXYZW(k, rand(-1, 1) || .1, rand(-1, 1), rand(-1, 1), rand(.06, .155) * f); }
     from.needsUpdate = push.needsUpdate = turn.needsUpdate = true; g.instanceCount = n; b.t = 0; b.end = D.brk + LIFE; b.size = size; b.m.visible = true; halo[i].position.set(cx, mid + .35, cz); return [lo, hi];
   };
+  // Everything a defeat needs, made once and kept: samples of the glass and the cuts for each kind of body among these characters. Hand them to SMOOTH.prime.
+  const kept = new Map(), D0 = { U: { glow: { value: 0 }, crack: { value: 0 }, cut: { value: 1e5 }, size: { value: 1 }, toBody: { value: new T.Matrix4() } } };
+  const warm = (list, lamps) => { // lamps: how many are lit, since that is built into each shader
+    const out = []; list.forEach(e => e.b.traverse(o => { if (!solid(o)) return; const m = o.material, c = o.geometry.attributes.color, k = [!!o.isSkinnedMesh, !!m.vertexColors, c ? c.itemSize : 0, m.side, lamps].join(); let q = kept.get(k);
+      if (!q) { const f = {}, t = new T.Mesh(o.geometry, m); t.updateMatrixWorld(); layer(f, t); q = [glass(D0, m, NONE), t.userData.cut.q.material]; kept.set(k, q); }
+      if (out.some(s => s.userData.k === k)) return; q.forEach(mat => { const s = o.isSkinnedMesh ? new T.SkinnedMesh(o.geometry, mat) : new T.Mesh(o.geometry, mat); if (o.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix); s.castShadow = mat === q[0]; s.userData.k = k; s.position.y = -300; out.push(s); }); }));
+    return out;
+  };
   const begin = (e, o) => e.dying = Object.assign({ t: 0, swaps: [], U: { glow: { value: 0 }, crack: { value: 0 }, cut: { value: 1e5 }, size: { value: o.size }, toBody: { value: new T.Matrix4() } } }, o);
   const advance = (e, D, dt) => { // runs one shatter; true once the body is gone
     D.t += dt;
@@ -174,5 +182,5 @@ window.IMPACT = (() => {
   };
   const clear = () => { bursts.forEach((b, i) => { b.t = 99; b.end = 0; b.m.visible = halo[i].visible = false; }); streak.geometry.attributes.mid.array.fill(-99); streak.geometry.attributes.mid.needsUpdate = true; };
   const init = kit => { K = kit; makeStreaks(); makeShards(); };
-  return { init, hit, die, faint, revive, heal, tick, clear, cutU, cutGLSL, clock };
+  return { init, warm, hit, die, faint, revive, heal, tick, clear, cutU, cutGLSL, clock };
 })();

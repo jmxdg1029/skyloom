@@ -335,6 +335,19 @@ let solids = [], gate, portal;
 let townWorld = null, field = null, den = null, chunks = [], built = -1; // field: the open land, den: the cave. Only the one you are in is drawn
 const leaveWorld = () => { if (townWorld && townWorld.parent) townWorld.parent.remove(townWorld); drop(world); }; // the city is built once and kept
 const raiseTown = () => { if (!townWorld) { townWorld = new T.Group(); CITY.build(townWorld); } world.add(townWorld); };
+// Draws every person, enemy, building and effect here once, out of sight, so nothing has to be prepared while you play
+const samples = () => { const all = [bar(new T.Group(), 0).b, new T.Mesh(ball(), new T.MeshBasicMaterial()), ...[.4, 1].map(o => new T.Mesh(G('wring'), telMat(o))), new T.Mesh(G('wring'), new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false }))]; all.forEach(o => { o.position.y = -300; }); return all; };
+const ready = () => {
+  if (!window.SMOOTH) return; const at = cave, to = post ? post.main : null, folk = [hero, ...party, ...foes], two = !joined(), fx = v => [...(FX ? FX.warm(folk, v || !two ? 6 : 2) : []), ...samples()]; if (boss && boss.prep) boss.prep();
+  (two ? [false, true, true, false, false] : [false, true, true]).forEach(v => { setCave(v); SMOOTH.prime(cam, to, [v ? field : den, v ? townWorld : null, ...foes.filter(e => !!e.den !== v).map(e => e.g)], fx(v)); }); // shadows still follow the picture before, hence the repeats
+  setCave(at); SMOOTH.settle();
+};
+// Going to another place: a short loading screen covers the building of it
+let going = false; const pauseFor = ms => new Promise(q => setTimeout(q, ms)), loaded = () => Promise.race([Promise.all([hero.model && hero.model.ready, boss && boss.loaded]).catch(() => {}), pauseFor(6000)]);
+const travel = async (name, f) => {
+  if (going) return; going = true; const was = built, c = $('going'); state = 'pause'; unlock(); c.textContent = 'Travelling to ' + name; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
+  try { f(); if (built !== was) { state = 'pause'; await loaded(); try { ready(); } catch (e) { console.warn(e); } resume(); } } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
+};
 const wayId = () => stone.id, wayName = id => id === 'town' ? CITY.NAME : ISLES[id].name;
 const wayAt = id => id === 'town' ? CITY.WAYSPOT : { x: CAMP.x - 6.5, z: CAMP.z - 7.5 };
 const raiseStones = () => { wayT = 0; stones.forEach(q => q.g.parent && drop(q.g)); stones = (joined() ? ['town', 0] : [S.isle]).map(id => { const at = wayAt(id); return Object.assign(WAY.make(world, at.x, height(at.x, at.z), at.z, S.way.includes(id)), { id }); }); stone = stones[0]; };
@@ -867,7 +880,7 @@ const makeRatWarlord = () => {
   const K = 1.95, m = makeWarlord(T, WARLORD_DATA), g = new T.Group(), b = group(g); b.add(m.g); m.g.scale.setScalar(K);
   const fx = makeWarlordFX(T, m, { scale: K, ground: (x, z) => height(x * K, z * K) / K, reach: [3 / K, 7 / K, 11 / K], spikes: .5 }), after = dt => { if (!fx.group.parent) scene.add(fx.group); fx.update(dt); };
   g.addEventListener('removed', () => drop(fx.group)); let u = -1, mv = '', pt = 0;
-  return { g, b, mats: m.mats, after, anim(t, w, walk) {
+  return { g, b, mats: m.mats, loaded: m.ready, prep() { if (!fx.group.parent) scene.add(fx.group); }, after, anim(t, w, walk) {
     const dt = clamp(t - pt, 0, .05), M = m.MOVES; pt = t;
     if (this.stag > 0) u = -1;
     else if (this.wind > 0) { mv = this.mv; const hit = M[mv].hits[0], s = .16; u = this.wind > s ? smooth(clamp(1 - (this.wind - s) / (this.w0 - s), 0, 1)) * (hit - s) : hit - this.wind; } // draw back slowly, then strike at full speed
@@ -882,14 +895,14 @@ const loadOx = () => oxLoad || (oxLoad = Promise.all(OX_FILES.map(f => new Promi
 const makeOx = B => {
   const K = 1.95, g = new T.Group(), b = group(g), mats = [], was = {}; let m = null, fx = null, vox = null, old = null, gone = false, u = -1, lu = 9, mv = '', pt = 0, hp = B.hp, ow = 0, howl = null, wait = 0;
   const cry = k => { if (k === 'roar' || k === 'rage') howl = { t: pt, d: k === 'roar' ? 1.8 : 2.2 }; if (vox && !(window.SKYVOX && !SKYVOX.on)) vox.cry(k); };
-  loadOx().then(() => { if (gone) return; const M = makeMinotaur(T, MINOTAUR_DATA); return M.ready.then(() => { if (gone) return drop(M.g);
+  const loaded = loadOx().then(() => { if (gone) return; const M = makeMinotaur(T, MINOTAUR_DATA); return M.ready.then(() => { if (gone) return drop(M.g);
     m = M; m.g.scale.setScalar(K); m.mats[0].color.setScalar(1.55); b.add(m.g); mats.push(...m.mats); vox = makeMinotaurVoice(() => [AC, master]); vox.warm();
     fx = makeMinotaurFX(T, m, { scale: K, ground: (x, z) => height(x * K, z * K) / K, reach: [3 / K, 7 / K, 11 / K], spikes: .6, ringV: 11 / K, fan: () => ({ n: was.rage ? 9 : 6, gap: .24, v: 11 / K }) }); }); // the fire keeps pace with the shots and rings that hurt
   }).catch(() => { if (gone) return; old = makeBoss({ ...B, top: 'kiln' }); b.add(old.g); mats.push(...old.mats); }); // files missing: the old stone Kilnheart stands in
   g.addEventListener('removed', () => { gone = true; if (fx) drop(fx.group); if (vox && !was.dead) vox.stop(); });
   const CRIES = { slam: [[.35, 'atk3']], sweep: [[.29, 'atk2']], fan: [[.33, 'atk1']], ring: [[.42, 'atk0']], charge: [[.02, 'snort'], [.28, 'snort'], [.5, 'charge']] };
   const burn = dt => { if (!fx) return; if (!fx.group.parent) scene.add(fx.group); fx.update(dt); };
-  return { g, b, mats, after(dt) { if (!was.dead) { was.dead = 1; cry('death'); } burn(dt); }, anim(t, w, walk) {
+  return { g, b, mats, loaded, prep() { if (fx && !fx.group.parent) scene.add(fx.group); }, after(dt) { if (!was.dead) { was.dead = 1; cry('death'); } burn(dt); }, anim(t, w, walk) {
     const dt = clamp(t - pt, 0, .05); pt = t; if (old) return old.anim(t, w, walk); if (!m) return; const M = m.MOVES;
     if (this.awake && !was.awake) { was.awake = 1; wait = t + .55; } if (wait && t >= wait) { wait = 0; cry('roar'); } if (this.raged && !was.rage) { was.rage = 1; cry('rage'); } if (state === 'dead' && this.awake && !was.won) { was.won = 1; cry('roar'); }
     if (this.stag > 0 && !was.stag) cry('stag'); was.stag = this.stag > 0; if (this.hp < hp && this.wind <= 0 && !this.charge && t > ow && Math.random() < (hp - this.hp > this.max * .02 ? .8 : .3)) { ow = t + 1.6; cry('hurt'); } hp = this.hp;
@@ -1365,12 +1378,12 @@ const makePost = () => {
 };
 const sunV = () => sunV.v || (sunV.v = V()), sunDir = new T.Vector3(.5, .45, .35).normalize(); // where the sun (or moon) stands
 const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ time, scene, cam, talking, cine, foes, party, npcs, folk: outside() ? CITY.folk : [], tam: cave ? null : world.userData.tam }); // scene -> bright areas -> two blurs + shafts -> graded frame
-  if (!post) return ren.render(scn, eye); const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
+  if (!post) { ren.render(scn, eye); if (window.SMOOTH) SMOOTH.hold(); return; } const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
   ren.setRenderTarget(p.main); ren.render(scn, eye); present.info = Object.assign({}, ren.info.render); p.bright.uniforms.t.value = p.main.texture; draw(p.bright, p.a[0]);
   const bl = (src, l) => { const b = p.blur.uniforms; b.t.value = src.texture; b.d.value.set(1 / l[0].width, 0); draw(p.blur, l[1]); b.t.value = l[1].texture; b.d.value.set(0, 1 / l[0].height); draw(p.blur, l[0]); }; bl(p.a[0], p.a); bl(p.a[0], p.b); bl(p.b[0], p.b);
   const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam), vis = cave ? 0 : !view && s.z < 1 ? clamp(1.5 - Math.hypot(s.x, s.y) * .55, 0, 1) : 0, f = p.final.uniforms;
   if (vis > 0) { p.shaft.uniforms.t.value = p.main.texture; p.shaft.uniforms.s.value.set(s.x * .5 + .5, s.y * .5 + .5); draw(p.shaft, p.ray); }
-  f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); f.k.value.set(G2[2], G2[3], .5, vis * .42); f.asp.value = vw / vh; f.foc.value = view ? 0 : lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null);
+  f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); f.k.value.set(G2[2], G2[3], .5, vis * .42); f.asp.value = vw / vh; f.foc.value = view ? 0 : lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null); if (window.SMOOTH) SMOOTH.hold();
 };
 
 /* Staged shots. While one plays the world holds its breath; any key or click skips it. */
@@ -1503,7 +1516,8 @@ const useStone = () => { // the first click wakes it, then the list opens. After
   if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
 };
 const wayMenu = () => { state = 'pause'; unlock(); guardOn(false); showPanel('Waystone', `<p>${S.way.length > 1 ? 'Choose where to teleport.' : 'Unlock more waystones and you can teleport between them.'}</p>` + ['town', 0, 1, 2, 3].filter(id => id !== 'town' || CITY).map(id => { const has = S.way.includes(id), here = id === wayId(); return `<div class="ware"><div>${wayName(id)}<small>${has ? id === 'town' ? CITY.SUB : `Floor ${id + 1}. ` + ISLES[id].sub : 'Go there and click its waystone to unlock it'}</small></div><button data-a="way-${id}" ${has && !here ? '' : 'disabled'}>${here ? 'You are here' : has ? 'Teleport' : 'Locked'}</button></div>`; }).join('') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Close</button></div>'); };
-const warp = id => { if (!S.way.includes(id) || id === wayId()) return; id === 'town' ? enter(0, true) : enter(id); stone = stones.find(q => q.id === id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
+const warp = id => { if (S.way.includes(id) && id !== wayId()) travel(wayName(id), () => warpTo(id)); };
+const warpTo = id => { id === 'town' ? enter(0, true) : enter(id); stone = stones.find(q => q.id === id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
 const openMenu = tab => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; if (window.FPV) { FPV.whole(); FPV.sheathe(false, true); } MENU.show(tab); };
 const useItem = id => { // from the bag: put on a sword or armor, or drink a tonic. True when it worked
   if (id === 'tonic') { const n = S.tonic; tonic(); return S.tonic < n; } const q = CITY.gearOf(S), i = +id.slice(1), k = id[0]; if (!q[k] || !q[k].includes(i)) return false;
@@ -1543,12 +1557,12 @@ const enter = (i, town = false) => {
 const arrive = () => { if (inTown()) { banner(CITY.NAME, CITY.SUB, 3.6); say(party.length ? 'Shops are east of the clock tower. Fernreach is past the south gate, behind you.' : 'Linnet, the city guide, is waiting just ahead. The south gate is behind you.', 6); return store(); } banner(ISLES[S.isle].name, `Floor ${S.isle + 1}. ` + ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
 const interact = () => {
   if (state !== 'play' || !near) return; if (near === 'stone') return useStone(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') { const g = CITY.greet(townNpc); return say(g, 4, folkVoice(townNpc), g, townNpc.small ? 1.14 : 1); } if (near === 'shop') { tell('tam', "Rest by the fire, you're fully healed."); return shop(); } if (near === 'npc') return dialog(nearNpc);
-  if (S.isle < 3) { enter(S.isle + 1); arrive(); } else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${S.blade} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
+  if (S.isle < 3) travel(ISLES[S.isle + 1].name, () => { enter(S.isle + 1); resume(); arrive(); }); else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${S.blade} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
 };
 const begin = () => { if (!hasSave) firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); lock(); };
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
-  if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a[4]); if (a.startsWith('t-')) return townAct(a); if (a === 'town') { enter(0, true); resume(); return arrive(); }
+  if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a[4]); if (a.startsWith('t-')) return townAct(a); if (a === 'town') return travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); });
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
   if (a === 'skills') return skillTree(); if (a.startsWith('node')) return skillTree(+a[4], a); if (a.startsWith('learn')) return learn(+a[5]);
   if (a === 'resume') resume(); if (a === 'revive') { enter(S.isle, S.town); resume(); }
@@ -1560,7 +1574,7 @@ $('panel').onclick = ev => {
   if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
   if (a === 'blade' && S.coin >= bladeCost() && S.blade < 6) { S.coin -= bladeCost(); S.blade++; sfx.parry(); store(); shop(); }
   if (a === 'tonic' && S.coin >= 15 && S.tonic < 9) { S.coin -= 15; S.tonic++; sfx.coin(); store(); shop(); }
-  if (a.startsWith('go')) { enter(+a[2]); resume(); arrive(); } if (a === 'fresh') { S = newSave(); enter(0, true); drawArts(); resume(); firstTime(); arrive(); }
+  if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave(); enter(0, true); drawArts(); resume(); firstTime(); arrive(); });
 };
 const mute = () => { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; };
 const bindInput = () => {
@@ -1592,13 +1606,13 @@ const bindInput = () => {
   const on = (id, f, up) => { $(id).onpointerdown = e => { e.preventDefault(); f(); }; if (up) $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = up; };
   on('pA', slash); on('pD', dodge); on('pG', () => guardOn(true), () => guardOn(false)); on('pT', tonic); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(false); view.focus(); }; $('prompt').onclick = interact;
   addEventListener('resize', size); $('play').onclick = begin; let sure = false;
-  $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave(); hasSave = false; enter(0, true); begin(); };
+  $('fresh').onclick = () => { if (!sure) { sure = true; $('fresh').textContent = 'Erase save and start over?'; return; } S = newSave(); hasSave = false; const was = built; enter(0, true); if (built !== was) ready(); begin(); };
 };
 const start = d => {
   try { ren = new T.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return fail('This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration, then reload.'); }
   T.ColorManagement.enabled = true; ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ratio = Math.min(devicePixelRatio || 1, 1.75);
   scene = new T.Scene(); scene.fog = new T.Fog(0xffffff, 26, 260); cam = new T.PerspectiveCamera(56, 1, .1, 1500); hemi = new T.HemisphereLight(0xffffff, 0x88aa77, .6); sun = new T.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; scene.add(hemi, sun, sun.target);
+  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; scene.add(hemi, sun, sun.target); if (window.SMOOTH) SMOOTH.init(ren, scene);
   sky = new T.Mesh(new T.SphereGeometry(600, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() }, s: { value: sunDir }, k: { value: 1 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b,s;uniform float k;varying vec3 p;void main(){vec3 n=normalize(p);float q=max(dot(n,s),0.);gl_FragColor=vec4(mix(b,a,smoothstep(-.05,.6,n.y))+mix(vec3(.55,.7,1.),vec3(1.,.82,.55),smoothstep(.2,.5,k))*(pow(q,500.)*5.*max(k,.35)+pow(q,60.)*.35*k+pow(q,7.)*.28*k),1.);\n#include <encodings_fragment>\n}' })); sky.renderOrder = -1; scene.add(sky);
   pMesh = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshBasicMaterial(), PN); pMesh.frustumCulled = false; for (let i = 0; i < PN; i++) pMesh.setColorAt(i, new T.Color(0xffffff)); scene.add(pMesh);
   const tg = new T.BufferGeometry(); tg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(78), 3)); tg.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(78), 3)); const ix = []; for (let i = 0; i < 12; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); tg.setIndex(ix); trailM = new T.Mesh(tg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false, fog: false })); trailM.frustumCulled = false; scene.add(trailM);
@@ -1616,7 +1630,7 @@ const start = d => {
   MAPS.init({ get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing, small: () => touch || lite, get S() { return S; }, get foes() { return foes; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
   MENU.init({ T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, meal: 0, q: {} }, party: () => party,
     face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, link: P.link, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, open: openMenu, close: grab => resume(grab), skills: () => { MENU.hide(); skillTree(); }, map: () => { resume(false); openMap(); } });
-  load(d); size(); enter(S.isle, S.town); bindInput(); $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; requestAnimationFrame(frame);
+  load(d); size(); enter(S.isle, S.town); bindInput(); requestAnimationFrame(frame); loaded().then(() => pauseFor(60)).then(() => { try { ready(); } catch (e) { console.warn(e); } $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; });
   if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, BOSS, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
