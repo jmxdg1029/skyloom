@@ -95,5 +95,6 @@ window.CHATTER = (() => {
   const call = (c, text, P, rate = 1) => { const v = loud(gap(c, P)); says(c, text, 2.2); if (v > .03) VOX().aside(voiceOf(c), text, { ch: 'call', v: v * .8, pan: side(c, P), rate }); }; // somebody shouts to a friend
   const start = (k, world, folk) => { K = k; T = k.T; live.clear(); heard.clear(); VOX().shush(); used = []; near = null; wait = 1.5; pool.forEach(b => { b.t.dispose(); b.s.material.dispose(); }); pool = Array.from({ length: 11 }, makeBubble); pool.forEach(b => world.add(b.s)); pairs = []; const s = folk.filter(c => c.chat); for (let i = 0; i + 1 < s.length; i += 2) pairs.push([s[i], s[i + 1]]); folk.filter(c => c.walk && !c.npc).forEach((c, i) => { c.tone = (i * 7 >> 2) % 2; }); s.forEach((c, i) => { c.tone = i % 2; c.rest = rnd(0, 5); }); };
   const hum = (dt, P, folk, night) => { if (!T) return; murmur(dt, P, folk, night); VOX().settle(); }; // the city goes on around you while you talk
-  return { start, tick, hum, stop, says, call, TALKS, MEET, voices: ['folk-m', 'folk-f', 'folk-m2', 'folk-f2'], get live() { return live; }, get pool() { return pool; } };
+  const quiet = () => { [...live].forEach(v => end(v, 1)); pool.forEach(b => { b.on = b.a = 0; if (b.who) b.who.bubble = null; b.who = null; b.s.visible = false; }); VOX().shush(); };
+  return { quiet, start, tick, hum, stop, says, call, TALKS, MEET, voices: ['folk-m', 'folk-f', 'folk-m2', 'folk-f2'], get live() { return live; }, get pool() { return pool; } };
 })();
