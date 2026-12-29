@@ -5,7 +5,7 @@
 window.CTRL = (() => {
   const KEY = 'skyloom-controls';
   const ACTS = [['Moving', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump or dodge'], ['KeyZ', 'Sit or stand']]],
-    ['Fighting', [['KeyJ', 'Slash'], ['KeyF', 'Block'], ['Tab', 'Lock target'], ['KeyX', 'Draw or put away sword'], ['KeyQ', 'Drink tonic'], ['Digit1', 'Skill 1'], ['Digit2', 'Skill 2'], ['Digit3', 'Skill 3'], ['Digit4', 'Skill 4'], ['KeyR', 'Link Strike']]],
+    ['Fighting', [['KeyJ', 'Slash'], ['KeyF', 'Block'], ['Tab', 'Lock target'], ['KeyX', 'Draw or put away sword'], ['KeyQ', 'Drink tonic'], ['Digit1', 'Hotbar slot 1'], ['Digit2', 'Hotbar slot 2'], ['Digit3', 'Hotbar slot 3'], ['Digit4', 'Hotbar slot 4'], ['KeyR', 'Hotbar slot 5']]],
     ['Everything else', [['KeyE', 'Interact'], ['KeyV', 'Change view'], ['KeyM', 'Map'], ['KeyC', 'Character'], ['KeyI', 'Bag'], ['KeyK', 'Skill tree'], ['KeyN', 'Sound on or off']]]];
   const ALL = ACTS.flatMap(g => g[1]), NAME = Object.fromEntries(ALL), BAD = /^(Escape|Enter|NumpadEnter|CapsLock|F\d+|Control.*|Alt.*|Meta.*|ContextMenu|PrintScreen|Unidentified|)$/;
   let map = {}, look = 100, flip = false, back = {}, wait = null, playing = () => false; const heard = [], down = {};

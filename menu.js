@@ -3,7 +3,7 @@
    game.js passes in what it knows through init(). The person on show stands on a small stage that is drawn on the
    game's own canvas behind the panels, so nothing here needs a second 3D view. */
 window.SKYMENU = (() => {
-const $ = id => document.getElementById(id), TABS = [['char', 'Character'], ['bag', 'Bag'], ['allies', 'Companions']], KINDS = [['all', 'All'], ['w', 'Weapons'], ['a', 'Armor'], ['s', 'Supplies']], SLOTS = 20;
+const $ = id => document.getElementById(id), TABS = [['char', 'Character'], ['bag', 'Bag'], ['allies', 'Companions'], ['skills', 'Skills']], KINDS = [['all', 'All'], ['w', 'Weapons'], ['a', 'Armor'], ['s', 'Supplies']], SLOTS = 20;
 let K = null, open = false, tab = 'char', kind = 'all', pick = '', ally = '', turn = 0, act = null, sure = '', stage = null, cam, light, floor, shade, glow, dark, shown = null, copies = {}, now = 0, snap = null;
 const pct = v => Math.round(v * 100) + '%', num = v => Math.ceil(v).toLocaleString('en-US'), one = v => (+v.toFixed(1)).toString();
 
@@ -64,7 +64,7 @@ const allyView = () => { const S = K.S, order = { in: 0, won: 1, free: 2, hid: 3
     + `<h3 class="sec">Stats${s === 'in' ? '' : ' in your party'}</h3><dl>${line('Attack', Math.round(v.atk * (heavy ? .55 : .38)), 'Grows with your level, sword and honing')}${line('Attack pace', heavy ? 'Every 2.2 seconds' : 'Every 1.7 seconds')}${line('Maximum health', num(v.maxHp), 'Always the same as yours')}${line('Gets back up', 'After 14 seconds', 'With 70% health')}</dl>`
     + `<h3 class="sec">Home</h3><p>${isle}</p><p class="dim">${where}</p>`, '', s !== 'in' ? '' : sure === d.id ? `<button data-a="keep"><i>←</i>Keep</button><button class="no" data-a="bye-${d.id}"><i>✕</i>Yes, disband</button>` : `<button class="no" data-a="part-${d.id}"><i>✕</i>Disband</button>`)]; };
 
-const draw = () => { if (!open) return; const f = document.activeElement, a = f && f.dataset && $('cmenu').contains(f) ? f.dataset.a || f.dataset.t : '', [L, R] = { char: charView, bag: bagView, allies: allyView }[tab](), top = $('cmR').scrollTop, topL = $('cmL').scrollTop, side = ($('cmL').querySelector('.folk') || {}).scrollLeft;
+const draw = () => { if (!open) return; const f = document.activeElement, a = f && f.dataset && $('cmenu').contains(f) ? f.dataset.a || f.dataset.t : '', [L, R] = { char: charView, bag: bagView, allies: allyView, skills: () => HOTBAR.view({ pane, line, btn }) }[tab](), top = $('cmR').scrollTop, topL = $('cmL').scrollTop, side = ($('cmL').querySelector('.folk') || {}).scrollLeft;
   $('cmenu').className = 'v-' + tab; $('cmL').innerHTML = L; $('cmR').innerHTML = R; $('cmL').scrollTop = topL; if (side) $('cmL').querySelector('.folk').scrollLeft = side; $('cmR').scrollTop = draw.key === tab + ally ? top : 0; draw.key = tab + ally;
   document.querySelectorAll('#cmT button').forEach(b => { const on = b.dataset.t === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   wire(); if (a) { const b = $('cmenu').querySelector(`[data-a="${a}"]:not(:disabled),[data-t="${a}"]`) || $('cmenu').querySelector('#cmT [aria-selected=true]'); b && b.focus({ preventScroll: true }); } };
@@ -94,18 +94,18 @@ const frame = dt => { if (!open) return; now += dt; const id = tab === 'allies' 
   floor.position.set(p.x, p.y + .004, p.z); shade.position.set(p.x, p.y + .008, p.z); glow.position.set(p.x - sx * 3, y + .1, p.z - cz * 3); glow.rotation.y = yaw; light.target.position.copy(p); light.position.set(p.x + sx * 5 - cz * 2.6, p.y + 5.5, p.z + cz * 5 + sx * 2.6); wire(); };
 
 /* ---------- Opening, closing and input ---------- */
-const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; open = true; tab = t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); };
-const hide = () => { if (!open) return; home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
-const go = t => { if (t === tab) return; tab = t; sure = ''; if (t === 'bag') { kind = 'all'; pick = ''; } draw(); };
+const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; if (t === 'skills') HOTBAR.fresh(); open = true; tab = t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); };
+const hide = () => { if (!open) return; HOTBAR.stop(); home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
+const go = t => { if (t === tab) return; HOTBAR.stop(); tab = t; sure = ''; if (t === 'skills') HOTBAR.fresh(); if (t === 'bag') { kind = 'all'; pick = ''; } draw(); };
 const press = a => { const [k, v] = a.split('-'); sure = k === 'part' ? v : ''; if (k === 'bye') K.part(v);
-  if (k === 'kind') { kind = v; if (tab !== 'bag') { tab = 'bag'; const g = K.gear(); pick = v === 'w' ? 'w' + g.wi : 'a' + g.ai; } } if (k === 'item') pick = v; if (k === 'ally') ally = v; if (k === 'skills') return K.skills();
+  if (k === 'kind') { kind = v; if (tab !== 'bag') { tab = 'bag'; const g = K.gear(); pick = v === 'w' ? 'w' + g.wi : 'a' + g.ai; } } if (k === 'item') pick = v; if (k === 'ally') ally = v; if (k === 'skills') return go('skills'); if (tab === 'skills') HOTBAR.press(k, +v);
   if (k === 'use' && K.use(v)) act = v[0] === 'w' ? { key: 's1', t: 0, dur: .47 } : { t: 0, dur: 1.3 };
   draw(); };
 const key = e => { const c = e.code; if (e.repeat && !/^Arrow/.test(c)) return; if (c === 'Escape' || c === 'KeyP') { e.preventDefault(); return K.close(c !== 'Escape'); }
-  if (c === 'KeyC' || c === 'KeyI') { const t = c === 'KeyC' ? 'char' : 'bag'; return tab === t ? K.close(true) : go(t); } if (c === 'KeyK') return K.skills(); if (c === 'KeyM') return K.map();
-  const f = document.activeElement; if (/^Arrow/.test(c) && f && f.dataset.t) { const i = TABS.findIndex(q => q[0] === tab), n = TABS[(i + (c === 'ArrowLeft' || c === 'ArrowUp' ? 2 : 1)) % 3][0]; go(n); $('cmT').querySelector(`[data-t=${n}]`).focus(); } };
-const init = k => { K = k; $('cmT').innerHTML = TABS.map(([i, t]) => `<button role="tab" data-t="${i}"><i>${sign(i)}</i>${t}</button>`).join(''); $('cmG').innerHTML = `<button data-g="skills"><i>${sign('skills')}</i>Skills</button><button data-g="map"><i>${sign('map')}</i>Map</button>`; $('cmT').onclick = e => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); }; $('cmG').onclick = e => { const b = e.target.closest('[data-g]'); if (b) K[b.dataset.g](); }; $('cmX').onclick = () => K.close(true); $('bagB').onclick = () => K.open('bag');
+  const t = { KeyC: 'char', KeyI: 'bag', KeyK: 'skills' }[c]; if (t) return tab === t ? K.close(true) : go(t); if (tab === 'skills' && HOTBAR.key(c)) return draw(); if (c === 'KeyM') return K.map();
+  const f = document.activeElement; if (/^Arrow/.test(c) && f && f.dataset.t) { const i = TABS.findIndex(q => q[0] === tab), n = TABS[(i + (c === 'ArrowLeft' || c === 'ArrowUp' ? TABS.length - 1 : 1)) % TABS.length][0]; go(n); $('cmT').querySelector(`[data-t=${n}]`).focus(); } };
+const init = k => { K = k; $('cmT').innerHTML = TABS.map(([i, t]) => `<button role="tab" data-t="${i}"><i>${sign(i)}</i>${t}</button>`).join(''); $('cmG').innerHTML = `<button data-g="map"><i>${sign('map')}</i>Map</button>`; $('cmT').onclick = e => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); }; $('cmG').onclick = e => { const b = e.target.closest('[data-g]'); if (b) K[b.dataset.g](); }; $('cmX').onclick = () => K.close(true); $('bagB').onclick = () => K.open('bag');
   $('cmL').onclick = $('cmR').onclick = e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) press(b.dataset.a); };
   $('cmPrev').onclick = () => { turn -= .6; }; $('cmNext').onclick = () => { turn += .6; }; const s = $('cmS'); let x = null; s.onpointerdown = e => { if (e.target !== s) return; x = e.clientX; s.setPointerCapture(e.pointerId); }; s.onpointermove = e => { if (x === null) return; turn -= (e.clientX - x) * .011; x = e.clientX; }; s.onpointerup = s.onpointercancel = () => { x = null; }; };
-return { init, show, hide, key, frame, get isOpen() { return open; }, get scene() { return stage; }, get cam() { return cam; } };
+return { init, show, hide, key, frame, refresh: () => draw(), demo: (key, dur) => { act = { key, t: 0, dur }; }, get isOpen() { return open; }, get scene() { return stage; }, get cam() { return cam; } };
 })();
