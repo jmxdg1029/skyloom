@@ -4,7 +4,7 @@
    game's own canvas behind the panels, so nothing here needs a second 3D view. */
 window.SKYMENU = (() => {
 const $ = id => document.getElementById(id), TABS = [['char', 'Character'], ['bag', 'Bag'], ['allies', 'Companions']], KINDS = [['all', 'All'], ['w', 'Weapons'], ['a', 'Armor'], ['s', 'Supplies']], SLOTS = 20;
-let K = null, open = false, tab = 'char', kind = 'all', pick = '', ally = '', turn = 0, act = null, stage = null, cam, light, floor, shade, glow, dark, shown = null, copies = {}, now = 0, snap = null;
+let K = null, open = false, tab = 'char', kind = 'all', pick = '', ally = '', turn = 0, act = null, sure = '', stage = null, cam, light, floor, shade, glow, dark, shown = null, copies = {}, now = 0, snap = null;
 const pct = v => Math.round(v * 100) + '%', num = v => Math.ceil(v).toLocaleString('en-US'), one = v => (+v.toFixed(1)).toString();
 
 /* ---------- Pictures (gear-art.js) and the round buttons' signs ---------- */
@@ -57,11 +57,11 @@ const NOTE = { in: 'In your party', won: 'Won over', free: 'Not won over yet', h
 const allyView = () => { const S = K.S, order = { in: 0, won: 1, free: 2, hid: 3 }, l = K.ROSTER.slice().sort((a, b) => order[status(a)] - order[status(b)]), d = l.find(q => q.id === ally) || l[0], s = status(d), v = K.stats(), isle = K.ISLES[d.isle].name, w = WEAPON[d.weapon], heavy = d.weapon === 'hammer'; ally = d.id;
   const L = pane('Companions', `<div class="folk">${l.map(q => { const z = status(q); return `<button class="mate ${z}" data-a="ally-${q.id}" aria-pressed="${q === d}">${z === 'hid' ? '<span class="unk" aria-hidden="true">?</span>' : `<img alt="" src="${K.face(q.id)}">`}<span>${z === 'hid' ? 'Unknown' : q.name}<small>${NOTE[z]}</small></span></button>`; }).join('')}</div>`, `<em>Party ${S.party.length + 1} of ${K.PARTY_MAX}</em>`);
   if (s === 'hid') return [L, pane('Unknown', head('', 'Unknown', NOTE[s]) + `<p>Someone is waiting on ${isle}. Defeat the guardian of ${K.ISLES[d.isle - 1].name} to get there.</p>`)];
-  const c = K.party().find(q => q.d.id === d.id), where = s === 'in' ? 'You can part ways at Tam\'s stall, on any isle.' : S.party.length >= K.PARTY_MAX - 1 ? 'Your party is full. Part ways with someone at Tam\'s stall to make room.' : s === 'won' ? `Waiting on ${isle}. Talk to ${d.name} there to invite them back.` : `Find ${d.name} on ${isle} and win a duel to invite them.`;
+  const c = K.party().find(q => q.d.id === d.id), where = s === 'in' ? `If you disband them, they go home to ${isle}. You can invite them back there.` : S.party.length >= K.PARTY_MAX - 1 ? 'Your party is full. Disband someone to make room.' : s === 'won' ? `Waiting on ${isle}. Talk to ${d.name} there to invite them back.` : `Find ${d.name} on ${isle} and win a duel to invite them.`;
   return [L, pane(d.name, head(K.face(d.id), d.name, `Level ${S.lvl}, ${NOTE[s].toLowerCase()}`) + (c ? meter('Health', c.out > 0 ? 0 : c.hp, v.maxHp, 'hp') : '') + (s === 'free' ? '' : `<blockquote>${d.win}</blockquote>`)
     + `<h3 class="sec">Equipment</h3><div class="eq">${img(d.weapon === 'sword' ? 'w2' : d.weapon)}<span>${w[0]}<small>${w[1]}</small></span></div>`
     + `<h3 class="sec">Stats${s === 'in' ? '' : ' in your party'}</h3><dl>${line('Attack', Math.round(v.atk * (heavy ? .55 : .38)), 'Grows with your level, sword and honing')}${line('Attack pace', heavy ? 'Every 2.2 seconds' : 'Every 1.7 seconds')}${line('Maximum health', num(v.maxHp), 'Always the same as yours')}${line('Gets back up', 'After 14 seconds', 'With 70% health')}</dl>`
-    + `<h3 class="sec">Home</h3><p>${isle}</p><p class="dim">${where}</p>`)]; };
+    + `<h3 class="sec">Home</h3><p>${isle}</p><p class="dim">${where}</p>`, '', s !== 'in' ? '' : sure === d.id ? `<button data-a="keep"><i>←</i>Keep</button><button class="no" data-a="bye-${d.id}"><i>✕</i>Yes, disband</button>` : `<button class="no" data-a="part-${d.id}"><i>✕</i>Disband</button>`)]; };
 
 const draw = () => { if (!open) return; const f = document.activeElement, a = f && f.dataset && $('cmenu').contains(f) ? f.dataset.a || f.dataset.t : '', [L, R] = { char: charView, bag: bagView, allies: allyView }[tab](), top = $('cmR').scrollTop, topL = $('cmL').scrollTop, side = ($('cmL').querySelector('.folk') || {}).scrollLeft;
   $('cmenu').className = 'v-' + tab; $('cmL').innerHTML = L; $('cmR').innerHTML = R; $('cmL').scrollTop = topL; if (side) $('cmL').querySelector('.folk').scrollLeft = side; $('cmR').scrollTop = draw.key === tab + ally ? top : 0; draw.key = tab + ally;
@@ -93,10 +93,10 @@ const frame = dt => { if (!open) return; now += dt; const id = tab === 'allies' 
   floor.position.set(p.x, p.y + .004, p.z); shade.position.set(p.x, p.y + .008, p.z); glow.position.set(p.x - sx * 3, y + .1, p.z - cz * 3); glow.rotation.y = yaw; light.target.position.copy(p); light.position.set(p.x + sx * 5 - cz * 2.6, p.y + 5.5, p.z + cz * 5 + sx * 2.6); wire(); };
 
 /* ---------- Opening, closing and input ---------- */
-const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); open = true; tab = t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); };
+const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; open = true; tab = t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); };
 const hide = () => { if (!open) return; home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
-const go = t => { if (t === tab) return; tab = t; if (t === 'bag') { kind = 'all'; pick = ''; } draw(); };
-const press = a => { const [k, v] = a.split('-');
+const go = t => { if (t === tab) return; tab = t; sure = ''; if (t === 'bag') { kind = 'all'; pick = ''; } draw(); };
+const press = a => { const [k, v] = a.split('-'); sure = k === 'part' ? v : ''; if (k === 'bye') K.part(v);
   if (k === 'kind') { kind = v; if (tab !== 'bag') { tab = 'bag'; const g = K.gear(); pick = v === 'w' ? 'w' + g.wi : 'a' + g.ai; } } if (k === 'item') pick = v; if (k === 'ally') ally = v; if (k === 'skills') return K.skills();
   if (k === 'use' && K.use(v)) act = v[0] === 'w' ? { key: 's1', t: 0, dur: .47 } : { t: 0, dur: 1.3 };
   draw(); };
