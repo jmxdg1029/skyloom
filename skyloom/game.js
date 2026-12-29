@@ -1017,6 +1017,9 @@ const moveDir = () => {
 const spent = () => { P.dry = 1; P.rest = STAM.dry; }; // out of breath: the long wait before stamina starts to return
 const winded = () => { if (time < (P.tired || 0)) return; P.tired = time + .9; if (!P.dry) spent(); sfx.no(); };
 // Third person is for walking around and looking at your hero. Fighting only happens through his eyes, and any hit brings you back there
+// In combat: a duel, an awake boss, guards or enemies after him, or a hit taken in the last 4 seconds
+const inCombat = () => !!duel || !!(boss && boss.awake && boss.hp > 0) || WATCH.hot || P.seen < 4 || foes.some(e => e.aggro && e.hp > 0 && !!e.den === cave && dist(e, P) < 26);
+const toThird = again => { if (window.FPV && FPV.on && inCombat()) { if (state === 'play' && !cine) { hud.warn('Can\'t go third person in combat', 2.5); if (!again) sfx.no(); } return false; } return true; };
 const strolling = () => !!window.FPV && !FPV.on;
 let toldT = -9; const noFight = () => { if (!strolling()) return false; if (state === 'play' && !cine && time - toldT > 2.5) { toldT = time; say(touch ? 'Tap View to fight. Third person is just for walking.' : 'Press V to fight. Third person is just for walking.', 2.2); } return true; };
 const caught = src => { // hit while strolling: straight back to first person, facing whoever did it
@@ -1516,7 +1519,7 @@ const bared = () => { if (window.SOULS && inTown()) SOULS.swing(P, CITY.folk); }
 const sword = () => { if (!window.FPV || HIT.out > 0 || state !== 'play' || P.mv || P.guard || P.dodge > 0) return; FPV.sheathe(!FPV.away); if (!FPV.away) bared(); FPV.away ? noise(.22, 2600, .10) : tone(1500, .16, 'triangle', .05, 2600); }; // X, or its button on phones. Attacking or guarding draws it by itself
 let hintT = 0; const viewHint = s => { hintT = s; $('fpH').hidden = !(s > 0); };
 const firstTime = () => { if (!window.FPV) return; setFP(true); pitch = .04; FPV.sheathe(inTown(), true); viewHint(30); }; // a new game opens through his eyes
-const setFP = v => { if (!window.FPV) return; if (!v) { P.guard = 0; P.want = 0; P.queue = 0; locked = false; if (P.mv && !P.mv.safe) { P.mv = null; P.hop = 0; } } viewHint(0); FPV.set(v); pitch = v ? pitch * .3 : clamp(pitch, .15, .6); sfx.dodge(); }; // V, the View button on phones, or the pause menu
+const setFP = v => { if (!window.FPV || (!v && !toThird())) return; if (!v) { P.guard = 0; P.want = 0; P.queue = 0; locked = false; if (P.mv && !P.mv.safe) { P.mv = null; P.hop = 0; } } viewHint(0); FPV.set(v); pitch = v ? pitch * .3 : clamp(pitch, .15, .6); sfx.dodge(); }; // V, the View button on phones, or the pause menu
 const camTick = dt => {
   if (CHESTS && CHESTS.isOpen) return; // the picture of the open chest stays behind the reward window
   if (window.FPV && FPV.sync(dt)) return fpCam(dt);
@@ -1629,13 +1632,14 @@ $('panel').onclick = ev => {
   if (a === 'map') { resume(false); return openMap(); } if (a === 'char' || a === 'bag') { resume(false); return openMenu(a); }
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
   if (a === 'sound') soundPanel(); if (a === 'paused') { VX.hush(); pausePanel(); } if (a === 'soundReset') { SOUND.reset($('pB')); if (MUSIC) MUSIC.want(themeHere()); }
-  if (a === 'view') { setFP(!FPV.on); ev.target.textContent = `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
+  if (a === 'view') { const was = FPV.on; setFP(!FPV.on); ev.target.textContent = was && FPV.on ? 'In combat: first person only' : `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
   if (a === 'goods') return tamGoods();
   if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave({ den: S.den, spots: S.spots }); enter(0, true); drawArts(); resume(); firstTime(); arrive(); });
 };
 const mute = () => say(SOUND.toggle() ? 'Sound on.' : 'Sound off. Press N to turn it back on.', 2.5); // N
 const bindInput = () => {
   addEventListener('keydown', e => {
+    if (e.code === 'KeyV' && e.repeat && window.FPV && FPV.on && !e.ctrlKey && !e.metaKey && !e.altKey) toThird(true);
     if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey && state !== 'title') P.want || block(true);
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
     if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e); if (SHOP.isOpen) return SHOP.key(e); if (CHESTS && CHESTS.isOpen) return CHESTS.key(e);
