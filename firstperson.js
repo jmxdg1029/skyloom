@@ -43,7 +43,7 @@ window.FPV = (() => {
 
   /* ---------- The sword on his hip. Works in both views ---------- */
   const hang = h => { // copies of the blades, worn on the belt while the real ones leave the hand
-    hung = hung || {}; for (const k in h.blades) { if (hung[k]) continue; const o = h.blades[k].clone(), m = k === 'R' ? -1 : 1; o.visible = false; o.position.set(m * .175, .085, .075); o.quaternion.setFromUnitVectors(v3([0, 1, 0]), v3([m * .16, -.72, -.68]).normalize()); h.bones.hp.add(o); hung[k] = o; } };
+    hung = hung || {}; for (const k in h.blades) { const look = h.blades[k].userData.look; if (hung[k] && hung[k].userData.look === look) continue; if (hung[k]) hung[k].removeFromParent(); const o = h.blades[k].clone(), m = k === 'R' ? -1 : 1; o.visible = false; o.position.set(m * .175, .085, .075); o.quaternion.setFromUnitVectors(v3([0, 1, 0]), v3([m * .16, -.72, -.68]).normalize()); h.bones.hp.add(o); hung[k] = o; } };
   const holster = () => { const h = K.hero().model; if (!h) return; hang(h); const hip = swapT > 0 ? away === swapT < SWAP * (away ? .32 : .68) : away; for (const k in h.blades) { const worn = (k === 'S') === (h.tier !== 'full'); h.blades[k].visible = worn && !hip; hung[k].visible = worn && hip; } };
   const sheathe = (v, quick) => { if (v === away) return; away = v; swapT = quick ? 0 : SWAP; if (T) holster(); };
 

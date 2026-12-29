@@ -84,6 +84,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 @media(max-height:500px){.tch #quest{left:clamp(12px,2vw,28px);right:auto;top:164px;width:250px}.tch #say{left:160px;right:276px;bottom:20px;transform:none;max-width:none;padding:10px 14px;font-size:14px}.tch #prompt{left:160px;right:276px;bottom:112px;transform:none}}
 </style>
 <link rel="stylesheet" href="worldmap.css">
+<link rel="stylesheet" href="menu.css">
 <style>
 #fpX,#fpT{display:none;position:absolute;left:50%;top:50%}.fp:not(.cine) #fpX,.fp:not(.cine) #fpT{display:block}
 #fpX{width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1.5px rgba(8,22,40,.55)}#fpX.hot{background:#ffd23c;transform:scale(1.35)}
@@ -100,6 +101,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
   <canvas id="map" width="264" height="264" aria-label="Isle map"></canvas>
   <span id="north" aria-hidden="true">N</span>
   <button id="mapB" aria-label="Open the full map"><span>M</span><span>Map</span></button>
+  <button id="bagB" aria-label="Open your bag"><span>I</span><span>Bag</span></button>
   <button id="viewB" aria-label="Switch between first and third person">View</button>
   <button id="swB">Sword away</button>
   <button id="fpH" class="patch" hidden><b>V</b><span>Switch to third person</span></button>
@@ -126,6 +128,11 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
   <div id="wmV"><canvas id="wmC" aria-label="Full map. Drag to move, pinch or scroll to zoom"></canvas><div id="wmZ"><button id="wmIn" aria-label="Zoom in">+</button><button id="wmOut" aria-label="Zoom out">&minus;</button><button id="wmMe">You</button></div></div>
   <nav id="wmL" aria-label="Places on the map"></nav>
 </section>
+<section id="cmenu" role="dialog" aria-label="Character menu" hidden>
+  <svg id="cmW" aria-hidden="true"></svg><b id="cmN" aria-hidden="true"></b>
+  <nav><div id="cmT" role="tablist" aria-orientation="vertical"></div><div id="cmG"></div></nav>
+  <div id="cmL"></div><div id="cmS"><button id="cmPrev" aria-label="Turn left">&lsaquo;</button><button id="cmNext" aria-label="Turn right">&rsaquo;</button></div><div id="cmR" tabindex="-1"></div><button id="cmX" aria-label="Close"></button>
+</section>
 <section id="panel" class="screen shade" hidden><div class="card patch"><h2 id="pH"></h2><div id="pB"></div></div></section>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="impact.js"></script>
@@ -139,8 +146,11 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <script src="floors.js"></script>
 <script src="waystone.js"></script>
 <script src="worldmap.js"></script>
+<script src="gear-art.js"></script>
+<script src="menu.js"></script>
 <script src="hero-data.js"></script>
 <script src="hero.js"></script>
+<script src="hero-gear.js"></script>
 <script src="folk-data.js"></script>
 <script src="folk.js"></script>
 <script src="music.js"></script>

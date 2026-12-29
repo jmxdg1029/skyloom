@@ -5,7 +5,7 @@ const CITY = window.CITY; // CITY (city.js) is the starting city. It is joined t
 const CAVES = window.FLOORS; // floors.js: the size of each floor and its hidden boss cave
 const WAY = window.WAYSTONE;
 let stones = [], stone = null, wayT = 0; // stone: the waystone closest to you
-const MAPS = window.SKYMAP; // the full map and the icons on both maps (worldmap.js)
+const MAPS = window.SKYMAP, MENU = window.SKYMENU; // the full map and the icons on both maps (worldmap.js)
 const T = window.THREE, FX = window.IMPACT, BOAR = window.BOAR; // FX (impact.js): sword cuts, hit flashes and the glass shatter, for everyone. // BOAR (boar.js) is the sculpted boar; without it the simple one below is used
 const fail = m => { $('intro').textContent = m; $('play').textContent = 'Unavailable'; };
 const rand = (a = 1, b = 0) => b + Math.random() * (a - b);
@@ -73,7 +73,7 @@ const MOVES = {
   art3: { dur: 1.05, hits: [[.74, 6, 7, 5]], lunge: 6, leap: 4.2, safe: 1, a: [-3.2, 0, 0, .3], b: [-.7, 0, .1, 0], heavy: 1, wave: 6 },
   link: { dur: 1.15, hits: [[.3, 7, 7, 2.2], [.6, 7, 7, 2.2], [.92, 8, 7, 5]], lunge: 1, spin: 2, safe: 1, a: [-1.6, -1.6, -1, 0], b: [-1.6, 1.6, 1, 0], heavy: 1, wave: 8 },
 };
-const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['V', 'first or third person'], ['X', 'put away or draw sword'], ['M', 'full map'], ['N', 'sound'], ['Esc', 'pause']];
+const KEYS = [['W A S D', 'move'], ['Mouse', 'look'], ['Left click', 'slash'], ['Right click or F', 'guard'], ['Space', 'dodge'], ['1 2 3 4', 'skills'], ['R', 'Link Strike'], ['K', 'skill tree'], ['C', 'character'], ['I', 'bag'], ['Tab', 'lock target'], ['Q', 'drink tonic'], ['E', 'interact'], ['V', 'first or third person'], ['X', 'put away or draw sword'], ['M', 'full map'], ['N', 'sound'], ['Esc', 'pause']];
 const keysHTML = KEYS.map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
 $('keys').innerHTML = keysHTML;
 
@@ -1028,7 +1028,7 @@ const art = i => {
 };
 const dodge = () => { if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d && !fp()) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
 const guardOn = v => { if (v && !P.guard && state === 'play' && !P.mv) { if (window.FPV) FPV.sheathe(false, true); P.guard = 1; P.gt = time; } if (!v) P.guard = 0; };
-const tonic = () => { if (state !== 'play') return; if (!S.tonic || P.hp >= maxHp()) return sfx.no(); S.tonic--; const h = Math.round(maxHp() * .45); P.hp = Math.min(maxHp(), P.hp + h); number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); sfx.coin(); store(); };
+const tonic = () => { if (state !== 'play' && !MENU.isOpen) return; if (!S.tonic || P.hp >= maxHp()) return sfx.no(); S.tonic--; const h = Math.round(maxHp() * .45); P.hp = Math.min(maxHp(), P.hp + h); number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); sfx.coin(); store(); };
 const lockOn = () => { if (locked) { locked = false; return; } target = nearest(24); locked = !!target; if (!locked) sfx.no(); };
 const hurt = (d, src) => { // true when the attack is used up
   if (state !== 'play' || P.inv > 0) return false;
@@ -1353,13 +1353,13 @@ const makePost = () => {
   return p;
 };
 const sunV = () => sunV.v || (sunV.v = V()), sunDir = new T.Vector3(.5, .45, .35).normalize(); // where the sun (or moon) stands
-const present = () => { // scene -> bright areas -> two blurs + shafts -> graded frame
-  if (!post) return ren.render(scene, cam); const p = post, G2 = GRADE[S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
-  ren.setRenderTarget(p.main); ren.render(scene, cam); present.info = Object.assign({}, ren.info.render); p.bright.uniforms.t.value = p.main.texture; draw(p.bright, p.a[0]);
+const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; // scene -> bright areas -> two blurs + shafts -> graded frame
+  if (!post) return ren.render(scn, eye); const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
+  ren.setRenderTarget(p.main); ren.render(scn, eye); present.info = Object.assign({}, ren.info.render); p.bright.uniforms.t.value = p.main.texture; draw(p.bright, p.a[0]);
   const bl = (src, l) => { const b = p.blur.uniforms; b.t.value = src.texture; b.d.value.set(1 / l[0].width, 0); draw(p.blur, l[1]); b.t.value = l[1].texture; b.d.value.set(0, 1 / l[0].height); draw(p.blur, l[0]); }; bl(p.a[0], p.a); bl(p.a[0], p.b); bl(p.b[0], p.b);
-  const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam), vis = cave ? 0 : s.z < 1 ? clamp(1.5 - Math.hypot(s.x, s.y) * .55, 0, 1) : 0, f = p.final.uniforms;
+  const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam), vis = cave ? 0 : !view && s.z < 1 ? clamp(1.5 - Math.hypot(s.x, s.y) * .55, 0, 1) : 0, f = p.final.uniforms;
   if (vis > 0) { p.shaft.uniforms.t.value = p.main.texture; p.shaft.uniforms.s.value.set(s.x * .5 + .5, s.y * .5 + .5); draw(p.shaft, p.ray); }
-  f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); f.k.value.set(G2[2], G2[3], .5, vis * .42); f.asp.value = vw / vh; f.foc.value = lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null);
+  f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); f.k.value.set(G2[2], G2[3], .5, vis * .42); f.asp.value = vw / vh; f.foc.value = view ? 0 : lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null);
 };
 
 /* Staged shots. While one plays the world holds its breath; any key or click skips it. */
@@ -1469,9 +1469,12 @@ const render = dt => { if (fp()) { camTick(dt); fx(dt); } else { fx(dt); camTick
 let last = 0, slow = 0, ratio = 1, lite = false;
 const thin = () => { if (!lite) return; if (joined()) { CITY.lite(); if (!cave) sunFor(true); } if (!world.userData.thin) { world.userData.thin = 1; world.userData.grass.forEach(m => { m.count = Math.floor(m.count * .4); }); } };
 const size = () => { vw = innerWidth; vh = innerHeight; ren.setPixelRatio(ratio); ren.setSize(vw, vh, false); if (post) post.size(vw * ratio, vh * ratio); cam.aspect = vw / vh; cam.fov = vw < vh ? 66 : 50; cam.updateProjectionMatrix(); };
+// the hero wears what is equipped. Checked every frame, so the bag, the shops and a loaded game all show at once; each item is only downloaded when it is first worn
+let dressed = ''; const dress = () => { const q = S && S.gear, a = q ? q.ai || 0 : 0, w = q ? q.wi || 0 : 0, k = a + '/' + w; if (k === dressed || !window.HERO_GEAR || !hero || !hero.model) return; dressed = k; (hero.wears = hero.wears || HERO_GEAR(T, hero.model)).wear('a' + a, 'w' + w); };
 const frame = t => {
   requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; let dt = clamp(raw, 0, .05);
   if (raw < .2 && document.visibilityState === 'visible') { slow = lerp(slow, raw, .02); if (slow > .03 && ratio > .7 && time > 4) { ratio = Math.max(.7, ratio * .82); slow = .016; size(); if (ratio < 1 && !lite) { lite = true; thin(); if (post) { post.main.dispose(); post.main.samples = 0; } } } }
+  dress(); if (MENU.isOpen) { time += dt; windU.value = time; MENU.frame(dt); return present(MENU); }
   if (state === 'pause') { if (talking) { time += dt; windU.value = time; talking.pose(0, dt, { look: 0 }); hero.pose(0, dt, {}); tickMotes(dt); } present(); return; }
   if (stop > 0) { stop -= dt; dt *= .06; } else if (cine && cine.k === 'fall') dt *= .45; tick(dt); render(dt);
 };
@@ -1483,13 +1486,18 @@ const unlock = () => { if (document.pointerLockElement) document.exitPointerLock
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 // Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
-const resume = (grab = true) => { talking = null; if (MAPS.isOpen) MAPS.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button>${MUSIC ? `<button data-a="music">Music: ${MUSIC.on ? 'on' : 'off'}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}</div>`); };
+const resume = (grab = true) => { talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button>${MUSIC ? `<button data-a="music">Music: ${MUSIC.on ? 'on' : 'off'}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}</div>`); };
 const useStone = () => { // the first click wakes it, then the list opens. After that the list opens straight away
   if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
 };
 const wayMenu = () => { state = 'pause'; unlock(); guardOn(false); showPanel('Waystone', `<p>${S.way.length > 1 ? 'Choose where to teleport.' : 'Unlock more waystones and you can teleport between them.'}</p>` + ['town', 0, 1, 2, 3].filter(id => id !== 'town' || CITY).map(id => { const has = S.way.includes(id), here = id === wayId(); return `<div class="ware"><div>${wayName(id)}<small>${has ? id === 'town' ? CITY.SUB : `Floor ${id + 1}. ` + ISLES[id].sub : 'Go there and click its waystone to unlock it'}</small></div><button data-a="way-${id}" ${has && !here ? '' : 'disabled'}>${here ? 'You are here' : has ? 'Teleport' : 'Locked'}</button></div>`; }).join('') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Close</button></div>'); };
 const warp = id => { if (!S.way.includes(id) || id === wayId()) return; id === 'town' ? enter(0, true) : enter(id); stone = stones.find(q => q.id === id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
+const openMenu = tab => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; if (window.FPV) { FPV.whole(); FPV.sheathe(false, true); } MENU.show(tab); };
+const useItem = id => { // from the bag: put on a sword or armor, or drink a tonic. True when it worked
+  if (id === 'tonic') { const n = S.tonic; tonic(); return S.tonic < n; } const q = CITY.gearOf(S), i = +id.slice(1), k = id[0]; if (!q[k] || !q[k].includes(i)) return false;
+  q[k + 'i'] = i; k === 'w' ? sfx.parry() : sfx.coin(); P.hp = Math.min(P.hp, maxHp()); party.forEach(c => { c.hp = Math.min(c.hp, maxHp()); }); store(); return true;
+};
 const openMap = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; document.body.classList.add('mapOn'); MAPS.show(); };
 const mapPhoto = (half, N, cx = 0, cz = 0) => { // the map's picture is the real place, photographed once from straight above without people
   const k = new T.OrthographicCamera(-half, half, half, -half, 1, 400), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 }), px = new Uint8Array(N * N * 4), hid = [], hide = o => { if (o && o.visible) { o.visible = false; hid.push(o); } }; k.position.set(cx, 150, cz); k.up.set(0, 0, -1); k.lookAt(cx, 0, cz); see(true); if (!found()) hide(world.userData.mouth);
@@ -1530,7 +1538,7 @@ $('panel').onclick = ev => {
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
   if (a === 'skills') return skillTree(); if (a.startsWith('node')) return skillTree(+a[4], a); if (a.startsWith('learn')) return learn(+a[5]);
   if (a === 'resume') resume(); if (a === 'revive') { enter(S.isle, S.town); resume(); }
-  if (a === 'map') { resume(false); return openMap(); }
+  if (a === 'map') { resume(false); return openMap(); } if (a === 'char' || a === 'bag') { resume(false); return openMenu(a); }
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
   if (a === 'music') ev.target.textContent = 'Music: ' + (MUSIC.toggle() ? 'on' : 'off');
   if (a === 'view') { setFP(!FPV.on); ev.target.textContent = `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
@@ -1543,11 +1551,11 @@ const mute = () => { muted = !muted; if (master) master.gain.value = muted ? 0 :
 const bindInput = () => {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
-    if (MAPS.isOpen) return MAPS.key(e);
+    if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e);
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (/^Digit[1-4]$/.test(k)) art(+k[5] - 1);
-    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyJ: slash, KeyK: () => skillTree(), Escape: pause, KeyP: pause }[k]; f && f();
+    const f = { KeyR: () => art(4), Space: dodge, KeyF: () => guardOn(true), KeyQ: tonic, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyJ: slash, KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') guardOn(false); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; guardOn(false); });
@@ -1590,8 +1598,10 @@ const start = d => {
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
   WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
   MAPS.init({ get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing, small: () => touch || lite, get S() { return S; }, get foes() { return foes; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
+  MENU.init({ T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, meal: 0, q: {} }, party: () => party,
+    face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, link: P.link, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, open: openMenu, close: grab => resume(grab), skills: () => { MENU.hide(); skillTree(); }, map: () => { resume(false); openMap(); } });
   load(d); size(); enter(S.isle, S.town); bindInput(); $('play').disabled = false; $('play').textContent = hasSave ? 'Continue' : 'Start game'; $('fresh').hidden = !hasSave; requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, BOSS, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
+  if (location.hash === '#debug') window.dbg = { T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, art, gain, learn, points, skillTree, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, BOSS, tonic, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
 else { const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ save: hasSave ? S : null })); if (hot && hot.ready) hot.ready(d => start(d || {})); else start((hot && hot.data) || {}); }
