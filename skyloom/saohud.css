@@ -5,7 +5,18 @@
 .sb-plate{fill:rgba(222,230,238,.42)}.sb-plate.num{fill:rgba(44,50,56,.5)}.sb-cut{stroke:rgba(255,255,255,.7);stroke-width:1}.sb-back{fill:rgba(44,50,56,.62)}.sb-lost{fill:rgba(255,255,255,.55)}.sb-line{fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:miter}.sb-line.none{stroke:none}
 .ps text{fill:#fff;font-family:var(--font);paint-order:stroke;stroke:rgba(36,42,48,.55);stroke-width:2px;stroke-linejoin:round}.ps-n{font-size:17px}.ps:not(.me) .ps-n{font-size:20px}.ps-h,.ps-l{font-size:14.5px}
 .ps-s{font-size:11.5px;letter-spacing:.03em}.sb-line.en{stroke-width:1}.ps.tired .sb-line.en{stroke:#ff6a55;stroke-width:2}.ps.tired .ps-s{fill:#ffb3a6}
-.ps.down{opacity:.55}.solo .ps:not(.me){display:none}
+.ps.down{opacity:.55}
+/* Out of stamina: a small plate low in the middle, clear of the block and EXP bars */
+#warn{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:5px 16px 5px 13px;width:max-content;max-width:min(88vw,460px);box-sizing:border-box;text-align:center;text-transform:uppercase;background:rgba(44,50,56,.72);border-bottom:2px solid #ff6a55;color:#fff;font:600 13px/1.2 var(--font);letter-spacing:.1em;text-shadow:0 1px 2px rgba(20,26,32,.8);animation:warn .18s ease-out}
+#warn[hidden],.stroll #warn.stam{display:none}.cine #warn{visibility:hidden}#warn b{font-weight:600}
+#warn svg{flex:none;width:14px;height:12px;fill:#ff6a55}#warn .m{fill:#2c3238}
+@keyframes warn{from{opacity:0;translate:0 6px}}
+@media(prefers-reduced-motion:reduce){#warn{animation:none}}
+@media(max-width:1100px){body:not(.tch) #warn{bottom:150px}}
+@media(max-width:1100px){body:not(.tch):has(#warn:not([hidden])) #say{bottom:190px}}
+.tch #warn{bottom:52px;font-size:12px;padding:4px 12px 4px 10px}
+@media(max-height:500px){body.tch:has(#warn:not([hidden])) #say{bottom:84px}}
+@media(max-width:760px) and (orientation:portrait){.tch #warn{bottom:276px}body.tch:has(#warn:not([hidden])) #say{bottom:314px}}.solo .ps:not(.me){display:none}
 .sao-coins{position:absolute;right:18px;top:176px;display:flex;align-items:center;gap:7px;font-size:16px;color:#fff;text-shadow:0 0 3px rgba(20,26,32,.95),0 1px 3px rgba(20,26,32,.9)}
 .coin{display:block;flex:none;width:18px;height:18px}
 #xp{position:absolute;left:50%;bottom:12px;width:min(620px,60vw);transform:translateX(-50%);display:flex;align-items:center;gap:10px;color:#fff;font-size:14px;line-height:1;white-space:nowrap;text-shadow:0 0 3px rgba(20,26,32,.95),0 1px 3px rgba(20,26,32,.9)}

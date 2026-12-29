@@ -26,8 +26,9 @@ return class {
   constructor({ root = document.body, showParty = true } = {}) {
     this.rows = new Map(); this.calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
     root.insertAdjacentHTML('beforeend', `<section class="sao-hud" id="sao" aria-label="Party and status"><div class="sao-list"></div><div class="sao-coins">${COIN}<span></span></div></section>
+      <div id="warn" role="status" hidden><svg viewBox="0 0 16 14" aria-hidden="true"><path d="M8 0 16 14H0Z"/><path class="m" d="M7.1 4.6h1.8l-.3 4.6H7.400ZM7.1 10.400h1.8v1.8H7.1Z"/></svg><b></b></div>
       <div id="xp" role="img"><b>EXP</b><svg viewBox="-1 -1 502 10" aria-hidden="true"></svg><span></span></div>`);
-    this.list = root.querySelector('.sao-list'); this.coins = root.querySelector('.sao-coins span'); this.xp = root.querySelector('#xp'); this.xpN = this.xp.querySelector('span'); this.xpB = new Bar(this.xp.querySelector('svg'), 'M0 0H500L492 8H0Z', 0, 500, 0, 8, XP); this.toggleParty(showParty);
+    this.list = root.querySelector('.sao-list'); this.coins = root.querySelector('.sao-coins span'); this.xp = root.querySelector('#xp'); this.xpN = this.xp.querySelector('span'); this.xpB = new Bar(this.xp.querySelector('svg'), 'M0 0H500L492 8H0Z', 0, 500, 0, 8, XP); this.toggleParty(showParty); this.plate = root.querySelector('#warn'); this.note = null;
   }
   toggleParty(force) { this.showParty = typeof force === 'boolean' ? force : !this.showParty; this.list.parentNode.classList.toggle('solo', !this.showParty); }
   row(m, mine) {
@@ -40,8 +41,11 @@ return class {
     text(this.coins, members[0].coins.toLocaleString('en-US')); for (const [id, r] of this.rows) if (!members.some(m => m.id === id)) { r.e.remove(); this.rows.delete(id); }
     members.forEach((m, i) => { const r = this.row(m, !i), f = m.hp / m.maxHp; if (this.list.children[i] !== r.e) this.list.insertBefore(r.e, this.list.children[i] || null);
       text(r.n, m.name); r.hp.tint(f > .5 ? GOOD : f > .2 ? HALF : LOW); r.hp.set(f, this.calm); r.e.classList.toggle('down', !!m.down); const label = `${m.name}, level ${m.level}, health ${num(m.hp)} of ${num(m.maxHp)}`; if (r.t !== label) r.e.setAttribute('aria-label', r.t = label);
-      if (!i) { text(r.h, `${num(m.hp)} / ${num(m.maxHp)}`); text(r.l, 'LV ' + m.level); r.en.set(m.en / m.maxEn, this.calm); r.e.classList.toggle('tired', !!m.tired); const sl = `Stamina ${num(m.en)} of ${num(m.maxEn)}`; if (r.sl !== sl) r.e.setAttribute('aria-description', r.sl = sl); } });
+      if (!i) { if (m.winded && !this.spent) this.note = null; this.spent = !!m.winded; this.plateShow(); text(r.h, `${num(m.hp)} / ${num(m.maxHp)}`); text(r.l, 'LV ' + m.level); r.en.set(m.en / m.maxEn, this.calm); r.e.classList.toggle('tired', !!m.tired); const sl = `Stamina ${num(m.en)} of ${num(m.maxEn)}`; if (r.sl !== sl) r.e.setAttribute('aria-description', r.sl = sl); } });
   }
+  /* The small warning low in the middle. warn() shows any short text for a few seconds. The newest message wins: running out of stamina replaces it. */
+  warn(t, seconds = 2) { this.note = { t, until: performance.now() + seconds * 1000 }; this.plateShow(); }
+  plateShow() { const n = this.note && performance.now() < this.note.until ? this.note.t : '', t = n || (this.spent ? 'Out of stamina' : ''), e = this.plate; if (t) text(e.lastChild, t); if (e.hidden === !!t) e.hidden = !t; e.classList.toggle('stam', !n); }
   exp(v, need) { const s = `${v.toLocaleString('en-US')} / ${need.toLocaleString('en-US')}`; if (this.xpN.textContent !== s) { this.xpN.textContent = s; this.xp.setAttribute('aria-label', 'Experience ' + s); } this.xpB.set(v / need, this.calm); }
 };
 })();

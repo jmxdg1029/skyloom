@@ -56,7 +56,7 @@ const SCALE = [1.15, 2.6, 4.6, 7], HURT = [1.1, 1.9, 2.9, 4];
 const EXP = { foe: 4.6, boss: 55 }; // experience for one enemy and for a guardian, multiplied by SCALE. Lower means a longer climb
 // Stamina. base at level 1, plus lvl for each level after it. Every sword swing takes its cost, and so do dodges and skills (a skill's cost is in ARTS).
 // It fills at fill (plus grow for each level) a second, once you have gone wait seconds without spending any. Run out and nothing comes back for dry seconds.
-const STAM = { base: 40, lvl: 10, fill: 8, grow: 3, wait: .9, dry: 3, dodge: 8, cost: { s1: 6, s2: 6, s3: 9 } };
+const STAM = { base: 40, lvl: 10, fill: 8, grow: 3, wait: .9, dry: 2, dodge: 8, cost: { s1: 6, s2: 6, s3: 9 } };
 // The skill tree. You start with none of these: each level gives one point, and a point buys one rank.
 // after: the skills that must be learned first. at: column and row in the tree (drawn on a 3 by 3 grid).
 const ARTS = [
@@ -1049,7 +1049,7 @@ const moveDir = () => {
   return l < .15 ? null : { a: Math.atan2(-Math.sin(yaw) * y + Math.cos(yaw) * x, -Math.cos(yaw) * y - Math.sin(yaw) * x), l: Math.min(1, l) };
 };
 const spent = () => { P.dry = 1; P.rest = STAM.dry; }; // out of breath: the long wait before stamina starts to return
-const winded = () => { if (time < (P.tired || 0)) return; P.tired = time + .9; if (!P.dry) spent(); sfx.no(); if (!P.told) { P.told = 1; say('You are out of stamina. Catch your breath: it takes a while to start coming back.', 3.5); } };
+const winded = () => { if (time < (P.tired || 0)) return; P.tired = time + .9; if (!P.dry) spent(); sfx.no(); };
 // Third person is for walking around and looking at your hero. Fighting only happens through his eyes, and any hit brings you back there
 const strolling = () => !!window.FPV && !FPV.on;
 let toldT = -9; const noFight = () => { if (!strolling()) return false; if (state === 'play' && !cine && time - toldT > 2.5) { toldT = time; say(touch ? 'Tap View to fight. Third person is just for walking.' : 'Press V to fight. Third person is just for walking.', 2.2); } return true; };
@@ -1062,7 +1062,7 @@ const sitDown = () => {
 const riseUp = () => { const s = P.sit; if (!s) return; P.sit = null; if (s.bench && Math.hypot(P.x - s.x, P.z - s.z) < 1.2) { P.x = s.ox; P.z = s.oz; } P.pf = undefined; sfx.step(); };
 const sitOrStand = () => P.sit ? riseUp() : sitDown();
 const startMove = k => {
-  const tire = STAM.cost[k] || 0; if (P.en < tire) { P.queue = 0; return winded(); } P.en -= tire;
+  const tire = STAM.cost[k] || 0; if (P.en < tire) { P.queue = 0; P.nope = time + 1.2; return winded(); } P.en -= tire;
   P.guard = 0; P.mv = MOVES[k]; P.key = k; P.mt = 0; P.done = 0; P.queue = 0; P.tagged = new Set(); trail = [];
   const near2 = k === 'art1' ? 11 : 5.5, e = locked && target ? target : fp() ? inView(near2) : nearest(near2), d = moveDir(); P.aim = e; if (window.FPV) FPV.sheathe(false, true); bared();
   const by = e || fp() ? null : WATCH.infront(d ? d.a : P.face); if (by) P.face = Math.atan2(by.x - P.x, by.z - P.z); else if (e) P.face = Math.atan2(e.x - P.x, e.z - P.z); else if (fp()) P.face = ahead(); else if (d) P.face = d.a;
@@ -1511,7 +1511,7 @@ const bossBar = new window.BOSSBAR($('hud'));
 const hudTick = (dt = 0) => {
   hud.exp(S.xp, need()); if (window.BLOCK) BLOCK.sync(P.guard, dt);
   if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !(FPV.on || inTown() && !FPV.away); txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
-  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'Player', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), tired: time < (P.tired || 0) || (P.dry && P.rest > 0), coins: S.coin },
+  const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'Player', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), tired: time < (P.tired || 0) || (P.dry && P.rest > 0), winded: state === 'play' && (P.en < STAM.cost.s1 || time < (P.nope || 0)), coins: S.coin },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
   const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? boss && !boss.deadT ? [`Defeat ${I.boss.name} again (level ${I.boss.lvl})`, '0 / 1'] : CHESTS && CHESTS.waiting() ? ['Open the treasure chest in the boss chamber', '0 / 1'] : [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
   txt('questT', qt); txt('questN', qn);
