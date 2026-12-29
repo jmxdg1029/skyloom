@@ -1,11 +1,11 @@
 'use strict';
-/* Treasure chests: one waits in every boss chamber once its guardian is beaten. Four looks, one per floor: common, rare, epic, legendary.
+/* Treasure chests: one waits in every boss chamber once its guardian is beaten. Four looks, one per floor.
    This file holds the 3D chest, how it appears and opens, what is inside, the "Open Chest" sign and the reward window.
-   game.js only says where the chamber is and when. S.chests lists the floors whose chest has been emptied. */
+   game.js only says where the chamber is and when. S.chests lists the floors whose chest has been emptied.
+   The gear inside is one roll from the guardian's own pool, see drops.js. Beside an emptied chest you can call the guardian back; beating it again fills the chest. */
 window.CHESTS = (() => {
-const KINDS = ['Common', 'Rare', 'Epic', 'Legendary'];
-// What is inside, per floor. gear: w = weapon, a = armor, numbered as in city.js. Gear you already own turns into its price in coins.
-const LOOT = [{ coin: 120, tonic: 2, gear: 'w2' }, { coin: 280, tonic: 2, gear: 'w3' }, { coin: 550, tonic: 3, gear: 'a6' }, { coin: 1200, tonic: 4, gear: 'w4' }];
+// Coins and tonics per floor, on top of the drop. After the first time: a quarter of the coins and one tonic. A piece you already own turns into its worth in coins.
+const LOOT = [{ coin: 120, tonic: 2 }, { coin: 280, tonic: 2 }, { coin: 550, tonic: 3 }, { coin: 1200, tonic: 4 }], D = window.DROPS;
 const LOOK = [ // panel, metal, inlay (crystal corners), light of the sign and sparks
   { wood: 0xa8653c, metal: 0x666a76, dark: 0x1d1512, glow: 0xffc27a, planks: 1 },
   { wood: 0x3f6bc4, metal: 0xc3cbdb, dark: 0x141a30, glow: 0x9cc8ff, planks: 1 },
@@ -109,8 +109,8 @@ const make = i => {
 };
 const prep = k => { T = k.T; if (mats) return; mats = { metal: skin(paint(512, TEX.metal)), wood: skin(paint(512, TEX.wood)), plain: skin(paint(512, TEX.plain), .46), gem: new T.MeshBasicMaterial({ vertexColors: true }), soft: soft(), beam: beamT() }; };
 // how the model looks at a moment. lid 0 shut to 1 open, shine 0 to 1 the gold light inside
-const pose = (c, { lid = 0, shine = 0, time = 0, cam = null, glow = 1 }) => {
-  c.lid.rotation.x = OPEN * lid; c.pool.visible = c.halo.visible = c.rays.visible = shine > .01; c.pool.material.color.setRGB(2.6, 1.75, .62).multiplyScalar(shine); c.halo.material.opacity = shine * .75; const r = c.rays.children[0].material; r.opacity = shine * (.5 + .08 * Math.sin(time * 5)); c.rays.scale.y = .3 + .7 * shine;
+const pose = (c, { hue = [1, .673, .238], lid = 0, shine = 0, time = 0, cam = null, glow = 1 }) => {
+  c.lid.rotation.x = OPEN * lid; c.pool.visible = c.halo.visible = c.rays.visible = shine > .01; c.pool.material.color.setRGB(...hue).multiplyScalar(2.6 * shine); if (shine > 0) { c.halo.material.color.setRGB(...hue); c.rays.children[0].material.color.setRGB(...hue).multiplyScalar(1.15); } c.halo.material.opacity = shine * .75; const r = c.rays.children[0].material; r.opacity = shine * (.5 + .08 * Math.sin(time * 5)); c.rays.scale.y = .3 + .7 * shine;
   c.aura.visible = glow > .01; c.aura.material.opacity = glow * (.8 + .2 * Math.sin(time * 2.2)); if (cam) { const a = Math.atan2(cam.position.x - c.g.position.x, cam.position.z - c.g.position.z) - c.g.rotation.y; c.aura.rotation.y = c.halo.rotation.y = a; c.aura.position.x = -Math.sin(a) * .75; c.aura.position.z = -Math.cos(a) * .75; }
 };
 
@@ -118,7 +118,7 @@ const pose = (c, { lid = 0, shine = 0, time = 0, cam = null, glow = 1 }) => {
 const AT = [-5.2, 2.4], FACE = .55; // from the middle of the chamber, out of the way of the thread that leads on
 let isle = 0, up = 0, ot = -1, shown = false, item = null, shards = null, lamp = null, el = null, won = null, windowOn = false, shut = 0, dummy = null, sparkT = 0;
 const taken = () => K.S.chests.includes(isle), beaten = () => K.S.open > isle, here = () => K.cave() && shown;
-const load = S => { S.chests = (Array.isArray(S.chests) ? S.chests : []).filter((q, i, l) => LOOT[q] && l.indexOf(q) === i); };
+const load = S => { S.chests = (Array.isArray(S.chests) ? S.chests : []).filter((q, i, l) => LOOT[q] && l.indexOf(q) === i); S.wins = [0, 1, 2, 3].map(i => Math.max(0, Math.floor(+(S.wins || [])[i]) || 0)); };
 const init = k => {
   K = k; prep(k); dummy = new T.Object3D(); lamp = new T.PointLight(0xffc860, 0, 7, 1.5); lamp.visible = false; k.scene.add(lamp);
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, .1, 0, -.07, -.05, 0, .08, -.06, 0], 3)); shards = new T.InstancedMesh(g, light(0x8fdcff, 1.7), 90); shards.frustumCulled = false; shards.visible = false; k.scene.add(shards);
@@ -127,14 +127,25 @@ const init = k => {
 };
 const place = i => { // on arriving at a floor: the model is made while the loading screen is up
   if (now) K.scene.remove(now.g); isle = i; now = make(i); now.g.position.set(K.ARENA.x + AT[0], 0, K.ARENA.z + AT[1]); now.g.rotation.y = FACE; K.scene.add(now.g); shown = beaten(); up = 9; ot = shown && taken() ? 99 : -1; shut = 0; won = null; item.visible = shards.visible = false;
-  now.ghosts.forEach(q => { q.visible = false; }); const src = (window.GEAR_ART || {})[LOOT[i].gear]; if (src) { const im = new Image(); im.onload = () => { if (item.material.map) item.material.map.dispose(); const x = item.material.map = new T.Texture(im); x.encoding = T.sRGBEncoding; x.needsUpdate = true; item.material.needsUpdate = true; }; im.src = src; }
+  now.ghosts.forEach(q => { q.visible = false; }); hue = GOLD; settle();
+};
+const GOLD = [1, .673, .238]; let hue = GOLD; // the color of the light inside
+const rise = id => { const src = (window.GEAR_ART || {})[id], c = new T.Color(D.RARITY[D.rarity(id)].glow).convertSRGBToLinear(), m = Math.max(c.r, c.g, c.b); hue = D.rarity(id) ? [c.r / m, c.g / m, c.b / m] : GOLD; // what floats up out of the chest
+  if (src) { const im = new Image(); im.onload = () => { if (item.material.map) item.material.map.dispose(); const x = item.material.map = new T.Texture(im); x.encoding = T.sRGBEncoding; x.needsUpdate = true; item.material.needsUpdate = true; }; im.src = src; }
+};
+const settle = () => {
   now.body.visible = shown; now.g.visible = false; lamp.position.set(now.g.position.x, 1.3, now.g.position.z);
 };
 const spot = () => now.g.position;
 const push = (o, rad) => { if (!now || !shown) return; const q = spot(), dx = o.x - q.x, dz = o.z - q.z, d = Math.hypot(dx, dz), m = .86 + rad; if (d < m && d > .001) { o.x = q.x + dx / d * m; o.z = q.z + dz / d * m; } };
-const near = () => here() && up > 1.4 && ot < 0 && Math.hypot(K.P.x - spot().x, K.P.z - spot().z) < 2.7;
+const empty = () => ot >= 0 && !windowOn && (won ? shut > .9 : ot > 90) && !K.boss();
+const near = () => here() && up > 1.4 && (ot < 0 || empty()) && Math.hypot(K.P.x - spot().x, K.P.z - spot().z) < 2.7;
 const chime = (l, gap, v = .1) => l.forEach((f, i) => { K.tone(f, .9, 'sine', v, f, i * gap); K.tone(f * 2, .5, 'triangle', v * .35, f * 2, i * gap); });
 const appear = () => { up = 0; shown = true; now.g.visible = true; now.body.visible = false; chime([523, 659, 784, 1047, 1319], .13, .07); K.noise(1.1, 3200, .06, .6); if (Math.hypot(K.P.x - spot().x, K.P.z - spot().z) < 30) K.play('chestUp', { x: spot().x, z: spot().z, tall: 1.3 }, 2.5); };
+const spark = () => won && won.id ? D.RARITY[won.r].glow : 0xffd873;
+const fanfare = () => { // the rarer, the louder
+  const r = won ? won.r : 0, q = spot(); if (r < 2) return; const c = D.RARITY[r].glow; for (let i = 0; i < r - 1; i++) K.burst(q.x, 1.1, q.z, 26, c, 7 + i * 2, .055, 5); chime([1047, 1319, 1568, 2093, 2637].slice(0, r), .11, .1); if (r > 3) { K.sfx.level(); chime([523, 659, 784, 1047, 1319, 1568, 2093], .16, .12); K.noise(1.6, 2600, .09, 1.2); }
+};
 const tick = dt => {
   if (!now) return; t += dt; const cv = K.cave(); if (!shown && cv && beaten() && !K.boss() && K.state() === 'play') appear(); now.g.visible = cv && shown; if (!now.g.visible) { lamp.visible = item.visible = shards.visible = false; return; }
   const q = spot(), L = now.L; up += dt; if (ot >= 0) ot += dt; if (won && !windowOn && ot > 2.4) shut += dt;
@@ -144,19 +155,19 @@ const tick = dt => {
   if (u < .75) { now.body.visible = u > .15; now.body.children.concat(now.lid.children).forEach(o => { if (o !== now.lid && !now.ghosts.includes(o)) o.userData.hid === undefined && (o.userData.hid = o.visible, o.visible = false); }); } else now.body.children.concat(now.lid.children).forEach(o => { if (o.userData.hid !== undefined) { o.visible = o.userData.hid; delete o.userData.hid; } });
   // opening: it rattles, the lid swings up, light comes out and the best thing inside rises
   let lid = 0, shine = 0; if (ot >= 0) { lid = ot > 9 ? 1 : ot < .4 ? 0 : back(clamp((ot - .4) / .62)); shine = ot > 90 ? 0 : ease(clamp((ot - .42) / .5)) * (1 - ease(clamp(shut / .9))); const rat = ot < .4 ? Math.sin(ot * 62) * .028 * Math.sin(ot / .4 * Math.PI) : 0; now.body.rotation.z = rat; now.body.position.y = Math.abs(rat) * .6; if (ot < .4) lid = Math.abs(rat) * .7; }
-  if (ot >= .4 && ot - dt < .4) { K.noise(.22, 700, .4); K.tone(160, .3, 'triangle', .3, 70); } if (ot >= .62 && ot - dt < .62) { chime([784, 988, 1175, 1568], .09, .1); K.burst(q.x, 1, q.z, 46, 0xffd873, 6, .08, 4.5); }
-  pose(now, { lid, shine, time: t, cam: K.cam, glow: u < .75 ? 0 : ot >= 0 ? L.fine ? .5 * (1 - lid * .6) : 0 : Math.min(1, (u - .75) * 2) });
-  if (shine > .3 && (sparkT -= dt) < 0) { sparkT = .07; K.burst(q.x + (Math.random() - .5) * .9, .85, q.z + (Math.random() - .5) * .5, 1, 0xffd873, .7, .045, 3.6); } else if (L.fine && ot < 0 && u > 2 && Math.random() < dt * 5) K.burst(q.x + (Math.random() - .5) * 1.8, .2 + Math.random(), q.z + (Math.random() - .5) * 1.3, 1, 0x7fd0ff, .3, .035, 2.4);
-  const r = won && won.gear ? out(clamp((ot - .75) / .9)) * (1 - ease(clamp(shut / .5))) : 0; item.visible = r > .01 && !!item.material.map; if (item.visible) { item.position.set(q.x, .75 + r * .95 + Math.sin(t * 2.1) * .03, q.z); item.scale.setScalar(.25 + r * .75); item.material.opacity = Math.min(1, r * 1.6); const c = K.cam.position; item.rotation.y = Math.atan2(c.x - q.x, c.z - q.z); }
-  lamp.visible = true; lamp.intensity = shine * 1.5 + (L.fine && ot < 0 && u > .75 ? .4 : 0); lamp.color.set(shine > .02 ? 0xffc860 : 0x6fc4ff);
+  if (ot >= .4 && ot - dt < .4) { K.noise(.22, 700, .4); K.tone(160, .3, 'triangle', .3, 70); } if (ot >= .62 && ot - dt < .62) { chime([784, 988, 1175, 1568], .09, .1); K.burst(q.x, 1, q.z, 46, spark(), 6, .08, 4.5); fanfare(); }
+  pose(now, { hue, lid, shine, time: t, cam: K.cam, glow: u < .75 ? 0 : ot >= 0 ? L.fine ? .5 * (1 - lid * .6) : 0 : Math.min(1, (u - .75) * 2) });
+  if (shine > .3 && (sparkT -= dt) < 0) { sparkT = .07; K.burst(q.x + (Math.random() - .5) * .9, .85, q.z + (Math.random() - .5) * .5, 1, spark(), .7, .045, 3.6); } else if (L.fine && ot < 0 && u > 2 && Math.random() < dt * 5) K.burst(q.x + (Math.random() - .5) * 1.8, .2 + Math.random(), q.z + (Math.random() - .5) * 1.3, 1, 0x7fd0ff, .3, .035, 2.4);
+  const r = won ? out(clamp((ot - .75) / .9)) * (1 - ease(clamp(shut / .5))) : 0; item.visible = r > .01 && !!item.material.map; if (item.visible) { item.position.set(q.x, .75 + r * .95 + Math.sin(t * 2.1) * .03, q.z); item.scale.setScalar(.25 + r * .75); item.material.opacity = Math.min(1, r * 1.6); const c = K.cam.position; item.rotation.y = Math.atan2(c.x - q.x, c.z - q.z); }
+  lamp.visible = true; lamp.intensity = shine * 1.5 + (L.fine && ot < 0 && u > .75 ? .4 : 0); shine > .02 ? lamp.color.setRGB(...hue) : lamp.color.set(0x6fc4ff);
 };
 const frameShot = (c, p, shot, aim, w, h) => { // the camera for both moments. Leaves room for the reward window beside the chest, or below it on a tall screen
   const q = spot(), e = ease(p), tall = w < h, a = FACE + (c.k === 'chestUp' ? lerp(.75, .4, e) : lerp(.62, .46, e)), d = (c.k === 'chestUp' ? lerp(6.4, 5.2, e) : lerp(5.6, 5, e)) * (tall ? 1.15 : 1), side = c.k === 'chestUp' || tall ? 0 : lerp(.2, .72, e);
   shot.set(q.x + Math.sin(a) * d, lerp(2.1, 2.25, e), q.z + Math.cos(a) * d); aim.set(q.x + Math.cos(a) * side, tall && c.k === 'chest' ? lerp(.8, -.1, e) : .95, q.z - Math.sin(a) * side); shot.x += Math.cos(a) * side; shot.z -= Math.sin(a) * side;
 };
 const open = () => {
-  if (!near()) return; const S = K.S, B = LOOT[isle], g = K.gear(), k = B.gear[0], n = +B.gear.slice(1), it = (k === 'w' ? K.WEAPONS : K.ARMOR)[n], has = g[k].includes(n), room = Math.max(0, 9 - S.tonic), tonic = Math.min(B.tonic, room), spare = (B.tonic - tonic) * 15;
-  won = { coin: B.coin + spare + (has ? it.cost : 0), tonic, spare: B.tonic - tonic, gear: has ? null : B.gear, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
+  if (!near()) return; if (ot >= 0) return ask(); const S = K.S, first = !S.wins[isle], B = first ? LOOT[isle] : { coin: Math.round(LOOT[isle].coin / 4), tonic: 1 }, g = K.gear(), id = D.drop(isle, api.rnd || Math.random), k = id[0], n = +id.slice(1), it = D.item(id), has = g[k].includes(n), room = Math.max(0, 9 - S.tonic), tonic = Math.min(B.tonic, room), spare = (B.tonic - tonic) * 15; rise(id); S.wins[isle]++;
+  won = { id, r: D.rarity(id), coin: B.coin + spare + (has ? it.cost : 0), tonic, spare: B.tonic - tonic, gear: has ? null : id, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
   S.chests.push(isle); S.coin += won.coin; S.tonic += tonic; if (!has) g[k].push(n); K.store(); // kept from the first moment, whatever happens to the page after
   ot = 0; shut = 0; el.p.hidden = true; const q = spot(); K.stand(q.x, q.z, FACE); K.play('chest', { x: q.x, z: q.z, tall: 1.3 }, 2.5, () => { ot = Math.max(ot, 2.5); show(); });
 };
@@ -172,24 +183,31 @@ const dom = () => {
 #chL>div::before,#chL>div::after{content:"";position:absolute;left:-1px;right:-1px;height:9px;pointer-events:none;--k:linear-gradient(#fff,#fff);background:linear-gradient(135deg,#dff2ff 6px,transparent 6.5px) 0 0/9px 9px no-repeat,linear-gradient(225deg,#dff2ff 6px,transparent 6.5px) 100% 0/9px 9px no-repeat}#chL>div::before{top:-1px}#chL>div::after{bottom:-1px;transform:scaleY(-1)}
 #chL h2{padding:18px 24px 0;font-size:27px;font-weight:500}#chL h2+p{display:flex;align-items:baseline;gap:9px;margin:3px 24px 0;padding-bottom:13px;font-size:16px;color:#d5e6fa;border-bottom:1px solid rgba(214,234,255,.7)}#chL h2+p b{font-weight:600;color:var(--k)}
 #chL ul{margin:0;padding:4px 0;list-style:none}#chL li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:14px;align-items:center;margin:0 24px;padding:9px 0;font-size:19px;line-height:1.25;border-top:1px solid rgba(190,216,250,.28)}#chL li:first-child{border-top:0}#chL li.top{margin:8px 12px;padding:9px 12px;border:1px solid #9be3ff;background:linear-gradient(90deg,rgba(74,160,240,.75),rgba(54,120,205,.55));box-shadow:0 0 12px rgba(80,190,255,.45)}#chL .pic{display:block;width:54px;height:54px;object-fit:contain}#chL li>svg.pic{padding:7px}#chL small{display:block;font-size:15px;color:#d5e6fa}#chL li>b{font-weight:500;font-size:20px;font-variant-numeric:tabular-nums}
+#chL .rar{font-weight:600}#chL>.ask{width:min(620px,100%)}#chL table{width:calc(100% - 48px);margin:8px 24px 12px;border-collapse:collapse;text-align:left;font-size:17px;line-height:1.2}#chL tr+tr>*{border-top:1px solid rgba(190,216,250,.28)}#chL th,#chL td{padding:7px 10px 7px 0;font-weight:400;color:var(--k);vertical-align:top}#chL th{width:104px;font-weight:600}#chL .hd>*{font-weight:600;color:#fff}#chL th small,#chL td small{font-weight:400;font-size:14px}
 #chL footer{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:flex-end;padding:12px 18px;background:rgba(14,28,58,.5);border-top:1px solid rgba(214,234,255,.5)}#chL footer button{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;font-size:18px;color:#fff;border:0;border-image:none;background:none}#chL footer button:hover{background:rgba(120,190,255,.28)}
 @media(max-aspect-ratio:1/1){#chL{align-items:end;justify-items:center;padding:16px}#chL li{padding:6px 0}#chL .pic{width:46px;height:46px}}@media(max-height:460px){#chL{padding:8px max(16px,env(safe-area-inset-right))}#chL h2{padding-top:9px;font-size:21px}#chL h2+p{padding-bottom:7px}#chL li{padding:4px 0;font-size:17px}#chL li.top{margin:4px 12px;padding:4px 12px}#chL .pic{width:38px;height:38px}#chL li{grid-template-columns:38px minmax(0,1fr) auto}#chL footer{padding:4px 12px}}`; document.head.append(css);
   const p = document.createElement('div'); p.id = 'chP'; p.hidden = true; p.innerHTML = `<svg aria-hidden="true"><path class="v"/><path class="l"/><circle r="4"/></svg><button>${key('E')}<span>Open Chest</span></button>`; document.getElementById('hud').append(p); const l = document.createElement('section'); l.id = 'chL'; l.hidden = true; l.setAttribute('role', 'dialog'); l.setAttribute('aria-label', 'Treasure chest'); document.body.append(l);
-  el = { p, l, b: p.querySelector('button'), v: p.querySelector('.v'), line: p.querySelector('.l'), c: p.querySelector('circle') }; el.b.onclick = () => K.interact(); l.onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.a === 'equip' ? equip() : close(); };
+  el = { p, l, t: p.querySelector('button span'), b: p.querySelector('button'), v: p.querySelector('.v'), line: p.querySelector('.l'), c: p.querySelector('circle') }; el.b.onclick = () => K.interact(); l.onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.a === 'fight' ? fight() : b.dataset.a === 'equip' ? equip() : close(); };
 };
 const hud = (on, w, h) => { // the sign hangs beside the chest, joined to it by a thin line
-  el.p.hidden = !on; if (!on) return; const v = hud.v || (hud.v = new T.Vector3()), q = spot(); v.set(q.x + Math.sin(FACE) * .55, .8, q.z + Math.cos(FACE) * .55).project(K.cam); if (window.FPV) FPV.unbend(v); const off = v.z > 1, sm = w < 700, bw = el.b.offsetWidth, bh = el.b.offsetHeight, x = off ? w / 2 : clamp((v.x + 1) * w / 2, 24, w - 24), y = off ? h * .6 : clamp((1 - v.y) * h / 2, 90, h - 60);
+  el.p.hidden = !on; if (!on) return; const word = ot < 0 ? 'Open Chest' : 'Fight Again'; if (el.t.textContent !== word) el.t.textContent = word; const v = hud.v || (hud.v = new T.Vector3()), q = spot(); v.set(q.x + Math.sin(FACE) * .55, .8, q.z + Math.cos(FACE) * .55).project(K.cam); if (window.FPV) FPV.unbend(v); const off = v.z > 1, sm = w < 700, bw = el.b.offsetWidth, bh = el.b.offsetHeight, x = off ? w / 2 : clamp((v.x + 1) * w / 2, 24, w - 24), y = off ? h * .6 : clamp((1 - v.y) * h / 2, 90, h - 60);
   let bx = x + (sm ? 40 : 128), s = 1; if (bx + bw > w - 16) { s = -1; bx = x - (sm ? 40 : 128) - bw; } bx = clamp(bx, 12, w - bw - 12); const by = clamp(y - (sm ? 96 : 84), 70, h - bh - 170), ex = s > 0 ? bx : bx + bw, ey = by + bh / 2; el.b.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
   const mx = ex - s * Math.min(34, Math.abs(ex - x) * .4); el.line.setAttribute('d', off ? '' : `M${x} ${y}L${mx} ${ey}H${ex - s * 4}`); el.v.setAttribute('d', off ? '' : `M${x} ${y - 46}V${y + 38}`); el.c.setAttribute('cx', x); el.c.setAttribute('cy', y); el.c.style.display = off ? 'none' : '';
 };
 const about = (k, a) => k === 'w' ? `+${a.atk} attack` : [a.def && `Takes ${Math.round(a.def * 100)}% off every hit`, a.hp && `+${a.hp} health`].filter(Boolean).join(', ');
 const show = () => {
-  const w = won, kind = KINDS[isle], rows = [], tint = ['#ffc99a', '#a9d0ff', '#ffb0a8', '#ffe08a'][isle]; if (w.gear) rows.push(`<li class="top">${pic(w.gear)}<span>${w.it.name}<small>${about(w.k, w.it)}</small></span><b></b></li>`);
+  const w = won, q = D.RARITY[w.r], rows = [`<li class="top" style="border-color:${q.tint};box-shadow:0 0 14px ${q.tint}66">${pic(w.id)}<span><span style="color:${q.tint}">${w.it.name}</span><small>${D.tag(w.id, 1)} ${w.k === 'w' ? 'weapon' : 'armor, ' + D.SETS[isle]}. ${about(w.k, w.it)}</small></span><b></b></li>`];
   rows.push(`<li>${COIN}<span>Coins${w.had ? `<small>Includes ${w.it.cost} for the ${w.had}, which you already own</small>` : ''}</span><b>+${w.coin.toLocaleString('en-US')}</b></li>`); if (w.tonic) rows.push(`<li>${pic('tonic')}<span>Tonic<small>Restores nearly half your health</small></span><b>+${w.tonic}</b></li>`);
-  el.l.innerHTML = `<div><h2>Treasure Chest</h2><p><b style="--k:${tint}">${kind}</b><span>Left behind by ${K.boss1(isle)}</span></p><ul>${rows.join('')}</ul><footer>${w.gear ? `<button data-a="equip">${key('E')}Equip and close</button>` : ''}<button data-a="close">${key(w.gear ? 'Esc' : 'E')}${w.gear ? 'Keep in bag' : 'Close'}</button></footer></div>`; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); const b = el.l.querySelector('button'); b && b.focus({ preventScroll: true });
+  el.l.innerHTML = `<div><h2>Treasure Chest</h2><p><b style="--k:${q.tint}">${q.name}</b><span style="flex:1">${D.rate(w.r)} drop from ${K.boss1(isle)}</span></p><ul>${rows.join('')}</ul><footer>${w.gear ? `<button data-a="equip">${key('E')}Equip and close</button>` : ''}<button data-a="close">${key(w.gear ? 'Esc' : 'E')}${w.gear ? 'Keep in bag' : 'Close'}</button></footer></div>`; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); const b = el.l.querySelector('button'); b && b.focus({ preventScroll: true });
 };
-const close = (grab = true) => { if (!windowOn) return; windowOn = false; el.l.hidden = true; document.body.classList.remove('chOn'); K.resume(grab); };
+// beside an emptied chest: what this guardian can drop, and calling it back
+let asking = false;
+const ask = () => { const g = K.gear(), name = K.boss1(isle), li = D.pool(isle).map(({ r, ids }) => { const q = D.RARITY[r]; return `<tr style="--k:${q.tint}"><th>${q.name}<small>${D.rate(r)}</small></th>${ids.map(id => { const has = g[id[0]].includes(+id.slice(1)); return `<td>${r === 5 && !has ? '???' : D.item(id).name}${has ? '<small>In your bag</small>' : ''}</td>`; }).join('')}</tr>`; }).join('');
+  el.l.innerHTML = `<div class="ask"><h2>Fight again?</h2><p><span>Beat ${name} once more to refill the chest. It holds one of these each time.</span></p><table><tr class="hd"><th>Chance</th><td>Weapon</td><td>${D.SETS[isle]}</td></tr>${li}</table><footer><button data-a="fight">${key('E')}Fight again</button><button data-a="close">${key('Esc')}Not now</button></footer></div>`; asking = true; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); el.l.querySelector('button').focus({ preventScroll: true }); };
+const hide = () => { shown = false; won = null; ot = -1; shut = 0; item.visible = false; el.p.hidden = true; settle(); }; // the guardian is back, so the chest goes
+const fight = () => { close(); K.again(); };
+const close = (grab = true) => { if (!windowOn) return; windowOn = asking = false; el.l.hidden = true; document.body.classList.remove('chOn'); K.resume(grab); };
 const equip = () => { if (won && won.gear) K.use(won.gear); close(); };
-const key2 = e => { if (e.repeat) return; if (e.code === 'KeyE') { e.preventDefault(); won && won.gear ? equip() : close(); } else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); close(e.code !== 'Escape'); } };
-return { KINDS, LOOT, LOOK, SIZE, prep, make, pose, init, load, place, push, near, tick, open, hud, shot: frameShot, key: key2, close, waiting: () => !!now && beaten() && !taken(), get isOpen() { return windowOn; }, get at() { return now && spot(); }, get dbg() { return { up, ot, shown, won, shut }; } };
+const key2 = e => { if (e.repeat) return; if (e.code === 'KeyE') { e.preventDefault(); if (asking) return fight(); won && won.gear ? equip() : close(); } else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); close(e.code !== 'Escape'); } };
+const api = { hide, refill: i => { K.S.chests = K.S.chests.filter(q => q !== i); }, LOOT, LOOK, SIZE, prep, make, pose, init, load, place, push, near, tick, open, hud, shot: frameShot, key: key2, close, waiting: () => !!now && beaten() && !taken(), get isOpen() { return windowOn; }, get at() { return now && spot(); }, get dbg() { return { up, ot, shown, won, shut, asking }; } }; return api;
 })();

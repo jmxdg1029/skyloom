@@ -52,3 +52,5 @@
 #cmenu #cmS button{bottom:auto;top:calc(50% - 23px)}#cmPrev{left:0}#cmNext{left:auto;right:0}}
 @media(max-width:560px){#bagB{right:32px;top:100px}}
 @media(prefers-reduced-motion:reduce){#cmL,#cmR{animation:none}}
+/* rarity: the word and a colored edge, see drops.js */
+#cmenu .rar{font-weight:600}#cmenu .eq span>span{display:inline;padding:0}#cmenu button.slot.rare::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--r)}#cmenu button.slot.rare{outline:2px solid var(--r);outline-offset:-2px}

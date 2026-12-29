@@ -16,8 +16,8 @@ const sign = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGN[k]}</svg>`
 /* ---------- What you own ---------- */
 const armorInfo = a => [a.def && `Takes ${pct(a.def)} off every hit`, a.hp && `+${a.hp} health`, a.en && `stamina returns ${pct(a.en)} faster`].filter(Boolean).join(', ') || 'No protection';
 const items = () => { const g = K.gear(), S = K.S, l = [];
-  g.w.slice().sort((a, b) => b - a).forEach(i => { const w = K.WEAPONS[i]; l.push({ id: 'w' + i, kind: 'w', type: 'Weapon', name: w.name + (S.blade ? ' +' + S.blade : ''), pic: img('w' + i), on: g.wi === i, info: i ? `+${w.atk} attack` : 'The sword you arrived with', gear: w }); });
-  g.a.slice().sort((a, b) => b - a).forEach(i => { const a = K.ARMOR[i]; l.push({ id: 'a' + i, kind: 'a', type: 'Armor', name: a.name, pic: img('a' + i), on: g.ai === i, info: armorInfo(a), gear: a }); });
+  g.w.slice().sort(DROPS.sort(K.WEAPONS)).forEach(i => { const w = K.WEAPONS[i]; l.push({ id: 'w' + i, kind: 'w', type: 'Weapon', name: w.name + (S.blade ? ' +' + S.blade : ''), pic: img('w' + i), on: g.wi === i, info: i ? `+${w.atk} attack` : 'The sword you arrived with', gear: w }); });
+  g.a.slice().sort(DROPS.sort(K.ARMOR)).forEach(i => { const a = K.ARMOR[i]; l.push({ id: 'a' + i, kind: 'a', type: 'Armor', name: a.name, pic: img('a' + i), on: g.ai === i, info: armorInfo(a), gear: a }); });
   if (S.tonic) l.push({ id: 'tonic', kind: 's', type: 'Supply', name: 'Tonic', pic: img('tonic'), n: S.tonic, info: 'Restores nearly half your health. You can carry 9' });
   if (g.q.loaf === 1) l.push({ id: 'loaf', kind: 's', type: 'Quest item', name: "Nan's loaf", pic: img('loaf'), info: 'For Old Pell, in the garden west of the plaza' });
   return l; };
@@ -28,10 +28,11 @@ const pane = (t, body, side = '', foot = '') => `<h2><span>${t}</span>${side}</h
 const line = (k, v, note = '') => `<div class="st"><dt>${k}${note ? `<small>${note}</small>` : ''}</dt><dd>${v}</dd></div>`;
 const meter = (k, v, max, cls) => `<div class="mt ${cls}"><span>${k}</span><b>${num(v)} / ${num(max)}</b><div><i style="width:${Math.max(0, Math.min(100, v / max * 100)).toFixed(1)}%"></i></div></div>`;
 const head = (face, name, sub) => `<div class="who">${face ? `<img alt="" src="${face}">` : '<span class="unk" aria-hidden="true">?</span>'}<div><h3>${name}</h3><p>${sub}</p></div></div>`;
-const slot = (a, label, name, info, pic) => `<button class="eq" data-a="${a}">${pic}<span><small>${label}</small>${name}<small>${info}</small></span></button>`;
+const rar = id => /^[wa]\d/.test(id) ? DROPS.RARITY[DROPS.rarity(id)].ink : ''; // the color of a piece's rarity
+const slot = (a, label, name, info, pic, id) => `<button class="eq" data-a="${a}">${pic}<span><small>${label}, ${DROPS.tag(id)}</small><span style="color:${rar(id)}">${name}</span><small>${info}</small></span></button>`;
 
 const charView = () => { const S = K.S, g = K.gear(), v = K.stats(), w = K.WEAPONS[g.wi], a = K.ARMOR[g.ai], pts = K.points();
-  const L = pane('Equipment', slot('kind-a', 'Armor', a.name, armorInfo(a), img('a' + g.ai)) + slot('kind-w', 'Weapon', w.name + (S.blade ? ' +' + S.blade : ''), w.atk ? `+${w.atk} attack` : 'The sword you arrived with', img('w' + g.wi))
+  const L = pane('Equipment', slot('kind-a', 'Armor', a.name, armorInfo(a), img('a' + g.ai), 'a' + g.ai) + slot('kind-w', 'Weapon', w.name + (S.blade ? ' +' + S.blade : ''), w.atk ? `+${w.atk} attack` : 'The sword you arrived with', img('w' + g.wi), 'w' + g.wi)
     + `<div class="eq">${img('hone')}<span><small>Honing</small>${S.blade ? 'Blade +' + S.blade : 'Not honed yet'}<small>${S.blade ? `+${S.blade * 6} attack` : 'The blacksmith in Loomhaven can hone your sword'}</small></span></div>`
     + `<div class="eq${g.meal ? '' : ' none'}">${img('meal')}<span><small>Meal</small>${g.meal ? 'Well fed' : 'Nothing eaten'}<small>${g.meal ? '+20 health until you next fall' : 'Eat at the inn or bakery for +20 health'}</small></span></div>`, coins());
   const R = pane('Status', head(K.face('hero'), 'You', `Level ${S.lvl}`) + meter('Experience', S.xp, K.need(), 'xp') + meter('Health', v.hp, v.maxHp, 'hp') + meter('Stamina', v.en, v.maxEn, 'en') + meter('Link gauge', v.link, 100, 'lk')
@@ -41,7 +42,7 @@ const charView = () => { const S = K.S, g = K.gear(), v = K.stats(), w = K.WEAPO
   return [L, R]; };
 
 const bagView = () => { const all = items(), l = all.filter(i => kind === 'all' || i.kind === kind), S = K.S; let it = l.find(i => i.id === pick) || l[0]; pick = it ? it.id : '';
-  const L = pane('Items', `<div class="chips" role="group" aria-label="Show">${KINDS.map(([k, t]) => `<button data-a="kind-${k}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><div class="grid">${l.map(i => `<button class="slot${i.on ? ' on' : ''}" data-a="item-${i.id}" aria-pressed="${i === it}" aria-label="${i.name}${i.n ? ', ' + i.n : ''}${i.on ? ', equipped' : ''}" title="${i.name}">${i.pic}${i.n ? `<b>${i.n}</b>` : ''}${i.on ? '<em>E</em>' : ''}</button>`).join('')}${'<span class="slot"></span>'.repeat(Math.max(0, SLOTS - l.length))}</div>`, coins());
+  const L = pane('Items', `<div class="chips" role="group" aria-label="Show">${KINDS.map(([k, t]) => `<button data-a="kind-${k}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><div class="grid">${l.map(i => `<button class="slot${i.on ? ' on' : ''}${i.gear ? ' rare' : ''}"${i.gear ? ` style="--r:${rar(i.id)}"` : ''} data-a="item-${i.id}" aria-pressed="${i === it}" aria-label="${i.name}${i.gear ? ', ' + DROPS.RARITY[DROPS.rarity(i.id)].name : ''}${i.n ? ', ' + i.n : ''}${i.on ? ', equipped' : ''}" title="${i.name}">${i.pic}${i.n ? `<b>${i.n}</b>` : ''}${i.on ? '<em>E</em>' : ''}</button>`).join('')}${'<span class="slot"></span>'.repeat(Math.max(0, SLOTS - l.length))}</div>`, coins());
   if (!it) return [L, pane('Items', `<p class="dim">Nothing here yet. The shops east of the clock tower sell weapons, armor and tonics.</p>`)];
   const g = K.gear(), v = K.stats(); let cmp = '', b = '';
   const d = (k, a, z, f = num) => a === z ? line(k, f(z)) : line(k, `${f(a)} <span class="to">to</span> <span class="${z > a ? 'up' : 'dn'}">${f(z)}</span>`);
@@ -49,7 +50,7 @@ const bagView = () => { const all = items(), l = all.filter(i => kind === 'all' 
   if (it.kind === 'a') { const c = K.ARMOR[g.ai], n = it.gear; cmp = d('Protection', c.def, n.def, pct) + d('Maximum health', v.maxHp, v.maxHp - c.hp + n.hp) + d('Stamina per second', v.enRate(c.en), v.enRate(n.en), one); }
   if (it.id === 'tonic') cmp = line('Health', `${num(v.hp)} / ${num(v.maxHp)}`);
   if (it.gear) b = btn('use-' + it.id, `<i>${it.on ? 'E' : ''}</i>${it.on ? 'Equipped' : 'Equip'}`, !it.on, !it.on); else if (it.id === 'tonic') b = btn('use-tonic', `<i></i>${v.hp >= v.maxHp ? 'Health is full' : 'Drink one'}`, 1, v.hp < v.maxHp);
-  return [L, pane(it.name, `<div class="big">${it.pic}</div><p class="kind">${it.type}${it.n ? `, you have ${it.n}` : ''}</p><p>${it.info}.</p>${cmp ? `<dl>${cmp}</dl>` : ''}`, '', b)]; };
+  return [L, pane(it.gear ? `<b style="font-weight:inherit;color:${rar(it.id)}">${it.name}</b>` : it.name, `<div class="big">${it.pic}</div><p class="kind">${it.gear ? DROPS.tag(it.id) + ' ' + it.type.toLowerCase() : it.type}${it.gear && it.gear.drop ? it.kind === 'a' ? `, ${DROPS.SETS[it.gear.floor]}` : `, dropped by ${K.ISLES[it.gear.floor].boss.name}` : ''}${it.n ? `, you have ${it.n}` : ''}</p><p>${it.info}.</p>${cmp ? `<dl>${cmp}</dl>` : ''}`, '', b)]; };
 
 const WEAPON = { sword: ['Sword', 'Quick three-cut combos up close'], spear: ['Spear', 'Thrusts and sweeps from a step further back'], hammer: ['Hammer', 'Slower swings that hit hardest'] };
 const status = d => { const S = K.S; return S.party.includes(d.id) ? 'in' : S.beat.includes(d.id) ? 'won' : d.isle <= S.open ? 'free' : 'hid'; };
