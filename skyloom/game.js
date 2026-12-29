@@ -2,6 +2,7 @@
 {
 const $ = id => document.getElementById(id);
 const CITY = window.CITY; // CITY (city.js) is the starting city. It is joined to floor 1: S.town is true while you are inside the city itself
+const CHESTS = window.CHESTS; // chest.js: the treasure chest in each boss chamber
 const CAVES = window.FLOORS; // floors.js: the size of each floor and its hidden boss cave
 const WAY = window.WAYSTONE;
 let stones = [], stone = null, wayT = 0; // stone: the waystone closest to you
@@ -79,13 +80,13 @@ $('keys').innerHTML = keysHTML;
 
 /* ---------- Save ---------- */
 const SAVE_KEY = 'skyloom-save-1';
-const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), town: !!CITY, gear: null, way: [], found: [] }); // found: floors whose boss cave you have found. // way: the waystones you have unlocked, 'town' or an isle's number
+const newSave = () => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, tonic: 3, blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), town: !!CITY, gear: null, way: [], found: [], chests: [] }); // found: floors whose boss cave you have found. // way: the waystones you have unlocked, 'town' or an isle's number
 let S = newSave(), hasSave = false;
 const store = () => { hasSave = true; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} };
 const load = d => {
   let s = d && d.save;
   if (!s) try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
-  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q]) && l.indexOf(q) === i); S.found = [0, 1, 2, 3].map(i => !!(Array.isArray(S.found) && S.found[i]) || S.open > i); if (S.isle) S.town = false; hasSave = true; }
+  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i))) S.skills = ARTS.map(() => 0); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q]) && l.indexOf(q) === i); S.found = [0, 1, 2, 3].map(i => !!(Array.isArray(S.found) && S.found[i]) || S.open > i); if (S.isle) S.town = false; if (CHESTS) CHESTS.load(S); hasSave = true; }
 };
 // Points are worked out from your level, so saves from before the skill tree get theirs back to spend.
 const points = () => S.lvl - 1 - S.skills.reduce((a, b) => a + b, 0), opened = i => ARTS[i].after.every(k => S.skills[k]), canLearn = i => points() > 0 && S.skills[i] < RANKS && opened(i);
@@ -1018,7 +1019,7 @@ const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : foes.filter(e => e.hp >
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const nearest = (r, from = P) => { let b = null, bd = r; for (const e of alive()) { const d = dist(e, from) - e.rad; if (d < bd) { bd = d; b = e; } } return b; };
 const collide = (o, rad) => {
-  if (o.z > 1200) return CAVES.collide(o, rad);
+  if (o.z > 1200) { if (CHESTS) CHESTS.push(o, rad); return CAVES.collide(o, rad); }
   if (joined()) { const q = Math.hypot(o.x, o.z); if (q < 200) CITY.collide(o, rad); if (q < 170) return; }
   for (const s of solids) { const dx = o.x - s[0], dz = o.z - s[1], d = Math.hypot(dx, dz), m = s[2] + rad; if (d < m && d > .001) { o.x = s[0] + dx / d * m; o.z = s[1] + dz / d * m; } }
   const dx = o.x - F.x, dz = o.z - F.z, d = Math.hypot(dx, dz), e = edge(Math.atan2(dz, dx)) - 1.6; if (d <= e) return; const q = joined() ? Math.hypot(o.x, o.z) : 1e9; if (q <= 191) return;
@@ -1345,7 +1346,8 @@ const tick = dt => {
   tickFoes(dt); tickHaz(dt); if (FX) FX.tick(dt); if (BOAR) BOAR.tick(dt);
   // interactions
   near = null; if (inTown()) { if (state === 'play') { townNpc = CITY.reach(P); near = townNpc ? 'town' : (townNpc = CITY.passer(P)) ? 'passer' : null; } }
-  else if (state === 'play' && !duel && !(boss && boss.awake)) { nearNpc = npcs.find(c => dist(c, P) < 2.8) || null; if (nearNpc) near = 'npc'; if (Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 4.5) near = 'shop'; else if (portal.visible && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 3.5) near = 'portal'; }
+  else if (state === 'play' && !duel && !(boss && boss.awake)) { nearNpc = npcs.find(c => dist(c, P) < 2.8) || null; if (nearNpc) near = 'npc'; if (Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 4.5) near = 'shop'; else if (portal.visible && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 3.5) near = 'portal'; if (CHESTS && CHESTS.near()) near = 'chest'; }
+  if (CHESTS) CHESTS.tick(dt);
   stone = stones.reduce((a, b) => dist(b, P) < dist(a, P) ? b : a); if (!cave) { stone.tick(dt); if (state === 'play' && !duel && !(boss && boss.awake) && Math.hypot(P.x - stone.x, P.z - stone.z) < 3.4) near = 'stone'; if (wayT > 0 && (wayT -= dt) <= 0 && near === 'stone') wayMenu(); }
   if (!sealed() && !(boss && boss.awake)) gate.visible = false; else { gate.visible = true; gate.material.opacity = .16 + Math.sin(time * 2) * .05; }
   portal.children[0].rotation.y = time; passages(dt); if (cave) return music(dt);
@@ -1398,6 +1400,7 @@ const cineCam = () => {
   if (c.k === 'boss') { if (p < .45) { const q = smooth(p / .45); at(lerp(7, 5.6, q) * (o.B.top === 'ox' ? 1.35 : 1), c.a + (o.B.top === 'ox' ? -.6 : .75), .7); aim.set(o.x, y + lerp(1.2, T2 * .72, q), o.z); } else { const q = smooth((p - .45) / .55); at(lerp(9, 13.5, q), c.a - .32 + q * .2, lerp(1.6, 3.6, q)); aim.set(lerp(o.x, P.x, .12), y + T2 * .55, lerp(o.z, P.z, .12)); } }
   else if (c.k === 'duel') { const mx = (o.x + P.x) / 2, mz = (o.z + P.z) / 2; if (p < .5) { const q = p * 2; at(1.75, c.a + .5 - q * .3, 1.55); aim.set(o.x, y + 1.5, o.z); } else { const q = smooth((p - .5) * 2), a = c.a + 1.57 - q * .35; shot.set(mx + Math.sin(a) * lerp(4.6, 5.6, q), 0, mz + Math.cos(a) * lerp(4.6, 5.6, q)); shot.y = Math.max(height(shot.x, shot.z) + .5, y + .75); aim.set(mx, y + 1.15, mz); } }
   else if (c.k === 'won') { const a = Math.atan2(o.x - P.x, o.z - P.z) + .55 - e * .3; shot.set(P.x + Math.sin(a) * 2.7, 0, P.z + Math.cos(a) * 2.7); shot.y = Math.max(height(shot.x, shot.z) + .4, P.y + 1.15); aim.set(P.x, P.y + 1.3, P.z); }
+  else if (CHESTS && c.k.startsWith('chest')) CHESTS.shot(c, p, shot, aim, vw, vh);
   else { at(lerp(10, 12.5, e), c.a + .5 + e * .7, lerp(1.4, 4, e)); aim.set(o.x, y + lerp(T2 * .55, 1, e), o.z); }
   const s = calm ? 0 : shake * .25; cam.position.set(shot.x + rand(s, -s), shot.y + rand(s, -s), shot.z); cam.lookAt(aim); sky.position.copy(cam.position); const f = (c.k === 'duel' && p < .5 ? 34 : 44) + (vw < vh ? 16 : 0); if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); }
 };
@@ -1445,11 +1448,11 @@ const hudTick = (dt = 0) => {
   if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !FPV.on; txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
   const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'You', face: portrait(HERO), level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, purse: `XP ${S.xp} / ${need()}, ${S.coin} coins, ${S.tonic} tonic${S.tonic === 1 ? '' : 's'}` },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 }))]);
-  const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
+  const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? CHESTS && CHESTS.waiting() ? ['Open the treasure chest in the boss chamber', '0 / 1'] : [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
   txt('questT', qt); txt('questN', qn);
   artEls.forEach((e, k) => { const a = ARTS[k], has = S.skills[k] > 0, f = !has ? 0 : k === 4 ? 1 - P.link / 100 : P.cds[k] / cdOf(k); e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', !has || P.en < a.cost); e.classList.toggle('full', has && k === 4 && P.link >= 100); }); $('artT').classList.toggle('off', !S.tonic);
   const b = boss && boss.awake ? boss : duel; $('boss').hidden = !b; if (b) { txt('bossN', b.boss ? `Lv. ${I.boss.lvl}  ${b.name}` : b.name); $('bossH').style.width = Math.max(0, b.hp / b.max * 100) + '%'; $('bossS').style.width = (b.stag > 0 ? b.stag / (b.boss ? 4 : 2.6) : b.poise / b.poiseM) * 100 + '%'; }
-  $('prompt').hidden = !near; if (near) txt('prompt', (touch ? '' : 'E: ') + (near === 'stone' ? (stone.lit ? 'Use the waystone' : 'Unlock the waystone') : near === 'town' || near === 'passer' ? 'Talk to ' + (townNpc.name || 'the townsfolk') : near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
+  if (CHESTS) CHESTS.hud(near === 'chest', vw, vh); $('prompt').hidden = !near || near === 'chest'; if (near && near !== 'chest') txt('prompt', (touch ? '' : 'E: ') + (near === 'stone' ? (stone.lit ? 'Use the waystone' : 'Unlock the waystone') : near === 'town' || near === 'passer' ? 'Talk to ' + (townNpc.name || 'the townsfolk') : near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
   const c = $('map').getContext('2d'); c.clearRect(0, 0, 264, 264); MAPS.ground(c, P); MAPS.corner(c, P);
   c.save(); c.translate(132, 132); c.rotate(-P.face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
 };
@@ -1477,6 +1480,7 @@ let hintT = 0; const viewHint = s => { hintT = s; $('fpH').hidden = !(s > 0); };
 const firstTime = () => { if (!window.FPV) return; setFP(true); pitch = .04; FPV.sheathe(false, true); viewHint(30); }; // a new game opens through his eyes
 const setFP = v => { if (!window.FPV) return; viewHint(0); FPV.set(v); pitch = v ? pitch * .3 : clamp(pitch, .15, .6); sfx.dodge(); }; // V, the View button on phones, or the pause menu
 const camTick = dt => {
+  if (CHESTS && CHESTS.isOpen) return; // the picture of the open chest stays behind the reward window
   if (window.FPV && FPV.sync(dt)) return fpCam(dt);
   if (cine) return cineCam();
   if (state === 'title') { const a = Math.PI + .5 + Math.sin(time * .1) * .5; cam.position.set(P.x + Math.sin(a) * 3.9, P.y + 1.15, P.z + Math.cos(a) * 3.9); const w = vw > 700 ? 1.15 : 0; cam.lookAt(P.x - Math.cos(a) * w, P.y + 1.25, P.z + Math.sin(a) * w); sky.position.copy(cam.position); return; }
@@ -1499,7 +1503,7 @@ const frame = t => {
   requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; let dt = clamp(raw, 0, .05);
   if (raw < .2 && document.visibilityState === 'visible') { slow = lerp(slow, raw, .02); if (slow > .03 && ratio > .7 && time > 4) { ratio = Math.max(.7, ratio * .82); slow = .016; size(); if (ratio < 1 && !lite) { lite = true; thin(); if (post) { post.main.dispose(); post.main.samples = 0; } } } }
   dress(); if (MENU.isOpen) { time += dt; windU.value = time; MENU.frame(dt); return present(MENU); }
-  if (state === 'pause') { if (talking) { time += dt; windU.value = time; talking.pose(0, dt, { look: 0 }); hero.pose(0, dt, {}); tickMotes(dt); } present(); return; }
+  if (state === 'pause') { if (CHESTS && CHESTS.isOpen) { time += dt; windU.value = time; CHESTS.tick(dt); fx(dt); hero.pose(0, dt, {}); party.forEach(c => c.pose(0, dt, {})); } if (talking) { time += dt; windU.value = time; talking.pose(0, dt, { look: 0 }); hero.pose(0, dt, {}); tickMotes(dt); } present(); return; }
   if (stop > 0) { stop -= dt; dt *= .06; } else if (cine && cine.k === 'fall') dt *= .45; tick(dt); render(dt);
 };
 
@@ -1556,13 +1560,13 @@ const enter = (i, town = false) => {
   S.isle = i; VX.hush(); VX.quiet(); S.town = town && joined(); cave = false; setFloor(i);
   if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; if (buildIsle()) makeMotes(); raiseStones(); thin();
   Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: 100, mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = 0; P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
-  setCave(false); for (let k = 0; k < FIELD; k++) spawnFoe(); for (let k = 0; k < 5; k++) spawnFoe(true); if (S.open <= i) { spawnBoss(); portal.visible = false; } else portal.visible = true;
+  setCave(false); for (let k = 0; k < FIELD; k++) spawnFoe(); for (let k = 0; k < 5; k++) spawnFoe(true); if (S.open <= i) { spawnBoss(); portal.visible = false; } else portal.visible = true; if (CHESTS) CHESTS.place(i);
   if (joined()) ['folk-m', 'folk-f', 'folk-m2', 'folk-f2', 'guard', ...new Set(CITY.folk.filter(c => c.npc).map(folkVoice))].forEach(w => VX.load(w));
   ['tam', ...S.party, ...ROSTER.filter(r => r.isle === i).map(r => r.id), ...(ISLES[i].boss.top === 'ox' ? [] : ['boss-' + ISLES[i].boss.top]), ...ISLES[i].foes.map(k => 'mob-' + k)].forEach(w => VX.load(w)); // voices for this isle
 };
 const arrive = () => { if (inTown()) { banner(CITY.NAME, CITY.SUB, 3.6); say(party.length ? 'Shops are east of the clock tower. Fernreach is past the south gate, behind you.' : 'Linnet, the city guide, is waiting just ahead. The south gate is behind you.', 6); return store(); } banner(ISLES[S.isle].name, `Floor ${S.isle + 1}. ` + ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
 const interact = () => {
-  if (state !== 'play' || !near) return; if (near === 'stone') return useStone(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') { const g = CITY.greet(townNpc); return say(g, 4, folkVoice(townNpc), g, townNpc.small ? 1.14 : 1); } if (near === 'shop') { tell('tam', "Rest by the fire, you're fully healed."); return shop(); } if (near === 'npc') return dialog(nearNpc);
+  if (state !== 'play' || !near) return; if (near === 'stone') return useStone(); if (near === 'chest') return CHESTS.open(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') { const g = CITY.greet(townNpc); return say(g, 4, folkVoice(townNpc), g, townNpc.small ? 1.14 : 1); } if (near === 'shop') { tell('tam', "Rest by the fire, you're fully healed."); return shop(); } if (near === 'npc') return dialog(nearNpc);
   if (S.isle < 3) travel(ISLES[S.isle + 1].name, () => { enter(S.isle + 1); resume(); arrive(); }); else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${S.blade} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
 };
 const begin = () => { if (!hasSave) firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); lock(); };
@@ -1584,7 +1588,7 @@ const mute = () => say(SOUND.toggle() ? 'Sound on.' : 'Sound off. Press N to tur
 const bindInput = () => {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
-    if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e);
+    if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e); if (CHESTS && CHESTS.isOpen) return CHESTS.key(e);
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP' || (k === 'KeyK' && $('pB').querySelector('.tree'))) && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (/^Digit[1-4]$/.test(k)) art(+k[5] - 1);
@@ -1630,6 +1634,8 @@ const start = d => {
   if (window.MARKERS) MARKERS.init({ T, scene });
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
+  if (CHESTS) CHESTS.init({ T, scene, cam, P, ARENA, tone, noise, sfx, burst, play, interact, resume, store, get S() { return S; }, cave: () => cave, boss: () => boss, state: () => state, boss1: i => ISLES[i].boss.name, WEAPONS: CITY ? CITY.WEAPONS : [], ARMOR: CITY ? CITY.ARMOR : [], gear: () => CITY.gearOf(S), use: useItem, hold: () => { state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; },
+    stand: (x, z, a) => { const b = a - .55; P.x = x + Math.sin(b) * 1.75; P.z = z + Math.cos(b) * 1.75; P.face = b + Math.PI; P.pf = undefined; standing().forEach((c, k) => { const q = b - .75 - k * .55; place(c, x + Math.sin(q) * 2.5, z + Math.cos(q) * 2.5, q + Math.PI); }); } });
   WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
   MAPS.init({ get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing, small: () => touch || lite, get S() { return S; }, get foes() { return foes; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
   MENU.init({ T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, meal: 0, q: {} }, party: () => party,
