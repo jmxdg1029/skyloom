@@ -950,8 +950,8 @@ const bedPanel = () => { state = 'pause'; unlock(); showPanel('Your bed', '<p>Sl
 const passages = dt => { // called every step: the cave's way in and out, finding it, and the line between city and floor
   if ((seeT -= dt) <= 0) { seeT = .2; see(); } if (state !== 'play' || duel || cine || indoors()) return;
   if (cave) { if (P.z > CAVES.CAVE_Z + 4.5 && !(boss && boss.awake)) goOut(); return; }
-  const dx = P.x - MOUTH.x, dz = P.z - MOUTH.z, f = dx * Math.sin(MOUTH.face) + dz * Math.cos(MOUTH.face), a = dx * Math.cos(MOUTH.face) - dz * Math.sin(MOUTH.face); if (f < -.2 && f > -4 && Math.abs(a) < 2.6 && P.y < 4) return goIn();
-  if (!found() && f > 0 && Math.hypot(dx, dz) < 4.5) { S.found[S.isle] = true; store(); sfx.level(); banner('You found the cave', ISLES[S.isle].boss.name + ' is somewhere inside', 3.6); }
+  const dx = P.x - MOUTH.x, dz = P.z - MOUTH.z, f = dx * Math.sin(MOUTH.face) + dz * Math.cos(MOUTH.face), a = dx * Math.cos(MOUTH.face) - dz * Math.sin(MOUTH.face); if (f < -1.5 && f > -5 && Math.abs(a) < 2.6 && P.y < 4) return goIn();
+  if (!found() && f > 0 && Math.hypot(dx, dz) < 6) { S.found[S.isle] = true; store(); sfx.level(); banner('You found the cave', ISLES[S.isle].boss.name + ' is somewhere inside', 3.6); }
   if (joined()) { const q = Math.hypot(P.x, P.z); if (S.town && q > 171) { S.town = false; banner(ISLES[0].name, 'Floor 1. ' + ISLES[0].sub, 3); if (!S.kills[0]) talk(ISLES[0].hello, 7); } else if (!S.town && q < 163) { S.town = true; banner(CITY.NAME, CITY.SUB, 3); } }
 };
 
