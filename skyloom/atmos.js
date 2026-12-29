@@ -220,6 +220,7 @@ const tick = dt => {
 };
 
 /* ---------- One picture ---------- */
+const peekV = {};
 let main = null; const depthTex = () => { const d = new T.DepthTexture(4, 4, T.UnsignedInt248Type); d.format = T.DepthStencilFormat; d.minFilter = d.magFilter = T.NearestFilter; return d; };
 const size = (w, h) => { W = w; H = h; if (!ok) return; const q = TIERS[tier] || TIERS.low, z = (t, k) => t.setSize(on ? Math.max(2, W / k | 0) : 2, on ? Math.max(2, H / k | 0) : 2); if (main && main.samples !== q.msaa * soft) { main.dispose(); main.samples = q.msaa * soft; } z(main, 1); mips.forEach((t, i) => z(t, 2 << i)); air.forEach(t => z(t, q.half)); C.t.forEach(t => { const s = on ? q.sky : TILES; if (t.width !== s) { t.setSize(s, s); C.fresh = true; } }); };
 let soft = 1; // 0 once smoothing had to be given up
@@ -248,5 +249,6 @@ const init = k => { K = k; T = k.T; ren = k.ren; try { pick = localStorage.getIt
 return { init, tick, render, size, burst, strike, puff, ring, pillar, shards, rise, emit, apply,
   set: v => { pick = v in TIERS ? v : 'auto'; if (pick === 'auto') tier = 'high'; try { localStorage.setItem(KEY, pick); } catch (e) {} apply(); }, next: () => { const l = ['auto', 'high', 'medium', 'low', 'classic']; ATMOS.set(l[(l.indexOf(pick) + 1) % l.length]); },
   lower: () => { const i = ORDER.indexOf(tier); if (!on || pick !== 'auto' || i < 0 || i > 1) return false; tier = ORDER[i + 1]; apply(); return true; }, // one step down when the game runs slowly
+  peek: at => { if (!on) return; const c = mood.cover, t = mood.tint, p = peekV.p || (peekV.p = new T.Vector3()), q = peekV.t || (peekV.t = new T.Color(TOWN.tint)); mood.cover = TOWN.cover; mood.tint = q; p.copy(K.cam.position); K.cam.position.set(at.x, 1.6, at.z); clouds(); K.cam.position.copy(p); mood.cover = c; mood.tint = t; }, // the sky over town, for the windows of the stores
   hide: v => { if (ok) { drift.visible = !v && on; fxO.visible = !v && on; } }, fresh: () => { C.fresh = true; }, get on() { return on; }, get able() { return ok; }, get pick() { return pick; }, get tier() { return tier; }, get deep() { return deep; }, get label() { const l = pick === 'auto' ? 'automatic' : pick; return l[0].toUpperCase() + l.slice(1); }, mood, MOOD, TOWN, CAVE, ROOM, C, get dbg() { return { main, air, mips, vol, final, march, noise, CL, driftM, fxM }; } };
 })();

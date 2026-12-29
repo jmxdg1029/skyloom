@@ -111,7 +111,7 @@ window.LIFE = (() => {
   /* ---------- children ---------- */
   // What they call out. Each line is recorded, so change voices/folk-m2.js and folk-f2.js together with it
   const CALLS = { tag: ['Tag! You are it!', 'You can\'t catch me!', 'I got you! I got you!'], run: ['Wait for me!', 'Follow me! Come on!'], ball: ['Over here! Throw it here!', 'Good catch!'], fence: ['Take that, you monster!', 'I win! Again! Again!'], hop: ['My turn! It is my turn!'] };
-  const call = (c, k, P, i = -1) => { if (hush > 0 || c.held || c.busy || c.scare > 0 || !window.CHATTER || !CHATTER.call || far(c, P) > 20) return; hush = rnd(4, 8); CHATTER.call(c, i < 0 ? one(CALLS[k]) : CALLS[k][i], P, 1.22); };
+  const call = (c, k, P, i = -1) => { if (hush > 0 || window.INDOORS && INDOORS.on || c.held || c.busy || c.scare > 0 || !window.CHATTER || !CHATTER.call || far(c, P) > 20) return; hush = rnd(4, 8); CHATTER.call(c, i < 0 ? one(CALLS[k]) : CALLS[k][i], P, 1.22); };
   const apart = (l, dt) => { for (const a of l) for (const b of l) if (a !== b) { const d = far(a, b); if (d < .55 && d > .01) { a.x += (a.x - b.x) / d * (.55 - d) * Math.min(1, dt * 6); a.z += (a.z - b.z) / d * (.55 - d) * Math.min(1, dt * 6); } } };
   const GAMES = {
     tag: { // one chases, the others run. Whoever is caught chases next

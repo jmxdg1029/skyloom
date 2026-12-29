@@ -458,6 +458,7 @@ let view = { x: 0, z: 0 };
 let few = false; // slower machines get a thinner crowd
 const live = (dt, P) => {
   view = P; const LF = window.LIFE; if (LF) LF.tick(dt, P, few); let shown = 0; for (const c of folk) {
+    if (c.stayIn && window.INDOORS && INDOORS.on) continue; // the keeper of the store you are in
     if (c.held) { c.park = 0; continue; } // guards.js moves them for now
     if (c.away) continue; if (c.park > 0) { if ((c.park -= dt) <= 0) send(c, 42, 76); c.g.visible = false; if (c.tag) c.tag.visible = false; continue; }
     if (few && (c.walk && c.n % 2 || c.opt)) { c.g.visible = false; continue; }
@@ -465,7 +466,7 @@ const live = (dt, P) => {
     if (c.life) LF.move(c, dt, P, d); else if (c.walk) { if (d > 92) { send(c, 42, 76); continue; } const n = nodes[c.at2]; if (n) { const nx = n.x + c.off * .5, nz2 = n.z + c.off * .5, a = Math.atan2(nx - c.x, nz2 - c.z), q = Math.hypot(nx - c.x, nz2 - c.z), wait = d < 1.5 && Math.abs(angDiff(Math.atan2(dx, dz), a)) < 1.2; let want = wait || c.talk > 0 ? 0 : c.v; if (c.scare > 0) { c.scare -= dt; want = 3.4; } c.talk = Math.max(0, (c.talk || 0) - dt); c.spd = lerp(c.spd, want, Math.min(1, dt * 5)); if (q < .7) next(c); else { c.face += angDiff(c.eye ? Math.atan2(c.eye.x - c.x, c.eye.z - c.z) : a, c.face) * Math.min(1, dt * 5); c.x += Math.sin(c.face) * c.spd * dt; c.z += Math.cos(c.face) * c.spd * dt; collide(c, .25); } } }
     if (!c.walk && c.scare > 0) c.scare -= dt; const vis = d < far; if (c.g.visible !== vis) c.g.visible = vis; if (!vis) { if (c.tag) c.tag.visible = false; continue; } shown++; if (c.body) { c.body.castShadow = d < (c.life ? 22 : 29); if (c.ink) c.ink.visible = d < (c.life ? 17 : 24); }
     if (c.life) { if (c.scare > 0 && c.walk) c.scare -= dt; } else if (!c.walk && (c.npc || d < 2.6)) { const a = Math.atan2(dx, dz), w = c.eye ? Math.atan2(c.eye.x - c.x, c.eye.z - c.z) : d < 5 ? a : c.home; c.face += angDiff(w, c.face) * Math.min(1, dt * 4); } else if (!c.walk) c.face += angDiff(c.home, c.face) * Math.min(1, dt * 3);
-    c.y = height(c.x, c.z); c.g.position.set(c.x, c.y + (c.hop || 0), c.z); c.g.rotation.y = c.face; if (c.tag) { c.tag.visible = d < 16; const k = clamp(K.camD(c.x, c.y + 2.4, c.z) / 7, .16, 1.5); c.tag.scale.set(1.35 * k, .3375 * k, 1); c.tag.position.y = 2.18 + .2 * k; }
+    c.y = height(c.x, c.z); c.g.position.set(c.x, c.y + (c.hop || 0), c.z); c.g.rotation.y = c.face; if (c.tag) { c.tag.visible = d < 16 && !(window.INDOORS && INDOORS.on); const k = clamp(K.camD(c.x, c.y + 2.4, c.z) / 7, .16, 1.5); c.tag.scale.set(1.35 * k, .3375 * k, 1); c.tag.position.y = 2.18 + .2 * k; }
     c.skip = (c.skip || 0) + dt; if (d < (c.seat ? 11 : 22) || c.skip > (d < 45 ? .05 : .12)) { c.pose(c.spd * (c.small ? 1.4 : 1.25), c.skip, { look: c.life ? LF.look(c, P, d) : c.eye ? Math.sin(c.t * 2.1) * .12 : d < 7 && !c.walk ? clamp(angDiff(Math.atan2(dx, dz), c.face), -1, 1) : c.chat ? Math.sin(c.t * .8) * .25 : 0, wave: c.npc && !(c.scare > 0) && d < 9 && d > 3.4 && c.t % 11 < 1.7, combat: c.scare > 0 && c.npc && /guard|aldric/.test(c.npc.id), do: c.life || c.snack && !(c.scare > 0) ? LF.pose(c) : window.SOULS && d < 30 ? SOULS.habit(c) : null, up: c.up, lift: c.lift }); c.skip = 0; }
   }
 };
@@ -483,8 +484,8 @@ const shine = P => {
 };
 let threads = null, lampT = 0, near4 = [];
 const tick = (dt, P, sfx) => {
-  time += dt; tod = (tod + dt / DAY) % 1; shine(P); if (Math.hypot(P.x, P.z) < 235) { live(dt, P); if (window.CHATTER) CHATTER.tick(dt, P, folk, night); } people.visible = Math.hypot(P.x, P.z) < 235; waterM.normalMap.offset.set(time * .02, time * .013); jetM.map.offset.y = time * 1.6; if (backdrop) backdrop.position.set(P.x * .6, 0, 95 + (P.z - 95) * .6);
-  const hr = tod * 24; hands.forEach(h => { h[0].rotation.z = -(hr % 12) / 12 * TAU; h[1].rotation.z = -(hr % 1) * TAU; }); { const H = Math.floor(hr); if (lastH >= 0 && H !== lastH && Math.hypot(P.x, P.z) < 130) K.bell(clamp(1.2 - Math.hypot(P.x, P.z) / 130, .1, 1), H % 6 === 0 ? 3 : 1); lastH = H; }
+  time += dt; tod = (tod + dt / DAY) % 1; shine(P); if (Math.hypot(P.x, P.z) < 235) { live(dt, P); if (window.CHATTER && !(window.INDOORS && INDOORS.on)) CHATTER.tick(dt, P, folk, night); } people.visible = Math.hypot(P.x, P.z) < 235; waterM.normalMap.offset.set(time * .02, time * .013); jetM.map.offset.y = time * 1.6; if (backdrop) backdrop.position.set(P.x * .6, 0, 95 + (P.z - 95) * .6);
+  const hr = tod * 24; hands.forEach(h => { h[0].rotation.z = -(hr % 12) / 12 * TAU; h[1].rotation.z = -(hr % 1) * TAU; }); { const H = Math.floor(hr); if (lastH >= 0 && H !== lastH && Math.hypot(P.x, P.z) < 130) K.bell(clamp(1.2 - Math.hypot(P.x, P.z) / 130, .1, 1) * (window.INDOORS && INDOORS.on ? .35 : 1), H % 6 === 0 ? 3 : 1); lastH = H; }
   if ((lampT -= dt) < 0) { lampT = .4; const l = lamps.map(q => [q[0], q[1], q[2], 1]).concat(glowSpots).filter(q => Math.hypot(q[0] - P.x, q[2] - P.z) < 34).sort((a, b) => Math.hypot(a[0] - P.x, a[2] - P.z) - Math.hypot(b[0] - P.x, b[2] - P.z)); near4 = l.slice(0, lights.length); }
   lights.forEach((l, i) => { const q = near4[i], want = q ? night * 1.5 * q[3] * clamp(1.6 - Math.hypot(q[0] - P.x, q[2] - P.z) / 20, 0, 1) : 0; if (q && l.userData.q !== q[0] + q[2]) { if (l.intensity > .02) { l.intensity = Math.max(0, l.intensity - dt * 6); return; } l.position.set(q[0], q[1], q[2]); l.userData.q = q[0] + q[2]; } l.intensity += (want - l.intensity) * Math.min(1, dt * 4); });
 };
