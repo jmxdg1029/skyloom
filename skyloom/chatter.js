@@ -30,6 +30,7 @@ window.CHATTER = (() => {
     linnet: ['You are cheerful today, Linnet.', 'I am cheerful every day! You are only here for some of them.', 'That is a fair point.'],
     maud: ['Do your arms ever get tired, Sister?', 'The bells do most of the work. I only remind them.', 'Remind them a little softer, please.'],
   };
+  const heard = new Set(), EARS = 4; let mur = 1, murN = 0; // how many conversations can be heard at once
   let T, K, set = [], pool = [], pairs = [], wait = 1.5, used = [], near = null; const live = new Set();
   const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /* bubbles */
@@ -56,12 +57,13 @@ window.CHATTER = (() => {
   const voiceOf = c => c.npc ? c.npc.id : (c.lady ? 'folk-f' : 'folk-m') + (c.tone ? '2' : ''); // every person keeps one voice
   const pick = night => { const ok = TALKS.filter(t => !used.includes(t) && (!t.on || t.on === (night > .5 ? 'night' : 'day'))), t = ok[Math.random() * ok.length | 0]; used.push(t); if (used.length > 8) used.shift(); return t.l; };
   const begin = (a, b, lines) => { const v = { a, b, lines, i: -1, t: rnd(.2, .6) }; a.eye = b; b.eye = a; a.busy = b.busy = v; live.add(v); return v; };
-  const end = (v, soon) => { live.delete(v); [v.a, v.b].forEach(c => { c.eye = c.busy = null; c.rest = soon ? 4 : c.walk ? rnd(30, 60) : c.npc ? rnd(25, 45) : rnd(9, 22); if (c.walk) c.talk = Math.min(c.talk || 0, .1); }); if (v.bub) v.bub.on = 0; if (v.mine) VOX().shush(); };
-  const VOX = () => window.SKYVOX && SKYVOX.aside ? SKYVOX : { aside() {}, shush() {}, volume() {}, on: false };
-  const loud = d => clamp(1.12 - d / 13, 0, 1) ** 1.3;
+  const end = (v, soon) => { live.delete(v); [v.a, v.b].forEach(c => { c.eye = c.busy = null; c.rest = soon ? 4 : c.walk ? rnd(18, 40) : c.npc ? rnd(18, 34) : rnd(6, 15); if (c.walk) c.talk = Math.min(c.talk || 0, .1); }); if (v.bub) v.bub.on = 0; if (v.mine) VOX().shush(v); };
+  const VOX = () => window.SKYVOX && SKYVOX.aside ? SKYVOX : { aside() {}, shush() {}, volume() {}, settle() {}, on: false };
+  const loud = d => clamp(1.08 - d / 17, 0, 1) ** 1.7;
+  const side = (c, P) => { const d = gap(c, P); return d < .3 || !K.side ? 0 : clamp(K.side(c.x, c.z), -1, 1) * Math.min(.75, d / 7); }; // left or right of the camera
   const line = (v, P) => {
     v.i++; if (v.bub) v.bub.on = 0; v.bub = null; if (v.i >= v.lines.length) return end(v); const c = v.i % 2 ? v.b : v.a, text = v.lines[v.i]; v.c = c; v.bub = show(c, text); v.t = Math.max(1.9, 1 + text.length * .058); v.mine = 0;
-    if (near === v && loud(gap(c, P)) > .06) { v.mine = 1; VOX().aside(voiceOf(c), text, { v: loud(gap(c, P)), rate: (c.small ? 1.14 : 1) * (c.npc ? 1 : c.pitch = c.pitch || rnd(.96, 1.05)), begins: d => { if (live.has(v)) v.t = Math.max(v.t, d + .25); } }); }
+    if (loud(gap(c, P)) > .03 && (v === near || heard.has(v))) { v.mine = 1; VOX().aside(voiceOf(c), text, { ch: v, v: loud(gap(c, P)), pan: side(c, P), rate: (c.small ? 1.14 : 1) * (c.npc ? 1 : c.pitch = c.pitch || rnd(.93, 1.07)), begins: d => { if (live.has(v)) v.t = Math.max(v.t, d + .25); } }); }
   };
   const free = c => !c.busy && !(c.rest > 0) && c.g.visible;
   const seek = (P, folk, night) => { // who could start talking near the player
@@ -70,13 +72,19 @@ window.CHATTER = (() => {
     by.forEach((a, i) => by.forEach((b, j) => { if (!a.walk || a === b || (b.npc ? a.tone : a.tone || !b.tone)) return; const d = gap(a, b); if (d > .85 && d < (b.npc ? 3.4 : 2.3) && !(a.small && b.npc)) o.push([a, b, b.npc]); }));
     if (!o.length) return; const q = o[Math.random() * o.length | 0]; begin(q[0], q[1], q[2] ? MEET[q[2].id] : pick(night));
   };
+  // A low murmur of far voices under it all, too dull to make out. It follows how many people are around, and thins out at night.
+  const murmur = (dt, P, folk, night) => {
+    if ((mur -= dt) > 0) return; const l = folk.filter(c => c.g.visible && !c.npc && gap(c, P) > 6 && gap(c, P) < 48); mur = rnd(.7, 1.7) * clamp(12 / (l.length + 1), .8, 5) * (night > .5 ? 1.8 : 1); if (l.length < 3) return;
+    const c = l[Math.random() * l.length | 0], t = TALKS[Math.random() * TALKS.length | 0].l, i = Math.random() * t.length | 0, g = (c.lady ? 'folk-f' : 'folk-m') + (i % 2 ? '2' : ''); VOX().aside(g, t[i], { ch: 'far' + (murN = (murN + 1) % 4), far: 1, v: rnd(.1, .17) * clamp(1.2 - gap(c, P) / 60, .4, 1), pan: side(c, P), rate: rnd(.92, 1.06) });
+  };
   const tick = (dt, P, folk, night) => {
     if (!T) return; for (const c of folk) if (c.rest > 0) c.rest -= dt;
-    if ((wait -= dt) < 0) { wait = rnd(.8, 2.4); if (live.size < 4) seek(P, folk, night); }
-    near = null; let m = 13.5; live.forEach(v => { const d = Math.min(gap(v.a, P), gap(v.b, P)) - (v.mine ? 2 : 0); if (d < m) { m = d; near = v; } }); // only the closest pair is heard
+    if ((wait -= dt) < 0) { wait = rnd(.3, 1.1); if (live.size < 7) seek(P, folk, night); }
+    const by = [...live].map(v => [Math.min(gap(v.a, P), gap(v.b, P)) - (v.mine ? 2 : 0), v]).filter(q => q[0] < 17).sort((a, b) => a[0] - b[0]).slice(0, EARS); heard.clear(); by.forEach(q => heard.add(q[1])); near = by[0] ? by[0][1] : null; // the closest few are heard over each other
+    murmur(dt, P, folk, night); VOX().settle();
     live.forEach(v => {
       if (gap(v.a, P) > 32 || !v.a.g.visible || !v.b.g.visible || gap(v.a, v.b) > 5) return end(v, 1); [v.a, v.b].forEach(c => { if (c.walk) c.talk = Math.max(c.talk || 0, .3); });
-      if (v.mine) VOX().volume(near === v ? loud(gap(v.c, P)) : 0); if ((v.t -= dt) < 0) line(v, P);
+      if (v.mine) VOX().volume(heard.has(v) ? loud(gap(v.c, P)) : 0, v, side(v.c, P)); if ((v.t -= dt) < 0) line(v, P);
     });
     // bubbles keep about the same size on screen near or far, and in first person
     pool.forEach(b => { if (!b.who) return; if (b.left && (b.left -= dt) <= 0) b.left = b.on = 0; b.a = clamp((b.a || 0) + (b.on ? dt * 6 : -dt * 7), 0, 1); const c = b.who, d = gap(c, P); if (!b.on && b.a <= 0 || !c.g.visible) { if (c.bubble === b.s) c.bubble = null; b.who = null; b.s.visible = false; return; } const y = crown(c), k = clamp(K.camD(c.x, y, c.z) / 7 * Math.tan((K.fov ? K.fov() : 44) * .00873) / .404, .3, 2.6); b.s.visible = true; b.s.position.set(c.x, y + .03, c.z); b.s.scale.set(1.6 * k * (.8 + .2 * b.a), 1.6 * H / W * k * (.8 + .2 * b.a), 1); b.s.material.opacity = b.a * clamp((30 - d) / 6, 0, 1); });
@@ -84,6 +92,7 @@ window.CHATTER = (() => {
   // the player speaks to somebody: they drop their own chat
   const stop = c => { if (c && c.busy) end(c.busy, 1); };
   const says = (c, text, t = 4) => { stop(c); pool.forEach(b => { if (b.who === c) b.on = 0; }); const b = show(c, text); if (b) b.left = t; }; // one line on its own, said to the player
-  const start = (k, world, folk) => { K = k; T = k.T; live.clear(); used = []; near = null; wait = 1.5; pool.forEach(b => { b.t.dispose(); b.s.material.dispose(); }); pool = Array.from({ length: 8 }, makeBubble); pool.forEach(b => world.add(b.s)); pairs = []; const s = folk.filter(c => c.chat); for (let i = 0; i + 1 < s.length; i += 2) pairs.push([s[i], s[i + 1]]); folk.filter(c => c.walk).forEach((c, i) => { c.tone = (i * 7 >> 2) % 2; }); s.forEach((c, i) => { c.tone = i % 2; c.rest = rnd(0, 5); }); };
-  return { start, tick, stop, says, TALKS, MEET, voices: ['folk-m', 'folk-f', 'folk-m2', 'folk-f2'], get live() { return live; }, get pool() { return pool; } };
+  const start = (k, world, folk) => { K = k; T = k.T; live.clear(); heard.clear(); VOX().shush(); used = []; near = null; wait = 1.5; pool.forEach(b => { b.t.dispose(); b.s.material.dispose(); }); pool = Array.from({ length: 11 }, makeBubble); pool.forEach(b => world.add(b.s)); pairs = []; const s = folk.filter(c => c.chat); for (let i = 0; i + 1 < s.length; i += 2) pairs.push([s[i], s[i + 1]]); folk.filter(c => c.walk).forEach((c, i) => { c.tone = (i * 7 >> 2) % 2; }); s.forEach((c, i) => { c.tone = i % 2; c.rest = rnd(0, 5); }); };
+  const hum = (dt, P, folk, night) => { if (!T) return; murmur(dt, P, folk, night); VOX().settle(); }; // the city goes on around you while you talk
+  return { start, tick, hum, stop, says, TALKS, MEET, voices: ['folk-m', 'folk-f', 'folk-m2', 'folk-f2'], get live() { return live; }, get pool() { return pool; } };
 })();
