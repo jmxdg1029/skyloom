@@ -1,7 +1,7 @@
 // Spinning diamonds above everyone's head: green for townspeople, traders and companions, red for enemies and whoever you are duelling.
 // All of them are one instanced mesh, so a full plaza costs a single draw call. Sizes and heights are in metres.
 (() => {
-const GREEN = [.025, .72, .16], RED = [.9, .025, .045], W = .062, H = .115, MAX = 200, TOPS = { warlord: 5.35, ox: 5.35, horns: 7.2, crown: 6.9 }; // how tall each guardian stands
+const GREEN = [.2, .95, .34], RED = [.9, .025, .045], W = .062, H = .115, MAX = 200, TOPS = { warlord: 5.35, ox: 5.35, horns: 7.2, crown: 6.9 }; // how tall each guardian stands
 let T, mesh, pos, tint, v, was = 0; const mem = new WeakMap();
 const VS = `attribute vec4 spot; attribute vec4 tint; attribute vec3 fn; varying vec3 n, c;
 void main() {
