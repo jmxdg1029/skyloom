@@ -240,7 +240,11 @@ function makeHero(THREE, DATA) {
   // running: the foot lands just ahead of the hips, stays put while the body passes over it, pushes off behind, folds up towards the seat, and the knee drives it through
   const SWING = { T: [0, .16, .38, .60, .80, .93, 1], z: [-.49, -.56, -.30, .10, .40, .43, .33], y: [.085, .27, .45, .36, .21, .07, 0], p: [.72, 1.15, 1.25, .70, .10, -.16, -.12] };
   const curve = (T, Y, x, a, b) => { let k = 0; while (k < T.length - 2 && x > T[k + 1]) k++; const n = T.length - 1, sl = q => q === 0 ? a : q === n ? b : (Y[q + 1] - Y[q - 1]) / (T[q + 1] - T[q - 1]), h = T[k + 1] - T[k], u = (x - T[k]) / h, u2 = u * u, u3 = u2 * u; return Y[k] * (2 * u3 - 3 * u2 + 1) + Y[k + 1] * (3 * u2 - 2 * u3) + sl(k) * h * (u3 - 2 * u2 + u) + sl(k + 1) * h * (u3 - u2); };
-  const stride = v => .78 + .35 * v, gait = (v, ph, spd) => {
+  // above a jog he runs with the recorded run (run.js): the hands and feet follow it, and faster means slightly longer steps
+  const RT = window.RUN, runs = spd => RT ? ez((spd - 1.9) / 1.7) : 0, far = v => RT.LEN * (1 + .12 * cl((v - 4.5) / 2.7, 0, 1));
+  const stride = v => { const w = .78 + .35 * v, R = runs(v); return R ? w + (far(v) - w) * R : w; }, gait = (v, ph, spd) => { const R = runs(spd); if (R < 1) v = walk(v, ph, spd); if (!R) return v;
+    const o = RT.at(RT.hero, ph), z = stride(spd) / RT.LEN; o[35] *= z; o[40] *= z; for (let i = 0; i < 43; i++) v[i] += (o[i] - v[i]) * R; return v; };
+  const walk = (v, ph, spd) => {
     const r = cl(spd / 7.2, 0, 1), R = ez(cl((spd - 1.8) / 3.2, 0, 1)), on = .62 - .37 * r, S = on * stride(spd), W = 2 * Math.PI, sn = Math.sin(ph * W), full = tier === 'full', back = .08 * R, mix = (a, b) => a + (b - a) * R;
     for (const s of 'RL') { const m = s === 'L' ? 1 : -1, q = (ph + (s === 'L' ? .5 : 0)) % 1; let z, y, pt; const x = (.10 - .035 * r) * m;
       if (q < on) { const u = q / on; z = S * (.5 - u) - back; pt = (1 - ez(u / .3)) * mix(-.22, -.12) + ez((u - .5) / .5) * mix(.45, .72); y = Math.max(0, pt) * .125; }
@@ -317,7 +321,7 @@ function makeHero(THREE, DATA) {
     act = r > .5 || D.key === 'roll' && D.mode === 'clip' || i.spin ? 'run' : playing && !i.sit ? 'slash' : D.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6);
     feel(forced || (i.ko || i.flinch > .25 || D.dz > .5 ? 'shut' : D.mode === 'cheer' || i.wave ? 'grin' : D.mode === 'clip' && /art|link|s3/.test(D.key) ? 'shout' : t % 4.1 < .12 ? 'shut' : 'calm')); return step;
   }
-  const api = { g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; },
+  const api = { g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; }, get phase() { return D.ph; },
     armor, tips, gear(k) { if (!parts.t2) k = 'start'; tier = k; parts.t1.visible = blades.S.visible = k !== 'full'; if (parts.t2) parts.t2.visible = blades.L.visible = blades.R.visible = k === 'full'; cur = null; }, face(k) { forced = k; },
     tone(k, f = k) { toned = [k, f]; for (const n in mats) mats[n].color.setScalar(n === 'head' ? f : k); }, // darken to suit a bright scene
     update(dt, a = 'stand', at) {

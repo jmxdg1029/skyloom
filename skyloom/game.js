@@ -565,10 +565,11 @@ function makeFolk(o) {
       add(tw, flat('spear', [[0, -1.02], [-.03, -1.08], [-.062, -1.2], [-.03, -1.3, 0, -1.5], [.03, -1.3, .062, -1.2], [.03, -1.08]], .006), st(), 0, 0, 0, 1); base = group(tw, 0, -.9, 0); tip = group(tw, 0, -1.5, 0);
     }
   }
-  const sword = o.weapon !== 'spear' && o.weapon !== 'hammer', seed = o.id.length * 1.7 + o.id.charCodeAt(0); let ph = seed, cb = 0, idle = 0, lean = 0, fl = 0, stepS = 1, lx = 0;
+  const sword = o.weapon !== 'spear' && o.weapon !== 'hammer', seed = o.id.length * 1.7 + o.id.charCodeAt(0); let ph = seed, cb = 0, idle = 0, lean = 0, fl = 0, stepS = 1, lx = 0, rr = 0;
   const pose = (spd, dt, act) => { // act: arm + k (attack), guard, roll, ko, air, land, flinch, cheer, wave, combat, look, turn
     act = act || {}; const r = clamp(spd / 6, 0, 1), A = act.arm, set = (n, x, y = 0, z = 0) => { J[n].t[0] = x; J[n].t[1] = y; J[n].t[2] = z; }, L = lerp, fast = act.roll || act.air || act.ko;
-    ph += dt * (2 + spd * 1.75); cb += ((act.combat || A || act.guard ? 1 : 0) - cb) * Math.min(1, dt * 6); idle = spd > .3 || A || act.guard || act.roll || act.wave || act.cheer || cb > .25 ? 0 : idle + dt;
+    const free = !(A || act.guard || act.roll || act.ko || act.air || act.land || act.cheer), want = SK && window.RUN && free ? smooth((spd - 2.2) / 1.4) : 0; rr = dt ? rr + (want - rr) * Math.min(1, dt * (want > rr ? 6 : 14)) : want; // rr: how much of the recorded run (run.js) shows
+    ph += dt * L(2 + spd * 1.75, spd * Math.PI * 2 / (window.RUN ? RUN.LEN : 3), rr); cb += ((act.combat || A || act.guard ? 1 : 0) - cb) * Math.min(1, dt * 6); idle = spd > .3 || A || act.guard || act.roll || act.wave || act.cheer || cb > .25 ? 0 : idle + dt;
     const s = Math.sin(ph), k = Math.cos(ph), br = Math.sin(time * 1.9 + seed), sw = Math.sin(time * .55 + seed), q = idle % 9 > 6.4 ? Math.sin((idle % 9 - 6.4) / 2.6 * Math.PI) : 0, wk = L(.55, 1, r);
     lean += (clamp((act.turn || 0) * .05, -.28, .28) * r - lean) * Math.min(1, dt * 8);
     set('hp', 0, -s * .13 * r - cb * .38 * (1 - r), sw * .03 * (1 - r)); set('sp', .03 + r * .24 + cb * .13 * (1 - r) + br * .014, s * .2 * r + cb * .22 * (1 - r), -sw * .025 * (1 - r)); set('hd', -r * .16 + br * .012 + q * .12, clamp(act.look || 0, -1.1, 1.1) * (1 - r * .4) + sw * .28 * (1 - r) * (1 - cb), -s * .03 * r);
@@ -578,6 +579,10 @@ function makeFolk(o) {
     else { set('aR', L(L(.05, -.45, cb), s * .45, r), 0, -.18); set('eR', L(L(-1.05, -.85, cb), -1, r)); set('wp', L(L(-2.14, -.4, cb), -.85, r)); }
     set('aL', L(L(.04 - br * .02, -.45, cb), -s * .85 + .1, r), L(0, -.35, cb) * (1 - r), .14 + br * .02 + cb * .1); set('eL', L(L(-.22, -1, cb), -1.35, r)); if (q) { sword ? (set('aR', -.75 * q, .5 * q, -.14), set('eR', -.3 - 1.1 * q), set('aL', -.7 * q, -.4 * q, .14), set('eL', -.2 - 1.2 * q)) : 0; }
     tw.rotation.x = o.weapon === 'spear' && q ? smooth((idle % 9 - 6.4) / 2.6) * Math.PI * 4 : 0;
+    const R = rr > .001 ? RUN.at(RUN.folk, ph / Math.PI / 2) : null; if (R) {
+      const mx = (n, i, one) => { const t = J[n].t; for (let q = 0; q < 3; q++) t[q] = L(t[q], one && q ? 0 : R[i + q], rr); }; mx('hp', 0); mx('sp', 3); mx('hd', 6); J.hd.t[1] += clamp(act.look || 0, -1.1, 1.1) * .6 * rr; mx('aL', 13); mx('eL', 16, 1); mx('lR', 17); mx('kR', 20, 1); mx('lL', 21); mx('kL', 24, 1);
+      if (!o.weapon || sword) { mx('aR', 9); mx('eR', 12, 1); if (sword) J.wp.t[0] = L(J.wp.t[0], -1.75 + .35 * clamp(-R[9] - R[12] - .9, 0, 1), rr), J.wp.t[2] = L(J.wp.t[2], -.55, rr); }
+      else { const spear = o.weapon === 'spear', t = J.aR.t; t[0] = L(t[0], .12 + (R[9] - .3) * .45, rr); t[1] = L(t[1], -R[1] - R[4] - .16, rr); J.wp.t[0] = L(J.wp.t[0], -(spear ? 1.72 : 2.45) - R[0] - R[3] - t[0] - J.eR.t[0], rr); } }
     if (act.wave) { set('aR', .04, 0, -.14); set('aL', -2.5, 0, .5); set('eL', -.5, 0, Math.sin(time * 9) * .5); }
     if (act.cheer) { const j = Math.abs(Math.sin(time * 6)); set('aR', -2.9, 0, -.2); set('eR', -.15); set('wp', 0); set('aL', -2.3, 0, .5); set('eL', -1.2); set('sp', -.15); set('hd', -.25); set('kR', .5 - j * .4); set('kL', .5 - j * .4); set('lR', -.25 + j * .2); set('lL', -.25 + j * .2); }
     if (act.guard) { set('aR', -1.3, .75, 0); set('eR', -.75); set('wp', -.4, 0, 1.3); set('aL', -1.2, -.5, 0); set('eL', -.9); set('sp', .16, -.1); }
@@ -589,9 +594,9 @@ function makeFolk(o) {
     if (act.do && !A && r < .1) act.do(set, time + seed); if (act.up && !A) act.up(set, time + seed); // a habit or a mood, from souls.js. up: arms that are full, also while walking (life.js)
     if (act.flinch) { const f = act.flinch; J.sp.t[0] -= .55 * f; J.hd.t[0] -= .3 * f; J.aL.t[2] += .7 * f; J.aR.t[2] -= .5 * f; J.kR.t[0] += .3 * f; J.kL.t[0] += .4 * f; }
     if (act.ko) { set('aR', -.3, 0, -1); set('aL', -.5, 0, 1.1); set('lR', -.1, 0, -.15); set('lL', -.4, 0, .15); set('kL', .7); set('kR', .1); set('hd', .15, .4); }
-    const e = dt ? 1 - Math.exp(-(A ? 42 : fast ? 26 : 15) * dt) : 1; for (const n in J) if (n[0] !== 'f') { const j = J[n], t = j.t; j.rotation.x += (t[0] - j.rotation.x) * e; j.rotation.y += (t[1] - j.rotation.y) * e; j.rotation.z += (t[2] - j.rotation.z) * e; }
-    const leg = n => { const a = J['l' + n].rotation.x, z = a + J['k' + n].rotation.x; J['f' + n].rotation.x = L(-z, clamp(-z * .55, -.6, .5), r); return SK ? .41 * Math.cos(a) + .405 * Math.cos(z) + .085 : .42 * Math.cos(a) + .4 * Math.cos(z) + .08; }; // plant the lower foot on the ground
-    const dn = Math.max(leg('R'), leg('L')) - (SK ? .9 : .89), jump = act.cheer ? Math.abs(Math.sin(time * 6)) * .16 : 0; b.rotation.set(0, 0, -lean); b.position.set(0, dn + Math.abs(k) * .07 * r + jump + (act.lift || 0), 0);
+    const e = dt ? 1 - Math.exp(-(A ? 42 : fast ? 26 : L(15, 75, rr * rr)) * dt) : 1; for (const n in J) if (n[0] !== 'f') { const j = J[n], t = j.t; j.rotation.x += (t[0] - j.rotation.x) * e; j.rotation.y += (t[1] - j.rotation.y) * e; j.rotation.z += (t[2] - j.rotation.z) * e; }
+    const leg = n => { const a = J['l' + n].rotation.x, z = a + J['k' + n].rotation.x; J['f' + n].rotation.x = L(L(-z, clamp(-z * .55, -.6, .5), r), R ? R[n === 'R' ? 25 : 26] : 0, rr); return SK ? .41 * Math.cos(a) + .405 * Math.cos(z) + .085 : .42 * Math.cos(a) + .4 * Math.cos(z) + .08; }; // plant the lower foot on the ground
+    const dn = Math.max(leg('R'), leg('L')) - (SK ? .9 : .89), jump = act.cheer ? Math.abs(Math.sin(time * 6)) * .16 : 0; b.rotation.set(0, 0, -lean); b.position.set(0, L(dn + Math.abs(k) * .07 * r, R ? R[27] : 0, rr) + jump + (act.lift || 0), 0);
     if (act.roll) { const a = (act.back ? -1 : 1) * smooth(act.roll) * Math.PI * 2, y = .5; b.rotation.x = a; b.position.y = y - y * Math.cos(a) - .12 * Math.sin(act.roll * Math.PI); b.position.z = -y * Math.sin(a); }
     if (act.ko) { const f = act.ko * act.ko; b.rotation.x = -1.5 * f; b.position.y = .13 * f; b.position.z = -.3 * f; }
     const bk2 = (time + seed) % 3.9 < .12 || ((time + seed) % 11.7 > 4.2 && (time + seed) % 11.7 < 4.32); feel(act.ko || (act.flinch > .25) ? 'hurt' : act.cheer || act.wave ? 'happy' : A || act.guard ? 'fierce' : bk2 ? 'shut' : 'open');
