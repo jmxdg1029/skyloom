@@ -1,0 +1,45 @@
+// Spinning diamonds above everyone's head: green for townspeople, traders and companions, red for enemies and whoever you are duelling.
+// All of them are one instanced mesh, so a full plaza costs a single draw call. Sizes and heights are in metres.
+(() => {
+const GREEN = [.025, .72, .16], RED = [.9, .025, .045], W = .062, H = .115, MAX = 200, TOPS = { warlord: 5.35, ox: 5.35, horns: 7.2, crown: 6.9 }; // how tall each guardian stands
+let T, mesh, pos, tint, v, was = 0; const mem = new WeakMap();
+const VS = `attribute vec4 spot; attribute vec4 tint; attribute vec3 fn; varying vec3 n, c;
+void main() {
+  if (projectionMatrix[3][3] > .5 || spot.w <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; } // the map's photo from above leaves them out
+  float s = sin(tint.w), k = cos(tint.w); mat3 r = mat3(k, 0., -s, 0., 1., 0., s, 0., k);
+  vec3 w = spot.xyz + r * position * spot.w; n = r * fn; c = tint.rgb; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+}`, FS = `varying vec3 n, c;
+void main() { float l = .5 + .5 * dot(normalize(n), normalize(vec3(.5, .62, .6))); gl_FragColor = vec4(c * mix(.32, 1.15, l), 1.); } // plain clean facets: no glow, glints or lines
+`;
+const init = k => {
+  T = k.T; v = new T.Vector3(); const p = [], fn = [], ring = [[W, 0], [0, W], [-W, 0], [0, -W]];
+  for (let i = 0; i < 4; i++) [1, -1].forEach(u => { // eight facets
+    const a = ring[i], b = ring[(i + 1) % 4], t = [[0, H * u, 0], [a[0], 0, a[1]], [b[0], 0, b[1]]]; if (u > 0) t.reverse();
+    const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, l = Math.hypot(x, z), q = Math.hypot(H, l); t.forEach(c => { p.push(...c); fn.push(x / l * H / q, u * l / q, z / l * H / q); });
+  });
+  const g = new T.InstancedBufferGeometry(), at = (n, a) => g.setAttribute(n, new T.Float32BufferAttribute(a, 3)); at('position', p); at('fn', fn);
+  pos = new T.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); tint = new T.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); [pos, tint].forEach(a => a.setUsage(T.DynamicDrawUsage)); g.setAttribute('spot', pos); g.setAttribute('tint', tint); g.instanceCount = 0;
+  mesh = new T.Mesh(g, new T.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, toneMapped: false, side: T.DoubleSide })); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; k.scene.add(mesh);
+};
+const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+// where the diamond's middle goes above someone's feet: close to the head, or just above their name or health bar while one shows
+const lift = (c, foe) => {
+  if (c.boss && !c.duel) return (TOPS[c.B.top] || c.tall) + .52; if (foe && !c.duel) return c.tall + (c.bar && c.bar.b.visible ? .64 : .33);
+  if (c.tag && c.tag.visible) return c.tag.position.y + c.tag.scale.y * .5 + .13; return (c.bar && c.bar.b.visible ? 2.57 : 2.2 * (c.small || 1)) + (foe ? .05 : 0);
+};
+const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
+  if (!mesh) return; const dt = Math.min(.1, Math.max(0, o.time - was)), cp = o.cam.position; was = o.time; let n = 0; mesh.visible = !o.cine; if (o.cine) return;
+  const put = (c, foe, on) => {
+    if (n >= MAX || !c || !c.g || !seen(c.g)) return; const p = c.g.position; if (c.g.parent && c.g.parent !== o.scene && c.deep) c.g.getWorldPosition(v); else { v.x = p.x; v.y = p.y; v.z = p.z; }
+    const d = Math.hypot(v.x - cp.x, v.z - cp.z, v.y + 2 - cp.y), far = foe ? c.boss ? 90 : 50 : 34; if (d > far) return;
+    const y = lift(c, foe); let m = mem.get(c); if (!m) mem.set(c, m = { y, s: on ? 1 : 0, a: n * 1.7 }); const k = Math.min(1, dt * 9); m.y += (y - m.y) * k; m.s += ((on ? 1 : 0) - m.s) * Math.min(1, dt * 12); if (m.s < .02) return;
+    const near = Math.min(1, Math.max(0, (d - .5) / 1.2)), s = m.s * near * Math.min(1, (far - d) / 6) * Math.min(1.35, Math.max(1, d / 14)) * (c.boss ? 2.8 : foe ? 1.5 : c.small || 1), i = n++ * 4, q = foe ? RED : GREEN;
+    pos.array[i] = v.x; pos.array[i + 1] = v.y + m.y + Math.sin(o.time * 2.2 + m.a) * .02 * s; pos.array[i + 2] = v.z; pos.array[i + 3] = s; tint.array[i] = q[0]; tint.array[i + 1] = q[1]; tint.array[i + 2] = q[2]; tint.array[i + 3] = o.time * 1.7 + m.a;
+  };
+  const free = c => c !== o.talking && !(c.bubble && c.bubble.visible);
+  o.foes.forEach(c => put(c, true, c.hp > 0)); o.party.forEach(c => put(c, false, !c.out && free(c))); o.npcs.forEach(c => put(c, false, !c.kneel && free(c))); if (o.tam) { o.tam.deep = true; put(o.tam, false, free(o.tam)); } o.folk.forEach(c => put(c, false, free(c)));
+  mesh.geometry.instanceCount = n; pos.needsUpdate = tint.needsUpdate = true;
+};
+const lockAt = e => (e.boss && !e.duel && TOPS[e.B.top] || e.tall || 2) * .55; // the lock-on sign sits on the body, so it never covers the diamond
+window.MARKERS = { init, tick, lift: lockAt, get count() { return mesh ? mesh.geometry.instanceCount : 0; } };
+})();

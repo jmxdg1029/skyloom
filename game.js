@@ -1201,7 +1201,7 @@ const hurtAlly = (c, d) => { // true when it landed
 };
 const eachAlly = (h, hits) => { for (const c of party) if (!(h.met && h.met.has(c)) && hits(c) && hurtAlly(c, h.dmg)) (h.met = h.met || new Set()).add(c); };
 const place = (c, x, z, face = c.face) => { c.x = x; c.z = z; c.face = face; c.g.position.set(x, height(x, z), z); c.g.rotation.y = face; };
-const mark = c => { const k = c.mark = add(c.g, G('gem', () => new T.OctahedronGeometry(1)), new T.MeshBasicMaterial({ color: 0xffd45a }), 0, 2.45, 0, .12, .19, .12); k.castShadow = false; };
+const mark = c => { c.mark = group(c.g, 0, 2.45, 0); }; // the diamond itself is drawn by markers.js
 const npcSpot = () => { let best = null, bs = -1; for (let q = 0; q < 160; q++) { const [x, z] = openSpot(), pd = pathD(x, z); if (pd < 3.5 || pd > 20 || Math.hypot(x - CAMP.x, z - CAMP.z) < 17 || Math.hypot(x - MOUTH.x, z - MOUTH.z) < 24 || inland(x, z) < 14 || (joined() && Math.hypot(x, z) < 202)) continue; const free = Math.min(5, ...solids.map(s => Math.hypot(s[0] - x, s[1] - z) - s[2])), gap = Math.min(30, ...npcs.map(n => Math.hypot(n.x - x, n.z - z))), sc = free * 3 + gap * .4 + rand(4); if (free > 1.6 && sc > bs) { bs = sc; best = [x, z]; } } return best || [F.x + 14, F.z + 10]; };
 const settle = () => { // called whenever an isle loads: party follows you, everyone else is scattered about
   npcs.forEach(c => drop(c.g)); npcs = []; party = party.filter(c => S.party.includes(c.d.id) || (drop(c.g), false));
@@ -1364,7 +1364,7 @@ const makePost = () => {
   return p;
 };
 const sunV = () => sunV.v || (sunV.v = V()), sunDir = new T.Vector3(.5, .45, .35).normalize(); // where the sun (or moon) stands
-const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; // scene -> bright areas -> two blurs + shafts -> graded frame
+const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ time, scene, cam, talking, cine, foes, party, npcs, folk: outside() ? CITY.folk : [], tam: cave ? null : world.userData.tam }); // scene -> bright areas -> two blurs + shafts -> graded frame
   if (!post) return ren.render(scn, eye); const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
   ren.setRenderTarget(p.main); ren.render(scn, eye); present.info = Object.assign({}, ren.info.render); p.bright.uniforms.t.value = p.main.texture; draw(p.bright, p.a[0]);
   const bl = (src, l) => { const b = p.blur.uniforms; b.t.value = src.texture; b.d.value.set(1 / l[0].width, 0); draw(p.blur, l[1]); b.t.value = l[1].texture; b.d.value.set(0, 1 / l[0].height); draw(p.blur, l[0]); }; bl(p.a[0], p.a); bl(p.a[0], p.b); bl(p.b[0], p.b);
@@ -1447,7 +1447,7 @@ const fx = dt => {
   const a = trailM.geometry.attributes, art = P.key && P.key[0] !== 's', c = art ? [2.2, 1.5, .5] : [.9, 1.7, 2]; for (let i = 0; i < 13; i++) { const q = trail[Math.min(i, trail.length - 1)], f = q && i < trail.length ? Math.pow(1 - i / 13, 1.5) * (fp() ? .38 : .85) : 0; for (let k = 0; k < 2; k++) { if (q) a.position.setXYZ(i * 2 + k, q[k].x, q[k].y, q[k].z); const g = f * (k ? 1 : .25); a.color.setXYZ(i * 2 + k, c[0] * g, c[1] * g, c[2] * g); } } a.position.needsUpdate = a.color.needsUpdate = true; trailM.visible = trail.length > 1;
   const v = V(); for (const n of numsPool) if (n.l > 0) { n.l -= dt; n.p.y += dt * 1.5; v.copy(n.p).project(cam); if (n.l <= 0 || v.z > 1) n.el.style.display = 'none'; else { n.el.style.transform = `translate(${(v.x + 1) * vw / 2}px,${(1 - v.y) * vh / 2}px) translate(-50%,-50%)`; n.el.style.opacity = Math.min(1, n.l * 3); } }
   { const e = target && target.hp > 0 && (locked || target.boss && target.awake) && state === 'play' ? target : boss && boss.awake && boss.hp > 0 && state === 'play' ? boss : null, l = $('lock').style; // red marker over the locked target or the guardian
-    if (e) v.set(e.x, height(e.x, e.z) + (e.tall || 2) + .55, e.z).project(cam); if (!e || v.z > 1) l.display = 'none'; else { l.display = ''; l.transform = `translate(${(v.x + 1) * vw / 2}px,${Math.max(vw > 700 ? 110 : 270, (1 - v.y) * vh / 2)}px) translate(-50%,-50%)`; } }
+    if (e) v.set(e.x, height(e.x, e.z) + (window.MARKERS ? MARKERS.lift(e, true) : (e.tall || 2) + .55), e.z).project(cam); if (!e || v.z > 1) l.display = 'none'; else { l.display = ''; l.transform = `translate(${(v.x + 1) * vw / 2}px,${Math.max(vw > 700 ? 110 : 270, (1 - v.y) * vh / 2)}px) translate(-50%,-50%)`; } }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').style.opacity = 0; if (banT > 0 && (banT -= dt) <= 0) $('banner').style.opacity = 0;
   const hu = $('hurt').style; if (+hu.opacity > 0) hu.opacity = Math.max(0, hu.opacity - dt * 2);
 };
@@ -1609,6 +1609,7 @@ const start = d => {
   const kit = { scene, S_M, height, dirt: () => ISLES[S.isle].path, view: () => ({ x: P.x, z: P.z, lite }), thud: e => { dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } }, glass: e => { const n = e === hero ? 1 : clamp(1.2 - dist(e, P) / 22, 0, 1); if (n > .05) { noise(.16, 5200, .3 * n, .8); noise(.5, 7600, .12 * n, 2); for (let i = 0; i < 9; i++) tone(rand(5200, 1900), rand(.3, .12), 'sine', .045 * n, undefined, i * .055 + rand(.04)); } },
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (BOAR) BOAR.init(kit);
   if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
+  if (window.MARKERS) MARKERS.init({ T, scene });
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
   WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
