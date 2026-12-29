@@ -625,7 +625,7 @@ function wearHero({ g, b }) {
   h.gear('start'); h.tone(.8, .9); h.g.visible = false; h.ready.then(() => { h.g.visible = true; }); g.add(h.g);
   const me = { g, b: h.g, mats: h.mats, model: h, base: h.tips.start[0], tip: h.tips.start[1],
     gear(k) { const on = () => { h.gear(k); [me.base, me.tip] = h.tips[h.tier]; }; if (k !== 'full' || h.parts.t2) return on(); const s = document.createElement('script'); s.src = 'hero-armor.js'; s.onload = () => { h.armor(window.HERO_ARMOR); on(); }; document.head.append(s); }, // 'start' or 'full'; the armour is only downloaded when he first wears it
-    pose(spd, dt, act) { act = act || {}; return h.drive({ time, x: g.position.x, z: g.position.z, yaw: g.rotation.y, spd, turn: act.turn || 0, look: act.look || 0, combat: act.combat, key: act.key, kt: act.t, spin: act.spin || 0, guard: act.guard, roll: act.roll, back: act.back, ko: act.ko, land: act.land, flinch: act.flinch || 0, cheer: act.cheer, wave: act.wave, parry: act.parry || 0 }, dt); } };
+    pose(spd, dt, act) { act = act || {}; return h.drive({ time, x: g.position.x, z: g.position.z, yaw: g.rotation.y, spd, turn: act.turn || 0, look: act.look || 0, combat: act.combat, key: act.key, kt: act.t, spin: act.spin || 0, guard: act.guard, roll: act.roll, back: act.back, ko: act.ko, land: act.land, flinch: act.flinch || 0, hit: act.hit, cheer: act.cheer, wave: act.wave, parry: act.parry || 0 }, dt); } };
   return me;
 }
 const HERO = { id: 'hero', coat: 0x0f0d0c, trim: 0xc79a4a, hair: 0xb5552f, skin: 0xf0b48e, legs: 0x3a3f4c, scarf: 0xe4573d, eye: 0x2f9d92, leather: 0x4f3426, braid: 1, wide: .97, weapon: 'sword', glow: 0xe4573d, tails: .5, pad: 1 };
@@ -996,15 +996,15 @@ const tickHaz = dt => {
   for (const h of hazards) {
     if (h.k === 'shot') {
       h.x += h.vx * dt; h.z += h.vz * dt; h.life -= dt; h.g.position.set(h.x, Math.max(h.y, height(h.x, h.z) + .5), h.z);
-      if (Math.hypot(h.x - P.x, h.z - P.z) < .75 && hurt(h.dmg, h.src)) h.life = 0;
+      if (Math.hypot(h.x - P.x, h.z - P.z) < .75 && hurt(h.dmg, h.src, h)) h.life = 0;
       eachAlly(h, c => h.life > 0 && Math.hypot(h.x - c.x, h.z - c.z) < .7); if (h.met) h.life = 0; if (h.life <= 0) h.dead = 1;
     } else if (h.k === 'ring') {
       h.r += h.v * dt; h.m.scale.setScalar(h.r); h.m.material.opacity = .85 * (1 - h.r / h.max);
-      if (!h.hit && Math.abs(Math.hypot(P.x - h.x, P.z - h.z) - h.r * .93) < .7) { if (hurt(h.dmg, h.src)) h.hit = 1; }
+      if (!h.met1 && Math.abs(Math.hypot(P.x - h.x, P.z - h.z) - h.r * .93) < .7) { if (hurt(h.dmg, h.src, h)) h.met1 = 1; }
       eachAlly(h, c => Math.abs(Math.hypot(c.x - h.x, c.z - h.z) - h.r * .93) < .5); if (h.r > h.max) h.dead = 1;
     } else {
       h.t -= dt; const f = clamp(1 - h.t / h.t0, 0, 1); h.m.scale.set(h.k === 'lane' ? h.sx : h.sx * f, h.r * f, 1);
-      if (h.t <= 0) { h.dead = 1; if (inHaz(h, P.x, P.z)) hurt(h.dmg, h.src); eachAlly(h, c => inHaz(h, c.x, c.z, .2)); if (h.big) { shake = Math.max(shake, .35); sfx.heavy(); burst(h.x + (h.k === 'circle' ? 0 : Math.sin(h.a) * 3), height(h.x, h.z) + .3, h.z + (h.k === 'circle' ? 0 : Math.cos(h.a) * 3), 16, ISLES[S.isle].path, 8, .2, 4); } }
+      if (h.t <= 0) { h.dead = 1; if (inHaz(h, P.x, P.z)) hurt(h.dmg, h.src, h); eachAlly(h, c => inHaz(h, c.x, c.z, .2)); if (h.big) { shake = Math.max(shake, .35); sfx.heavy(); burst(h.x + (h.k === 'circle' ? 0 : Math.sin(h.a) * 3), height(h.x, h.z) + .3, h.z + (h.k === 'circle' ? 0 : Math.cos(h.a) * 3), 16, ISLES[S.isle].path, 8, .2, 4); } }
     }
     if (h.dead) drop(h.g);
   }
@@ -1039,26 +1039,28 @@ const startMove = k => {
   P.lv = P.mv.lunge; if (e && !P.mv.dash) P.lv = Math.min(P.lv, Math.max(0, (dist(e, P) - e.rad - 1) * 5));
   if (P.mv.safe) P.inv = Math.max(P.inv, P.mv.dur); sfx.swing();
 };
-const slash = () => { if (state !== 'play' || P.dodge > 0) return; if (P.mv) { P.queue = 1; return; } startMove(P.combo > 0 && P.nextK ? P.nextK : 's1'); };
+const slash = () => { if (HIT.hold('slash')) return; if (state !== 'play' || P.dodge > 0) return; if (P.mv) { P.queue = 1; return; } startMove(P.combo > 0 && P.nextK ? P.nextK : 's1'); };
 const art = i => {
+  if (S.skills[i] && HIT.hold(i)) return;
   if (state !== 'play' || P.dodge > 0 || (P.mv && P.mt < P.mv.dur * .45)) return; const A = ARTS[i];
   if (!S.skills[i]) { say(`You haven't learned ${A.name} yet. ${points() > 0 ? 'You have a skill point to spend' + (touch ? '.' : ', press K.') : 'Level up to earn skill points.'}`, 2.5); return sfx.no(); }
   if (i === 4) { if (P.link < 100) return sfx.no(); if (!standing().length || duel) { say(duel ? 'A duel is one on one. No Link Strikes.' : party.length ? 'Your companions need a moment to recover first.' : 'You need a companion in your party for a Link Strike.', 2.5); return sfx.no(); } if (!nearest(9)) { say('Get closer to an enemy first.', 2); return; } P.link = 0; const e = target || nearest(9); standing().forEach((c, i) => { const a = Math.atan2(P.x - e.x, P.z - e.z) + [1.6, -1.6, 3.1][i], q = e.rad + 1.6; place(c, e.x + Math.sin(a) * q, e.z + Math.cos(a) * q, a + Math.PI); c.key = 'art0'; c.dur = c.at = 1; c.hit = null; c.roll = 0; burst(c.x, P.y + 1, c.z, 14, c.d.glow, 5); }); P.hp = Math.min(maxHp(), P.hp + maxHp() * linkHeal(S.skills[4])); banner('Link Strike', '', 1.1); startMove('link'); return; }
   if (P.cds[i] > 0 || P.en < A.cost) return sfx.no();
   P.en -= A.cost; P.cds[i] = cdOf(i); startMove('art' + i);
 };
-const dodge = () => { if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d && !fp()) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
-const guardOn = v => { if (v && !P.guard && state === 'play' && !P.mv) { if (window.FPV) FPV.sheathe(false, true); P.guard = 1; P.gt = time; } if (!v) P.guard = 0; };
+const dodge = () => { if (HIT.hold('dodge')) return; if (state !== 'play' || P.dodge > 0 || P.en < 14 || (P.mv && P.mv.safe)) return; P.en -= 14; P.mv = null; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d && !fp()) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
+const guardOn = v => { if (v ? HIT.hold('guard') : HIT.free('guard')) return; if (v && !P.guard && state === 'play' && !P.mv) { if (window.FPV) FPV.sheathe(false, true); P.guard = 1; P.gt = time; } if (!v) P.guard = 0; };
 const tonic = () => { if (state !== 'play' && !MENU.isOpen) return; if (!S.tonic || P.hp >= maxHp()) return sfx.no(); S.tonic--; const h = Math.round(maxHp() * .45); P.hp = Math.min(maxHp(), P.hp + h); number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); sfx.coin(); store(); };
 const lockOn = () => { if (locked) { locked = false; return; } target = nearest(24); locked = !!target; if (!locked) sfx.no(); };
-const hurt = (d, src) => { // true when the attack is used up
-  if (state !== 'play' || P.inv > 0) return false;
+const HIT = window.HITS || { tick: () => false, hold: () => false, free() {}, land() {}, clear() {}, frame() {}, cam() {}, rate: () => 1, act: () => null, pitch: 0, roll: 0, daze: 0 }; // hits.js: push back, stagger and stun
+const hurt = (d, src, h) => { // true when the attack is used up
+  if (state !== 'play' || P.inv > 0) return false; let held = false;
   if (P.guard) {
     if (time - P.gt < .26) { sfx.parry(); number(P.x, P.y + 2.2, P.z, 'Parry!', 'big'); burst(P.x + Math.sin(P.face), P.y + 1.2, P.z + Math.cos(P.face), 18, 0xffe08a, 8); P.link = Math.min(100, P.link + 22); P.en = Math.min(100, P.en + 20); P.inv = .35; P.par = .4; stop = .09; if (src && src.hp > 0) addPoise(src, src.boss ? src.poiseM * .34 : 999); return true; }
-    if (P.en >= 8) { d *= .35; P.en = Math.max(0, P.en - 12); }
+    if (P.en >= 8) { held = true; d *= .35; P.en = Math.max(0, P.en - 12); }
   }
   d = Math.max(1, Math.round(d * (1 - gear().def) * rand(1.1, .9))); P.hp -= d; P.inv = .5; P.seen = 0; shake = Math.max(shake, .3); $('hurt').style.opacity = .75; sfx.hurt(); number(P.x, P.y + 2, P.z, d, 'bad');
-  P.fl = 1; if (P.hp <= 0) { if (duel) { P.hp = 1; endDuel(false); } else { P.hp = 0; die(); } } return true;
+  P.fl = 1; HIT.land(h, src, held); if (P.hp <= 0) { if (duel) { P.hp = 1; endDuel(false); } else { P.hp = 0; die(); } } return true;
 };
 const gain = (xp, coin) => {
   const shut = sealed();
@@ -1314,10 +1316,11 @@ const tick = dt => {
   P.inv -= dt; P.combo -= dt; P.seen += dt; P.cds = P.cds.map(c => Math.max(0, c - dt)); if (!P.guard) P.en = Math.min(100, P.en + dt * 13 * (1 + gear().en)); if (P.seen > 7 && !(boss && boss.awake)) P.hp = Math.min(mh, P.hp + dt * mh * .035);
   const d = moveDir(); let act = null, vis = 0;
   if (state === 'play') {
-    if (P.dodge > 0) { P.dodge -= dt; const v = 5.6 + 4.4 * clamp(P.dodge / .5, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = P.dodge <= 0 && d && !P.back ? 5.6 : 0; }
+    if (HIT.tick(dt)) { if (fp()) P.face = ahead(); }
+    else if (P.dodge > 0) { P.dodge -= dt; const v = 5.6 + 4.4 * clamp(P.dodge / .5, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = P.dodge <= 0 && d && !P.back ? 5.6 : 0; }
     else if (P.mv) {
-      const m = P.mv, t0 = P.mt; P.mt += dt; const t = P.mt, first = m.hits.length ? m.hits[m.hits.length - 1][0] : m.dur * .6;
-      const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * dt; P.z += Math.cos(P.face) * vv * dt;
+      const m = P.mv, t0 = P.mt, fast = dt * HIT.rate(); P.mt += fast; const t = P.mt, first = m.hits.length ? m.hits[m.hits.length - 1][0] : m.dur * .6;
+      const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * fast; P.z += Math.cos(P.face) * vv * fast;
       for (const h of m.hits) if (t0 < h[0] && t >= h[0]) { for (const e of alive()) if (dist(e, P) - e.rad < h[1] && (dist(e, P) < e.rad + .8 || Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), P.face)) < h[2] / 2)) damage(e, h[3], P, m.heavy); if (m.wave) { waveRing(P.x, P.z, h[1], 0xffe08a); shake = Math.max(shake, .2); } if (m.hits.length > 1) sfx.swing(); }
       if (m.dash) for (const e of alive()) if (!P.tagged.has(e) && dist(e, P) - e.rad < 1.5) { P.tagged.add(e); damage(e, m.dash, P, 1); }
       const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash, key: P.key, t: P.mt, spin: m.spin || 0 };
@@ -1334,7 +1337,7 @@ const tick = dt => {
   }
   P.y = height(P.x, P.z); hero.g.position.set(P.x, P.y + P.hop, P.z); hero.g.rotation.y = P.face + (fp() ? 0 : vis);
   P.fl = Math.max(0, (P.fl || 0) - dt * 3.6); P.cheer = Math.max(0, (P.cheer || 0) - dt); P.land = Math.max(0, (P.land || 0) - dt); if (P.ko) P.ko = Math.min(1, P.ko + dt * 1.9); if (P.wasHop > .4 && P.hop <= .05) { P.land = .22; dust(P.x, P.z, 16); } P.wasHop = P.hop;
-  act = Object.assign(act || {}, { roll: P.dodge > 0 ? 1.001 - P.dodge / .5 : 0, parry: P.par = Math.max(0, (P.par || 0) - dt), back: P.back, ko: P.ko, air: P.hop > .05 ? Math.min(1, P.hop) : 0, land: P.land > 0, flinch: P.fl, cheer: P.cheer > 0 && !P.mv && P.spd < .5, turn: clamp(angDiff(P.face, P.pf === undefined ? P.face : P.pf) / (dt || 1), -6, 6) }); P.pf = P.face;
+  act = Object.assign(act || {}, { roll: P.dodge > 0 ? 1.001 - P.dodge / .5 : 0, parry: P.par = Math.max(0, (P.par || 0) - dt), back: P.back, ko: P.ko, air: P.hop > .05 ? Math.min(1, P.hop) : 0, land: P.land > 0, flinch: P.fl, hit: HIT.act(), cheer: P.cheer > 0 && !P.mv && P.spd < .5, turn: clamp(angDiff(P.face, P.pf === undefined ? P.face : P.pf) / (dt || 1), -6, 6) }); P.pf = P.face;
   { const lk = target && dist(target, P) < 13 ? target : nearNpc && near === 'npc' ? nearNpc : null; if (lk) act.look = angDiff(Math.atan2(lk.x - P.x, lk.z - P.z), P.face); act.combat = target && target.hp > 0 && dist(target, P) < 11 ? 1 : 0; }
   if (hero.pose(P.spd, dt, act)) { dust(P.x, P.z, 3); sfx.step(); }
 
@@ -1367,14 +1370,14 @@ const makePost = () => {
   p.bright = pass('varying vec2 u; uniform sampler2D t; void main(){ vec3 c = texture2D(t, u).rgb; c = c.r + c.g + c.b >= 0. ? min(c, vec3(4.)) : vec3(0.); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(.82, 1.5, l), 1.); }', { t: { value: null } });
   p.blur = pass('varying vec2 u; uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t, u).rgb * .227; c += (texture2D(t, u + d * 1.385).rgb + texture2D(t, u - d * 1.385).rgb) * .316; c += (texture2D(t, u + d * 3.23).rgb + texture2D(t, u - d * 3.23).rgb) * .07; gl_FragColor = vec4(c, 1.); }', { t: { value: null }, d: { value: new T.Vector2() } });
   p.shaft = pass('varying vec2 u; uniform sampler2D t; uniform vec2 s; void main(){ vec2 d = (s - u) / 26. * .85, q = u; float w = 1., a = 0.; vec3 c = vec3(0.); for (int i = 0; i < 26; i++) { q += d; vec3 k = texture2D(t, q).rgb; if (!(k.r + k.g + k.b >= 0.)) k = vec3(0.); c += k * smoothstep(.62, 1.15, dot(k, vec3(.3, .5, .2))) * w; a += w; w *= .95; } gl_FragColor = vec4(c / a, 1.); }', { t: { value: null }, s: { value: new T.Vector2() } });
-  p.final = pass(`varying vec2 u; uniform sampler2D t, b1, b2, ry; uniform vec3 lo, hi; uniform vec4 k; uniform float asp, foc; vec3 px(vec2 p){ vec3 v = texture2D(t, p).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p + vec2(.003, 0.)).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p - vec2(.003, 0.)).rgb; return v.r + v.g + v.b >= 0. ? v : vec3(.1); } // a pixel that failed to light borrows from its neighbour
-    void main(){ vec2 q = u - .5; float r = dot(q * vec2(asp / 1.5, 1.), q * vec2(asp / 1.5, 1.)); vec3 c = px(u);
+  p.final = pass(`varying vec2 u; uniform sampler2D t, b1, b2, ry; uniform vec3 lo, hi; uniform vec4 k; uniform float asp, foc, hz; vec3 px(vec2 p){ vec3 v = texture2D(t, p).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p + vec2(.003, 0.)).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p - vec2(.003, 0.)).rgb; return v.r + v.g + v.b >= 0. ? v : vec3(.1); } // a pixel that failed to light borrows from its neighbour
+    void main(){ vec2 q = u - .5; float r = dot(q * vec2(asp / 1.5, 1.), q * vec2(asp / 1.5, 1.)); vec3 c = px(u); if (hz > .002) { vec2 o = vec2(.017, .004) * hz; c = mix(c, (px(u + o) + px(u - o)) * .5, hz * smoothstep(.004, .12, r)); } // dazed: you see double, less so in the middle
       c = mix(c, texture2D(b2, u).rgb * 0. + (px(u + vec2(.0022, 0.)) + px(u - vec2(.0022, 0.)) + px(u + vec2(0., .0034)) + px(u - vec2(0., .0034)) + px(u + vec2(.0016, .0024)) + px(u - vec2(.0016, .0024))) / 6., foc * smoothstep(.06, .24, r));
       c += texture2D(b1, u).rgb * .4 + texture2D(b2, u).rgb * .55 + texture2D(ry, u).rgb * k.w; c *= k.y;
       c = c * (1. + c * .12) / (1. + c * .34); float l = dot(c, vec3(.25, .6, .15)); c = mix(vec3(l), c, k.x); c += lo * (1. - smoothstep(0., .3, l)) * .16; c *= mix(vec3(1.), hi * 1.12, smoothstep(.15, .8, l) * .75);
       c = mix(c, c * c * (3. - 2. * c), .42 * step(max(c.r, max(c.g, c.b)), 1.)); c *= 1. - k.z * smoothstep(.08, .55, r);
       c = clamp(c, 0., 1.); gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(.41667)) - .055, step(.0031308, c)), 1.); }`,
-    { t: { value: null }, b1: { value: null }, b2: { value: null }, ry: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, k: { value: new T.Vector4(1.1, 1, .5, .4) }, asp: { value: 1.6 }, foc: { value: 0 } });
+    { t: { value: null }, b1: { value: null }, b2: { value: null }, ry: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, k: { value: new T.Vector4(1.1, 1, .5, .4) }, asp: { value: 1.6 }, foc: { value: 0 }, hz: { value: 0 } });
   p.size = (w, h) => { const z = (t, k) => t.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); z(p.main, 1); p.a.forEach(t => z(t, 4)); p.b.forEach(t => z(t, 12)); z(p.ray, 4); };
   return p;
 };
@@ -1385,7 +1388,7 @@ const present = (view = null) => { const scn = view ? view.scene : scene, eye = 
   const bl = (src, l) => { const b = p.blur.uniforms; b.t.value = src.texture; b.d.value.set(1 / l[0].width, 0); draw(p.blur, l[1]); b.t.value = l[1].texture; b.d.value.set(0, 1 / l[0].height); draw(p.blur, l[0]); }; bl(p.a[0], p.a); bl(p.a[0], p.b); bl(p.b[0], p.b);
   const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam), vis = cave ? 0 : !view && s.z < 1 ? clamp(1.5 - Math.hypot(s.x, s.y) * .55, 0, 1) : 0, f = p.final.uniforms;
   if (vis > 0) { p.shaft.uniforms.t.value = p.main.texture; p.shaft.uniforms.s.value.set(s.x * .5 + .5, s.y * .5 + .5); draw(p.shaft, p.ray); }
-  f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); f.k.value.set(G2[2], G2[3], .5, vis * .42); f.asp.value = vw / vh; f.foc.value = view ? 0 : lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null); if (window.SMOOTH) SMOOTH.hold();
+  f.t.value = p.main.texture; f.b1.value = p.a[0].texture; f.b2.value = p.b[0].texture; f.ry.value = p.ray.texture; f.lo.value.set(G2[0]); f.hi.value.set(G2[1]); { const z = f.hz.value = view ? 0 : HIT.daze; f.k.value.set(G2[2] * (1 - .45 * z), G2[3], .5 + .45 * z, vis * .42); } f.asp.value = vw / vh; f.foc.value = view ? 0 : lerp(f.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12); draw(p.final, null); if (window.SMOOTH) SMOOTH.hold();
 };
 
 /* Staged shots. While one plays the world holds its breath; any key or click skips it. */
@@ -1472,10 +1475,10 @@ const fpCam = dt => {
   const e = locked && target ? target : touch && P.mv && P.aim && P.aim.hp > 0 ? P.aim : null;
   if (e) { const d = dist(e, P), k = Math.min(1, dt * 9); yaw += angDiff(Math.atan2(P.x - e.x, P.z - e.z), yaw) * k; if (locked) pitch += (clamp(-Math.atan2(height(e.x, e.z) + (e.tall || 2) * .55 - P.y - 1.6, Math.max(d, 1.2)), -.5, .45) - pitch) * k * .6; }
   pitch = clamp(pitch, -1.3, 1.3); shake = Math.max(0, shake - dt * 1.3); $('fpX').className = inView(2.9) ? 'hot' : '';
-  FPV.frame(dt, { P, yaw, pitch, shake, calm, time, combat: target && target.hp > 0 && dist(target, P) < 11, fov: (vw < vh ? 82 : 68) + (calm ? 0 : P.mv && P.mv.dash ? 8 : P.dodge > 0 ? 4 : 0) });
+  FPV.frame(dt, { P, yaw, pitch: pitch + HIT.pitch, roll: HIT.roll, shake, calm, time, combat: target && target.hp > 0 && dist(target, P) < 11, fov: (vw < vh ? 82 : 68) + (calm ? 0 : P.mv && P.mv.dash ? 8 : P.dodge > 0 ? 4 : 0) });
   FPV.threats(alive().filter(q => q.wind > 0 && dist(q, P) - q.rad < 12), yaw, P, vw, vh); sky.position.copy(cam.position);
 };
-const sword = () => { if (!window.FPV || state !== 'play' || P.mv || P.guard || P.dodge > 0) return; FPV.sheathe(!FPV.away); FPV.away ? noise(.22, 2600, .10) : tone(1500, .16, 'triangle', .05, 2600); }; // X, or its button on phones. Attacking or guarding draws it by itself
+const sword = () => { if (!window.FPV || HIT.out > 0 || state !== 'play' || P.mv || P.guard || P.dodge > 0) return; FPV.sheathe(!FPV.away); FPV.away ? noise(.22, 2600, .10) : tone(1500, .16, 'triangle', .05, 2600); }; // X, or its button on phones. Attacking or guarding draws it by itself
 let hintT = 0; const viewHint = s => { hintT = s; $('fpH').hidden = !(s > 0); };
 const firstTime = () => { if (!window.FPV) return; setFP(true); pitch = .04; FPV.sheathe(false, true); viewHint(30); }; // a new game opens through his eyes
 const setFP = v => { if (!window.FPV) return; viewHint(0); FPV.set(v); pitch = v ? pitch * .3 : clamp(pitch, .15, .6); sfx.dodge(); }; // V, the View button on phones, or the pause menu
@@ -1491,9 +1494,9 @@ const camTick = dt => {
   if (cave || outside()) { const l = (cave ? CAVES : CITY).camDist(look.x, look.y + 1.6, look.z, Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch), dd); if (l < look.d) look.d = l; }
   const h = Math.cos(pitch) * look.d; shake = Math.max(0, shake - dt * 1.3); const s = calm ? 0 : shake * .35, x = look.x + Math.sin(yaw) * h, z = look.z + Math.cos(yaw) * h;
   { const base = (vw < vh ? 66 : 50) + (calm ? 0 : (P.mv && P.mv.dash ? 7 : P.dodge > 0 ? 3 : 0) + (duel ? -3 : 0)); if (Math.abs(cam.fov - base) > .05) { cam.fov = lerp(cam.fov, base, Math.min(1, dt * 8)); cam.updateProjectionMatrix(); } }
-  cam.position.set(x + rand(s, -s), Math.max(look.y + 1.6 + Math.sin(pitch) * look.d, height(x, z) + .5) + rand(s, -s), z); cam.lookAt(look.x, look.y + (big ? 2.1 : 1.6), look.z); sky.position.copy(cam.position);
+  cam.position.set(x + rand(s, -s), Math.max(look.y + 1.6 + Math.sin(pitch) * look.d, height(x, z) + .5) + rand(s, -s), z); cam.lookAt(look.x, look.y + (big ? 2.1 : 1.6), look.z); HIT.cam(cam); sky.position.copy(cam.position);
 };
-const render = dt => { if (fp()) { camTick(dt); fx(dt); } else { fx(dt); camTick(dt); } if (outside()) sun.position.set(P.x + sunDir.x * 120, P.y + sunDir.y * 120, P.z + sunDir.z * 120); else cave ? sun.position.set(P.x + 9, P.y + 40, P.z + 7) : sun.position.set(P.x + 32, P.y + 31, P.z + 22); sun.target.position.set(P.x, P.y, P.z); if (state !== 'title') hudTick(dt); present(); };
+const render = dt => { HIT.frame(dt); if (fp()) { camTick(dt); fx(dt); } else { fx(dt); camTick(dt); } if (outside()) sun.position.set(P.x + sunDir.x * 120, P.y + sunDir.y * 120, P.z + sunDir.z * 120); else cave ? sun.position.set(P.x + 9, P.y + 40, P.z + 7) : sun.position.set(P.x + 32, P.y + 31, P.z + 22); sun.target.position.set(P.x, P.y, P.z); if (state !== 'title') hudTick(dt); present(); };
 let last = 0, slow = 0, ratio = 1, lite = false;
 const thin = () => { if (!lite) return; if (joined()) { CITY.lite(); if (!cave) sunFor(true); } if (!world.userData.thin) { world.userData.thin = 1; world.userData.grass.forEach(m => { m.count = Math.floor(m.count * .4); }); } };
 const size = () => { vw = innerWidth; vh = innerHeight; ren.setPixelRatio(ratio); ren.setSize(vw, vh, false); if (post) post.size(vw * ratio, vh * ratio); cam.aspect = vw / vh; cam.fov = vw < vh ? 66 : 50; cam.updateProjectionMatrix(); };
@@ -1632,6 +1635,11 @@ const start = d => {
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (BOAR) BOAR.init(kit);
   if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), road: z => F.x + roadX(z), inland: (x, z) => inland(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
   if (window.MARKERS) MARKERS.init({ T, scene });
+  if (window.HITS) HITS.init({ T, scene, cam: () => cam, P, calm, collide, yaw: () => yaw, fp, on: () => state === 'play', dead: () => state === 'dead' || state === 'title', dust: (x, z) => dust(x, z, 2),
+    jar: (s, k) => { stop = Math.max(stop, s); shake = Math.max(shake, k); }, word: w => number(P.x + Math.sin(P.face) * (fp() ? 2 : 0), P.y + (fp() ? 1.75 : 2.5), P.z + Math.cos(P.face) * (fp() ? 2 : 0), w, 'big'),
+    spark: (x, y, z, k) => { burst(x, y, z, k === 'light' ? 9 : 18, 0xfff0d0, k === 'light' ? 6 : 9, fp() ? .045 : .1, 2); if (k !== 'light') burst(x, y, z, 10, 0xff5a3a, 6, fp() ? .06 : .14, 3); },
+    thump: n => { noise([.10, .18, .26][n], [900, 520, 420][n], [.4, .65, .8][n]); tone([150, 120, 100][n], [.14, .24, .34][n], 'sine', [.3, .45, .55][n], [60, 38, 30][n]); if (n > 1) tone(2350, .9, 'sine', .035, 2300, .05); if (touch && navigator.vibrate) try { navigator.vibrate([25, 60, 130][n]); } catch (e) {} },
+    act: w => w === 'slash' ? slash() : w === 'dodge' ? dodge() : w === 'guard' ? guardOn(true) : art(w) });
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
   if (CHESTS) CHESTS.init({ T, scene, cam, P, ARENA, tone, noise, sfx, burst, play, interact, resume, store, get S() { return S; }, cave: () => cave, boss: () => boss, state: () => state, boss1: i => ISLES[i].boss.name, WEAPONS: CITY ? CITY.WEAPONS : [], ARMOR: CITY ? CITY.ARMOR : [], gear: () => CITY.gearOf(S), use: useItem, hold: () => { state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; },

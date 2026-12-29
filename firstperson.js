@@ -74,7 +74,7 @@ window.FPV = (() => {
     if (!cur) cur = goal.slice(); const f = e(mv ? 48 : swapT > 0 ? 34 : P.guard ? 26 : P.dodge > 0 ? 22 : 11); cur = cur.map((x, i) => x + (goal[i] - x) * f);
     const bob = calm ? 0 : r * (mv || P.dodge > 0 ? 0 : 1), pump = away && !swapT && !mv && !(P.dodge > 0) ? r : 0, up = -Math.abs(Math.sin(ph)) * .035 * bob + .018 * bob, sh = calm ? 0 : s.shake * .10, rnd = () => (Math.random() * 2 - 1) * sh, a = s.yaw + Math.PI, fx = Math.sin(a), fz = Math.cos(a);
     cam.position.set(P.x + fx * .10 + Math.cos(ph) * .012 * bob * -fz + rnd(), eyeY + (P.hop || 0) * .6 + 1.62 + up - dip + rnd(), P.z + fz * .10 + Math.cos(ph) * .012 * bob * fx + rnd()); const floor = K.height(cam.position.x, cam.position.z) + .32; if (cam.position.y < floor) cam.position.y = floor;
-    const m = calm ? 0 : 1; cam.rotation.set(-s.pitch - cur[12] * m + kick * .05 * m, s.yaw, tilt + cur[13] * m + Math.cos(ph) * .003 * bob, 'YXZ'); cam.updateMatrixWorld();
+    const m = calm ? 0 : 1; cam.rotation.set(-s.pitch - cur[12] * m + kick * .05 * m, s.yaw, tilt + (s.roll || 0) + cur[13] * m + Math.cos(ph) * .003 * bob, 'YXZ'); cam.updateMatrixWorld();
     if (Math.abs(cam.fov - s.fov) > .05) { cam.fov += (s.fov - cam.fov) * (Math.abs(cam.fov - s.fov) > 12 ? 1 : e(8)); cam.updateProjectionMatrix(); }
     // the arms trail a little behind a quick turn and swing with your steps
     const ty = dt ? clamp(wrap(s.yaw - last[0]) / dt, -6, 6) : 0, tp = dt ? clamp((s.pitch - last[1]) / dt, -5, 5) : 0; last = [s.yaw, s.pitch]; sway[0] += (ty * .010 - sway[0]) * e(10); sway[1] += (tp * .008 - sway[1]) * e(10);
