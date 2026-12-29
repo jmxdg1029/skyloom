@@ -1,0 +1,30 @@
+Enemy sounds are edited from these recordings. Each was released on Freesound as CC0 (public domain);
+the clips come from the ESC-50 collection (https://github.com/karolpiczak/ESC-50), whose LICENSE file lists each one.
+
+- "female deep breathing.aif" by Walter_Odington, http://www.freesound.org/people/Walter_Odington/sounds/18631/
+- "Two bulls singing in the desert of Arizona" by felix.blume, http://www.freesound.org/people/felix.blume/sounds/202111/
+- "Pigs in an intensive pigs farming, in Texas, USA." by felix.blume, http://www.freesound.org/people/felix.blume/sounds/208757/
+- "Dog Bark 4.wav" by esperri, http://www.freesound.org/people/esperri/sounds/118964/
+- "A pig grunting, grumbling and falling asleep (France, Limousin)" by felix.blume, http://www.freesound.org/people/felix.blume/sounds/158746/
+- "Breath Human Sci.wav" by cidchili, http://www.freesound.org/people/cidchili/sounds/54961/
+- "Breath human Sci2.wav" by cidchili, http://www.freesound.org/people/cidchili/sounds/54962/
+- "Frightened Breathing.aiff" by nickrave, http://www.freesound.org/people/nickrave/sounds/112557/
+- "Dog Barking" by Jace, http://www.freesound.org/people/Jace/sounds/155312/
+- "Pig_Grunts_Snorts_Breathing_Hackney_City_Farm.wav" by tompallant, http://www.freesound.org/people/tompallant/sounds/257858/
+- "Black_Pigs_Fighting_Alentejo_Portugal_2011.wav" by ideiasemvideo, http://www.freesound.org/people/ideiasemvideo/sounds/132383/
+- "snoring 04.01.11.wav" by toiletrolltube, http://www.freesound.org/people/toiletrolltube/sounds/183882/
+- "Dog Barks.wav" by UnderlinedDesigns, http://www.freesound.org/people/UnderlinedDesigns/sounds/191687/
+- "A dog barking (close recording)" by felix.blume, http://www.freesound.org/people/felix.blume/sounds/199261/
+- "DogBARKING.wav" by ahill86, http://www.freesound.org/people/ahill86/sounds/207124/
+- "Window_Knocking_Door_Interior-perspective_Exterior_Bang_Aggressive.wav" by tompallant, http://www.freesound.org/people/tompallant/sounds/261068/
+- "Dog Snores" by mingusassin, http://www.freesound.org/people/mingusassin/sounds/234145/
+- "Breath" by mcroce, http://www.freesound.org/people/mcroce/sounds/234335/
+- "pukanie1.wav" by colo777, http://www.freesound.org/people/colo777/sounds/251426/
+- "Knock on the door 2" by HunteR4708, http://www.freesound.org/people/HunteR4708/sounds/256512/
+
+All speaking voices are computer-generated with Chatterbox Turbo by Resemble AI (MIT licence, https://github.com/resemble-ai/chatterbox).
+They are modelled on speakers from the CSTR VCTK Corpus by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of
+Edinburgh (https://datashare.ed.ac.uk/handle/10283/3443), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+The recordings were cleaned by Kyutai (https://huggingface.co/kyutai/tts-voices) and new speech was generated from them.
+
+Guardian roars were synthesised for this game.

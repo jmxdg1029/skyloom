@@ -95,6 +95,12 @@ const joined = () => !!CITY && S.isle === 0, inTown = () => joined() && !!S.town
 const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp, atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade + gear().atk, need = () => 30 + S.lvl * 32;
 const bladeCost = () => 45 + S.blade * 65;
 
+/* ---------- Voices: spoken lines and guardian cries, see voice.js ---------- */
+const VX = window.SKYVOX || { load() {}, init() {}, say() {}, cry() {}, hush() {}, quiet() {}, on: false };
+try { if (localStorage.getItem('skyloom-voices') === 'off') VX.on = false; } catch (e) {}
+let panelVoice = false; const tell = (who, t) => { VX.say(who, t); panelVoice = true; }; // a line spoken while a panel is open stops when the panel closes
+const cry = (e, kind) => e.boss && e.B.top === 'ox' ? 0 : VX.cry(e.boss ? 'boss-' + e.B.top : 'mob-' + e.k, kind, e.boss ? 1 : clamp(1.15 - dist(e, P) / 24, 0, 1)); // regular enemies fade with distance; the ox has his own player in minotaur-voice.js
+
 /* ---------- Sound (all synthesised) ---------- */
 const MUSIC = window.SKYMUSIC; // music.js: the recorded themes
 let AC = null, master, muted = false, noteT = 0;
@@ -102,7 +108,7 @@ const initAudio = () => {
   if (AC) { AC.resume && AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination); if (MUSIC) MUSIC.init(AC, master);
+    master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination); VX.init(AC, master); if (MUSIC) MUSIC.init(AC, master);
   } catch (e) { AC = null; }
 };
 const tone = (f, d = .2, type = 'sine', v = .2, to = f, at = 0) => {
@@ -944,7 +950,8 @@ const number = (x, y, z, txt, cls = '') => {
 };
 const waveRing = (x, z, r, col) => { const m = new T.Mesh(G('wring', () => new T.RingGeometry(.86, 1, 56)), new T.MeshBasicMaterial({ color: col, transparent: true, side: T.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, height(x, z) + .35, z); scene.add(m); fades.push({ m, l: .4, t: .4, r }); };
 let sayT = 0, banT = 0;
-const say = (t, s = 4) => { $('say').textContent = t; $('say').style.opacity = 1; sayT = s; };
+// Hints and instructions are text only. Pass who (a companion) and the words without the name in front to have a line spoken.
+const say = (t, s = 4, who, words = t, rate = 1) => { $('say').textContent = t; $('say').style.opacity = 1; sayT = s; if (!who) return; panelVoice = false; VX.say(who, words, { rate, begins: d => { if ($('say').textContent === t && sayT > 0) sayT = Math.max(sayT, d + .4); } }); };
 const denClue = () => CAVES.clue;
 const sealed = () => S.open <= S.isle && S.lvl < ISLES[S.isle].boss.entry; // the chamber stays shut until you reach the guardian's level
 const banner = (a, b = '', s = 3) => { const e = $('banner'); e.children[0].textContent = a; e.children[1].textContent = b; e.style.opacity = 1; banT = s; };
@@ -1046,13 +1053,14 @@ const gain = (xp, coin) => {
   if (shut && !sealed()) { sfx.parry(); talk(`Level ${S.lvl}! The boss chamber is open now. ` + (found() ? ISLES[S.isle].boss.name + ' is waiting in the cave.' : denClue() + '.'), 7); }
   store();
 };
-const addPoise = (e, n) => { if (e.stag > 0 || e.hp <= 0) return; e.poise += n; if (e.poise >= e.poiseM) { e.poise = 0; e.stag = e.boss ? 4 : 2.6; e.wind = 0; e.charge = 0; e.then = null; clearHaz(e); number(e.x, e.y + e.tall, e.z, 'Stance broken', 'big'); if (e.boss) talk('Its stance is broken. Hit it now!', 3); } };
+const addPoise = (e, n) => { if (e.stag > 0 || e.hp <= 0) return; e.poise += n; if (e.poise >= e.poiseM) { e.poise = 0; e.stag = e.boss ? 4 : 2.6; e.yell = null; e.wind = 0; e.charge = 0; e.then = null; clearHaz(e); number(e.x, e.y + e.tall, e.z, 'Stance broken', 'big'); if (e.boss) { e.yell = null; cry(e, 'stag'); talk('Its stance is broken. Hit it now!', 3); } } };
 const damage = (e, mult, from, heavy) => {
   if (e.hp <= 0) return; let block = false; if (from === P) { const k = P.key === 'link' ? 4 : /^art\d$/.test(P.key) ? +P.key[3] : -1; if (k >= 0) mult *= power(S.skills[k] || 1); }
   if (e.F && e.F.shield && !heavy && e.stag <= 0 && e.wind <= 0 && Math.abs(angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face)) < 1.1) { mult *= .3; block = true; if (from === P) { number(e.x, e.y + e.tall + .3, e.z, 'Blocked'); tone(520, .12, 'square', .07, 300); } }
   const crit = Math.random() < .12, d = Math.max(1, Math.round(atk() * mult * rand(1.12, .9) * (crit ? 1.6 : 1) * (e.stag > 0 ? 1.5 : 1)));
   e.hp -= d; e.flash = .12; e.aggro = 1; e.fl = 1; e.fs = angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face); number(e.x, e.y + e.tall * .8, e.z, d, crit || heavy ? 'big' : ''); if (FX) FX.hit(e, from, heavy || crit, from === P ? P.key : '', !block && (!from.d || from.d.weapon !== 'hammer')); else burst(lerp(e.x, from.x, .3), e.y + e.tall * .5, lerp(e.z, from.z, .3), heavy ? 12 : 6, crit ? 0xffe08a : 0xffffff, 6);
   if (from === P) { heavy ? sfx.heavy() : sfx.hit(); stop = Math.max(stop, heavy ? .07 : .035); shake = Math.max(shake, heavy ? .2 : .07); P.link = Math.min(100, P.link + (P.key === 'link' ? 0 : 3.2)); P.en = Math.min(100, P.en + 2); }
+  if (e.hp > 0 && !e.duel && !block && (!e.boss || e.wind <= 0) && time > (e.ow || 0) && Math.random() < (heavy || crit ? .8 : e.boss ? .3 : .55)) { e.ow = time + (e.boss ? 1.6 : .6); cry(e, 'hurt'); }
   addPoise(e, (heavy ? 17 : 9) * (from === P ? 1 : .5));
   if (!e.boss) { const a = Math.atan2(e.x - from.x, e.z - from.z); e.kx = Math.sin(a) * (heavy ? 8 : 4); e.kz = Math.cos(a) * (heavy ? 8 : 4); }
   if (e.hp <= 0 && e.F && e.F.rise && !e.rose && !heavy) { // a light finishing blow only scatters the bones
@@ -1062,12 +1070,12 @@ const damage = (e, mult, from, heavy) => {
 };
 const kill = e => {
   if (e.duel) return endDuel(true);
-  clearHaz(e); e.wind = 0; e.deadT = e.dead0 = e.boss ? 3 : 1.15; e.fall = Math.random() < .5 ? -1 : 1; burst(e.x, e.y + e.tall * .5, e.z, e.boss ? 90 : 22, e.col, e.boss ? 13 : 7, e.boss ? .3 : .17, 4); if (target === e) { target = null; locked = false; }
+  if (!e.boss) cry(e, 'death'); clearHaz(e); e.wind = 0; e.deadT = e.dead0 = e.boss ? 3 : 1.15; e.fall = Math.random() < .5 ? -1 : 1; burst(e.x, e.y + e.tall * .5, e.z, e.boss ? 90 : 22, e.col, e.boss ? 13 : 7, e.boss ? .3 : .17, 4); if (target === e) { target = null; locked = false; }
   const i = S.isle;
-  if (e.boss) { sfx.level(); shake = .8; if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(110 * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); banner(e.name + ' defeated', i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
+  if (e.boss) { sfx.level(); shake = .8; cry(e, 'death'); if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(110 * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); banner(e.name + ' defeated', i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
   else { S.kills[i]++; gain(Math.round(17 * SCALE[i] * .8), Math.round(rand(12, 7) * SCALE[i] * .8)); }
 };
-const die = () => { if (CITY) CITY.fall(S); state = 'dead'; P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (window.FPV) FPV.whole(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel('Thread snapped', `<p>${party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
+const die = () => { if (CITY) CITY.fall(S); state = 'dead'; if (boss && boss.awake) { boss.yell = null; cry(boss, 'roar'); } P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (window.FPV) FPV.whole(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel('Thread snapped', `<p>${party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
 
 /* ---------- Enemies ---------- */
 const bar = (g, y) => { const b = group(g, 0, y, 0), f = m => new T.Mesh(G('plane', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ color: m, fog: false })); const a = f(0x17383d), c = f(0xe4573d); a.scale.set(1.3, .15, 1); c.scale.set(1.24, .09, 1); c.position.z = .01; b.add(a, c); b.visible = false; return { b, c }; };
@@ -1093,7 +1101,7 @@ const focus = e => { // who an enemy goes for: you, or now and then a companion 
 };
 const bossMove = e => {
   const rage = e.hp < e.max * .5, q = rage ? .78 : 1, mv = e.B.moves[e.n++ % e.B.moves.length], foe = focus(e), a = e.face = Math.atan2(foe.x - e.x, foe.z - e.z), H = o => hazard(Object.assign({ x: e.x, z: e.z, a, src: e, dmg: e.dmg, big: 1 }, o)); let w = 1.05 * q; e.mv = mv;
-  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); talk(e.B.top === 'warlord' ? 'The Warlord is furious! He is getting faster!' : e.B.top === 'ox' ? 'His hammer is blazing! He is getting faster!' : e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
+  if (rage && !e.raged) { e.raged = 1; burst(e.x, e.y + 3, e.z, 40, e.B.glow, 9, .2, 5); shake = .5; sfx.heavy(); cry(e, 'rage'); talk(e.B.top === 'warlord' ? 'The Warlord is furious! He is getting faster!' : e.B.top === 'ox' ? 'His hammer is blazing! He is getting faster!' : e.B.top === 'ogre' ? 'The cracks are blazing! He is getting faster!' : 'It is getting faster. Stay sharp!', 3); }
   if (mv === 'slam') H({ k: 'circle', r: 6.2, t: w });
   if (mv === 'sweep') H({ k: 'cone', r: 9.5, half: 1.05, t: w });
   if (mv === 'slam3') for (let i = 0; i < 3; i++) H({ k: 'circle', x: e.x + Math.sin(a) * (3 + i * 4), z: e.z + Math.cos(a) * (3 + i * 4), r: 3.3, t: w + i * .28 });
@@ -1101,6 +1109,7 @@ const bossMove = e => {
   if (mv === 'charge') { const r = 15; H({ k: 'lane', w: 1.9, r, t: w, dmg: e.dmg * 1.2 }); e.charge = { a, t: w, d: .38, v: 30 }; }
   if (mv === 'fan') e.then = () => { const n = rage ? 9 : 6; for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .24; hazard({ k: 'shot', x: e.x + Math.sin(b) * 2, z: e.z + Math.cos(b) * 2, vx: Math.sin(b) * 11, vz: Math.cos(b) * 11, src: e, dmg: e.dmg * .7, col: e.B.glow, s: .45 }); } };
   if (mv === 'ring') e.then = () => { for (let i = 0; i < (rage ? 2 : 1); i++) hazard({ k: 'ring', x: e.x, z: e.z, v: 11 - i * 4, max: 22, src: e, dmg: e.dmg * .8 }); sfx.heavy(); shake = .4; };
+  e.yell = (mv === 'slam3' ? [0, .28, .56] : [0]).map(q => [w + q - .06, 'atk']); if (Math.random() < .55) e.yell.unshift([.05, 'growl']); // a snarl while winding up, a grunt with every blow
   e.wind = w; e.w0 = w; e.cd = w + (rage ? .75 : 1.35) * BOSS.rest;
 };
 const flashTick = (e, dt) => {
@@ -1119,20 +1128,21 @@ const tickFoes = dt => {
       if (f >= 1 && !e.thud) { e.thud = 1; dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } } if (gone > 0 && Math.random() < dt * (e.boss ? 90 : 40)) burst(e.x + rand(e.rad, -e.rad), e.y + .4, e.z + rand(e.rad, -e.rad), 1, e.col, 1.5, .11, 3); e.g.scale.setScalar(Math.max(.01, 1 - gone * gone)); if (e.deadT <= 0) drop(e.g); continue;
     }
     if (duel) { e.aggro = 0; e.cd = Math.max(e.cd, .8); const x = e.x - duelC.x, z = e.z - duelC.z, q = Math.hypot(x, z) || .1; if (q < 15) { e.x += x / q * dt * 9; e.z += z / q * dt * 9; } }
+    if (e.yell) e.yell = e.yell.filter(q => (q[0] -= dt) > 0 || cry(e, q[1]));
     e.t += dt; const d = dist(e, P); let mv = 0; e.cd -= dt;
-    if (e.boss && !e.awake) { if (d < 15 && state === 'play') { e.awake = true; banner(e.name, 'Level ' + e.B.lvl + ' guardian of ' + ISLES[S.isle].name, 3.2); target = e; locked = true; sfx.heavy(); e.cd = 1.2; play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); } }
+    if (e.boss && !e.awake) { if (d < 15 && state === 'play') { e.awake = true; banner(e.name, 'Level ' + e.B.lvl + ' guardian of ' + ISLES[S.isle].name, 3.2); target = e; locked = true; sfx.heavy(); e.cd = 1.2; e.yell = [[.55, 'roar']]; play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); } }
     else if (e.stag > 0) { e.stag -= dt; if (e.stag <= 0) e.cd = Math.max(e.cd, .6); }
     else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .5); } } }
     else if (e.hold > 0) e.hold -= dt; // the boar plants its feet and rips upward with its tusks
     else if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0 && e.k === 'boar' && BOAR) BOAR.slam(e); if (e.wind <= 0 && !e.charge) { e.rel = 1; if (!e.boss) sfx.swing(); } if (e.wind <= 0 && e.then) { const f = e.then; e.then = null; f(); } }
     else if (state === 'play' || state === 'dead') {
-      if (!e.boss && !duel && d < 12 && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); if (d < 11) tone(e.k === 'wolf' ? 420 : e.k === 'boar' ? 130 : 260, .25, 'sawtooth', .035, e.k === 'wolf' ? 620 : 90); } e.aggro = 1; } if (!e.boss && (d > 26 || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || state === 'dead')) e.aggro = 0;
+      if (!e.boss && !duel && d < 12 && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); cry(e, 'alert'); } e.aggro = 1; } if (!e.boss && (d > 26 || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || state === 'dead')) e.aggro = 0;
       const reach = e.boss ? 6 : e.F.reach;
       if (e.boss || e.aggro) {
         const foe = focus(e), d = dist(e, foe), a = Math.atan2(foe.x - e.x, foe.z - e.z); e.face += angDiff(a, e.face) * Math.min(1, dt * 7);
         if (state === 'play' && e.cd <= 0 && (e.boss || d < reach + e.rad)) { e.pick = 1;
           if (e.boss) bossMove(e);
-          else { e.wind = e.w0 = e.F.wind; e.cd = e.wind + rand(2, 1.1);
+          else { e.yell = [[Math.max(.02, e.F.wind - .08), 'atk']]; e.wind = e.w0 = e.F.wind; e.cd = e.wind + rand(2, 1.1);
             if (e.F.ranged) e.then = () => { const b = Math.atan2(foe.x - e.x, foe.z - e.z); hazard({ k: 'shot', x: e.x, z: e.z, y: e.y + 1.3, vx: Math.sin(b) * 9, vz: Math.cos(b) * 9, src: e, dmg: e.dmg, col: e.col }); };
             else if (e.k === 'boar') { hazard({ k: 'lane', x: e.x, z: e.z, a, w: .8, r: 9, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .36, v: 22 }; }
             else if (e.k === 'wolf') { hazard({ k: 'cone', x: e.x, z: e.z, a, half: .5, r: 5, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .24, v: 11.5 }; }
@@ -1179,7 +1189,7 @@ const ROSTER = [
 ];
 let party = [], npcs = [], duel = null, duelC = null, duelRing = null, pend = null, nearNpc = null, talking = null;
 const standing = () => party.filter(c => !c.out); // companions who are not knocked out
-const byId = id => ROSTER.find(r => r.id === id), talk = (t, s) => say((standing()[0] ? standing()[0].d.name + ': ' : '') + t, s), names = () => party.map(c => c.d.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+const byId = id => ROSTER.find(r => r.id === id), talk = (t, s, aloud) => { const c = standing()[0]; say((c ? c.d.name + ': ' : '') + t, s, aloud && c ? c.d.id : '', t); }, names = () => party.map(c => c.d.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const makeAlly = d => { const c = makeFolk(d); scene.add(c.g); return Object.assign(c, { d, name: d.name, x: 0, z: 0, face: Math.PI, spd: 0, cd: rand(1.5), at: 0, dur: .5, key: 's1', roll: 0, rcd: 0, cheer: 0, sw: 0, fl: 0, seen: 0, hp: maxHp(), out: 0, ko: 0, inv: 0, calm: 9, rad: .35, tall: 2, bar: allyBar(c.g) }); };
 const allyBar = g => { const b = bar(g, 2.35); b.c.material.color.set(0x5fd01e); return b; };
 const standUp = (c, k = 1) => { if (FX) FX.revive(c); c.out = c.ko = 0; c.inv = 1.5; c.calm = 9; c.hp = Math.round(maxHp() * k); c.bar.b.visible = false; };
@@ -1238,7 +1248,7 @@ const DUEL = {
 const startDuel = c => {
   clearHaz(); npcs = npcs.filter(n => n !== c); c.mark.visible = false; if (FX) FX.revive(c); const i = S.isle, hp = Math.round(400 * SCALE[i]);
   Object.assign(c, { duel: true, k: 'duel', F: { shield: false }, hp, max: hp, dmg: 12 * HURT[i], rad: .45, tall: 2, poise: 0, poiseM: 150, stag: 0, wind: 0, w0: 1, charge: 0, then: null, cd: 1.7, kx: 0, kz: 0, col: c.d.glow, t: 0, flash: 0, n: 0, block: 0, hop: 0, sw: 0, act: null, side: 1, y: 0, mt: -1 });
-  foes.forEach(e => { e.wind = e.charge = e.aggro = 0; e.then = null; }); foes.push(c); duel = c; duelC = { x: c.x, z: c.z };
+  foes.forEach(e => { e.wind = e.charge = e.aggro = 0; e.then = e.yell = null; }); foes.push(c); duel = c; duelC = { x: c.x, z: c.z };
   duelRing = new T.Mesh(G('dring', () => new T.CylinderGeometry(1, 1, 1, 64, 1, true)), new T.MeshBasicMaterial({ color: c.d.glow, transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false })); duelRing.scale.set(10.4, 1.6, 10.4); duelRing.position.set(c.x, height(c.x, c.z) + .5, c.z); scene.add(duelRing);
   const a = Math.atan2(P.x - c.x, P.z - c.z); P.x = c.x + Math.sin(a) * 4.5; P.z = c.z + Math.cos(a) * 4.5; Object.assign(P, { face: a + Math.PI, hp: maxHp(), en: 100, mv: null, inv: .8, spd: 0 }); yaw = a; c.face = a; target = c; locked = true; sayT = 0; $('say').style.opacity = 0; banner('Duel', c.name + ' draws first', 1.8); sfx.parry(); resume(); play('duel', c, 2.7, () => { c.cd = .9; sfx.parry(); });
 };
@@ -1250,9 +1260,10 @@ const endDuel = win => {
 };
 const dialog = (c, k) => { // one small conversation per companion; the choices depend on your party and past duels
   state = 'pause'; unlock(); guardOn(false); talking = c; c.mark.visible = false; talkShot(c); nearNpc = c; const full = S.party.length >= PARTY_MAX - 1, beat = S.beat.includes(c.d.id), b = (a, t, go) => `<button ${go ? 'class="go" ' : ''}data-a="${a}">${t}</button>`;
-  if (full) return showPanel(c.name, `<p>${k === 'win' ? c.d.win + ' ' : ''}${c.d.full}</p><div class="row">${b('resume', 'Goodbye', 1)}</div>`);
-  if (beat) return showPanel(c.name, `<p>${k === 'win' ? c.d.win : 'You already beat me fair and square. The offer still stands, if you want me along.'}</p><div class="row">${b('join', `Invite ${c.name}`, 1)}${b('resume', 'Not now')}</div>`);
-  showPanel(c.name, k === 'lose' ? `<p>${c.d.lose}</p><div class="row">${b('duel', 'Try again', 1)}${b('resume', 'Not now')}</div>` : `<p>${c.d.hi}</p><p>${c.d.ask}</p><div class="row">${b('duel', `Duel ${c.name}`, 1)}${b('resume', 'Not now')}</div>`);
+  const said = full ? [k === 'win' ? c.d.win : '', c.d.full] : beat ? [k === 'win' ? c.d.win : 'You already beat me fair and square. The offer still stands, if you want me along.'] : k === 'lose' ? [c.d.lose] : [c.d.hi, c.d.ask]; tell(c.d.id, said.join(' '));
+  if (full) return showPanel(c.name, `<p>${said.join(' ')}</p><div class="row">${b('resume', 'Goodbye', 1)}</div>`);
+  if (beat) return showPanel(c.name, `<p>${said[0]}</p><div class="row">${b('join', `Invite ${c.name}`, 1)}${b('resume', 'Not now')}</div>`);
+  showPanel(c.name, said.map(t => `<p>${t}</p>`).join('') + `<div class="row">${k === 'lose' ? b('duel', 'Try again', 1) : b('duel', `Duel ${c.name}`, 1)}${b('resume', 'Not now')}</div>`);
 };
 const join = c => { if (S.party.length >= PARTY_MAX - 1 || S.party.includes(c.d.id)) return; S.party.push(c.d.id); npcs = npcs.filter(n => n !== c); drop(c.mark); standUp(c); c.rad = .35; c.cheer = 1.2; party.push(c); store(); sfx.level(); banner(c.name + ' joined', `Party ${party.length + 1} of ${PARTY_MAX}`, 2.4); };
 const leave = id => { const c = party.find(q => q.d.id === id); S.party = S.party.filter(q => q !== id); party = party.filter(q => q !== c); if (c) { standUp(c); if (c.d.isle === S.isle && !cave) { const p = npcSpot(); place(c, p[0], p[1]); mark(c); c.seen = 0; npcs.push(c); } else drop(c.g); } store(); };
@@ -1315,7 +1326,7 @@ const tick = dt => {
 
   if (pend && (pend.t -= dt) <= 0) { const f = pend.f; pend = null; f(); }
   party.forEach((c, i) => tickAlly(c, i, dt)); npcs.forEach(c => tickNpc(c, dt)); if (outside()) CITY.tick(dt, P); if (cave) CAVES.tick(dt, P); else if (dist(P, CAMP) < 90) world.userData.tam.pose(0, dt, { wave: Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 7 && time % 9 < 1.6 }); tickMotes(dt);
-  healT -= dt; if (standing().length && !duel && state === 'play' && P.hp < mh * .35 && healT <= 0) { healT = 28; const h = Math.round(mh * .3); P.hp += h; number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 16, 0x9fffc0, 3); talk('Hold still, patching you up!', 2.5); }
+  healT -= dt; if (standing().length && !duel && state === 'play' && P.hp < mh * .35 && healT <= 0) { healT = 28; const h = Math.round(mh * .3); P.hp += h; number(P.x, P.y + 2, P.z, '+' + h, 'good'); burst(P.x, P.y + 1, P.z, 16, 0x9fffc0, 3); talk('Hold still, patching you up!', 2.5, true); }
 
   if (target && (target.hp <= 0 || dist(target, P) > 30)) { target = null; locked = false; } if (!locked) target = nearest(12);
   tickFoes(dt); tickHaz(dt); if (FX) FX.tick(dt); if (BOAR) BOAR.tick(dt);
@@ -1365,7 +1376,7 @@ const present = (view = null) => { const scn = view ? view.scene : scene, eye = 
 /* Staged shots. While one plays the world holds its breath; any key or click skips it. */
 let cine = null; const shot = V(), aim = V();
 const bars = on => document.body.classList.toggle('cine', on);
-const play = (k, o, dur, done) => { if (calm) { done && done(); return; } cine = { k, o, t: 0, dur, done, a: Math.atan2(P.x - o.x, P.z - o.z), back: state }; bars(true); sayT = 0; $('say').style.opacity = 0; if (k !== 'fall') { state = 'cut'; P.spd = 0; P.mv = null; P.dodge = 0; P.hop = 0; guardOn(false); } };
+const play = (k, o, dur, done) => { if (calm) { done && done(); return; } cine = { k, o, t: 0, dur, done, a: Math.atan2(P.x - o.x, P.z - o.z), back: state }; bars(true); if (k !== 'fall') VX.hush(); sayT = 0; $('say').style.opacity = 0; if (k !== 'fall') { state = 'cut'; P.spd = 0; P.mv = null; P.dodge = 0; P.hop = 0; guardOn(false); } };
 const endCine = () => { const c = cine; if (!c) return; if (duelRing) duelRing.visible = true; cine = null; bars(false); if (c.k !== 'fall' && state === 'cut') state = 'play'; look.x = undefined; look.z = undefined; look.y = undefined; banT = .01; c.done && c.done(); };
 const skipCine = () => { if (cine && cine.t > .35 && cine.k !== 'won') { cine.t = cine.dur; return true; } };
 const cineCam = () => {
@@ -1486,8 +1497,8 @@ const unlock = () => { if (document.pointerLockElement) document.exitPointerLock
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 // Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
-const resume = (grab = true) => { talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button>${MUSIC ? `<button data-a="music">Music: ${MUSIC.on ? 'on' : 'off'}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}</div>`); };
+const resume = (grab = true) => { if (panelVoice) { VX.hush(); panelVoice = false; } talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="voices">Voices: ${VX.on ? 'on' : 'off'}</button>${MUSIC ? `<button data-a="music">Music: ${MUSIC.on ? 'on' : 'off'}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}</div>`); };
 const useStone = () => { // the first click wakes it, then the list opens. After that the list opens straight away
   if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
 };
@@ -1518,17 +1529,20 @@ const sunFor = town => { // the city needs shadows from tall buildings, the isle
   if (!town) { sunDir.set(.5, .45, .35).normalize(); sky.material.uniforms.k.value = 1; scene.fog.near = 26; scene.fog.far = 260; }
 };
 const X = { get S() { return S; }, sfx, bladeCost: () => bladeCost(), save: () => store(), heal: () => { P.hp = maxHp(); P.en = 100; standing().forEach(c => { c.hp = maxHp(); }); }, banner: (a, b, s) => banner(a, b, s), get shop() { return shopOpen; } };
-const townTalk = c => { state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; const [h, b] = CITY.talk(c, X); showPanel(h, b); };
+const folkVoice = c => c.npc ? c.npc.id.replace(/^guard\d$/, 'guard') : (c.lady ? 'folk-f' : 'folk-m') + (c.tone ? '2' : '');
+const townTalk = c => { if (window.CHATTER) CHATTER.stop(c); state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; const [h, b] = CITY.talk(c, X); tell(folkVoice(c), b.split('<div')[0]); showPanel(h, b); };
 const townAct = a => { if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const p = CITY.act(a, X); if (!p) return resume(); talking = null; showPanel(p[0], p[1]); };
 const enter = (i, town = false) => {
-  S.isle = i; S.town = town && joined(); cave = false; setFloor(i);
+  S.isle = i; VX.hush(); VX.quiet(); S.town = town && joined(); cave = false; setFloor(i);
   if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; if (buildIsle()) makeMotes(); raiseStones(); thin();
   Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: 100, mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = 0; P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
   setCave(false); for (let k = 0; k < FIELD; k++) spawnFoe(); for (let k = 0; k < 5; k++) spawnFoe(true); if (S.open <= i) { spawnBoss(); portal.visible = false; } else portal.visible = true;
+  if (joined()) ['folk-m', 'folk-f', 'folk-m2', 'folk-f2', 'guard', ...new Set(CITY.folk.filter(c => c.npc).map(folkVoice))].forEach(w => VX.load(w));
+  ['tam', ...S.party, ...ROSTER.filter(r => r.isle === i).map(r => r.id), ...(ISLES[i].boss.top === 'ox' ? [] : ['boss-' + ISLES[i].boss.top]), ...ISLES[i].foes.map(k => 'mob-' + k)].forEach(w => VX.load(w)); // voices for this isle
 };
 const arrive = () => { if (inTown()) { banner(CITY.NAME, CITY.SUB, 3.6); say(party.length ? 'Shops are east of the clock tower. Fernreach is past the south gate, behind you.' : 'Linnet, the city guide, is waiting just ahead. The south gate is behind you.', 6); return store(); } banner(ISLES[S.isle].name, `Floor ${S.isle + 1}. ` + ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
 const interact = () => {
-  if (state !== 'play' || !near) return; if (near === 'stone') return useStone(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') return say(CITY.greet(townNpc), 4); if (near === 'shop') return shop(); if (near === 'npc') return dialog(nearNpc);
+  if (state !== 'play' || !near) return; if (near === 'stone') return useStone(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') { const g = CITY.greet(townNpc); return say(g, 4, folkVoice(townNpc), g, townNpc.small ? 1.14 : 1); } if (near === 'shop') { tell('tam', "Rest by the fire, you're fully healed."); return shop(); } if (near === 'npc') return dialog(nearNpc);
   if (S.isle < 3) { enter(S.isle + 1); arrive(); } else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${S.blade} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
 };
 const begin = () => { if (!hasSave) firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); lock(); };
@@ -1542,6 +1556,7 @@ $('panel').onclick = ev => {
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
   if (a === 'music') ev.target.textContent = 'Music: ' + (MUSIC.toggle() ? 'on' : 'off');
   if (a === 'view') { setFP(!FPV.on); ev.target.textContent = `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
+  if (a === 'voices') { VX.on = !VX.on; try { localStorage.setItem('skyloom-voices', VX.on ? 'on' : 'off'); } catch (e) {} ev.target.textContent = 'Voices: ' + (VX.on ? 'on' : 'off'); }
   if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
   if (a === 'blade' && S.coin >= bladeCost() && S.blade < 6) { S.coin -= bladeCost(); S.blade++; sfx.parry(); store(); shop(); }
   if (a === 'tonic' && S.coin >= 15 && S.tonic < 9) { S.coin -= 15; S.tonic++; sfx.coin(); store(); shop(); }
@@ -1593,7 +1608,7 @@ const start = d => {
   try { post = ren.capabilities.isWebGL2 && ren.extensions.get('EXT_color_buffer_float') ? makePost() : null; } catch (e) { post = null; }
   const kit = { scene, S_M, height, dirt: () => ISLES[S.isle].path, view: () => ({ x: P.x, z: P.z, lite }), thud: e => { dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } }, glass: e => { const n = e === hero ? 1 : clamp(1.2 - dist(e, P) / 22, 0, 1); if (n > .05) { noise(.16, 5200, .3 * n, .8); noise(.5, 7600, .12 * n, 2); for (let i = 0; i < 9; i++) tone(rand(5200, 1900), rand(.3, .12), 'sine', .045 * n, undefined, i * .055 + rand(.04)); } },
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (BOAR) BOAR.init(kit);
-  if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
+  if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
   WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
