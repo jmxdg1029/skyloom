@@ -62,11 +62,17 @@ window.FPV = (() => {
     const B = h.bones, look = cam.quaternion.clone().multiply(quat().setFromAxisAngle(v3([0, 1, 0]), Math.PI)), at = v3([0 - EYE[0], 1.2 - EYE[1], -EYE[2]]).applyQuaternion(look).add(cam.position), par = B.ch.parent; h.g.parent.updateMatrixWorld(true);
     const pq = par.getWorldQuaternion(quat()); B.ch.position.copy(par.worldToLocal(at)); B.ch.quaternion.copy(pq.invert().multiply(look)); arm(h, 'R', q.slice(0, 3), q.slice(3, 6)); arm(h, 'L', q.slice(6, 9), q.slice(9, 12)); h.g.parent.updateMatrixWorld(true); };
 
+  /* ---------- The headset: a lens that stretches the sides, drawn in the last pass (makePost in game.js) ---------- */
+  const LENS = [.25, .13, 1], lens = [0, 0, 0]; let worn = 0; // side stretch, bend, dark surround
+  const wearLens = (dt, calm) => { worn = live ? Math.min(1, worn + (dt || 0) * 2.8) : 0; const u = ez(worn), k = calm ? 0 : u; lens[0] = LENS[0] * k; lens[1] = LENS[1] * k; lens[2] = LENS[2] * u; };
+  const unbend = v => { // screen point (-1..1) before the lens -> where you see it
+    if (!lens[0] || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return v; const X = v.x, Y = v.y; for (let i = 0; i < 6; i++) { const a = v.x * v.x, b = v.y * v.y; v.x = X / (1 + lens[0] * (1 - a) - lens[1] * (1 - a) * b); v.y = Y / (1 + lens[0] * .45 * (1 - b) - lens[1] * (1 - b) * a); } return v; };
+
   /* ---------- Each frame ---------- */
   const swapping = () => { const t = 1 - swapT / SWAP, u = away ? t : 1 - t; const k = [[0, REST], [.24, HIP], [.44, DOWN], [.66, HILT], [1, EMPTY]]; let i = 1; while (i < 4 && u > k[i][0]) i++; return mix(k[i - 1][1], k[i][1], ez((u - k[i - 1][0]) / (k[i][0] - k[i - 1][0]))); };
-  const sync = dt => { swapT = Math.max(0, swapT - (dt || 0)); holster(); const want = on && K.can(); if (want === live) { if (live && K.hero().model) body(false); return live; } live = want; document.body.classList.toggle('fp', live); body(!live); const c = K.cam(); c.near = live ? .06 : .1; c.updateProjectionMatrix(); cur = null; eyeY = undefined; tw = { L: 0, R: 0 }; if (!live) K.back(); return live; };
+  const sync = dt => { swapT = Math.max(0, swapT - (dt || 0)); holster(); const want = on && K.can(); if (!want) { live && (worn = 0); lens.fill(0); } if (want === live) { if (live && K.hero().model) body(false); return live; } live = want; document.body.classList.toggle('fp', live); body(!live); const c = K.cam(); c.near = live ? .06 : .1; c.updateProjectionMatrix(); cur = null; eyeY = undefined; tw = { L: 0, R: 0 }; if (!live) K.back(); return live; };
   const frame = (dt, s) => { // s: P, yaw, pitch, combat, shake, calm, fov, vw, vh. Sets the camera and the arms
-    const { P, calm } = s, cam = K.cam(), h = K.hero().model, e = r => 1 - Math.exp(-r * dt), mv = P.mv ? P.key : ''; if (eyeY === undefined) eyeY = P.y;
+    wearLens(dt, s.calm); const { P, calm } = s, cam = K.cam(), h = K.hero().model, e = r => 1 - Math.exp(-r * dt), mv = P.mv ? P.key : ''; if (eyeY === undefined) eyeY = P.y;
     eyeY += (P.y - eyeY) * e(18); if (Math.abs(P.y - eyeY) > 1) eyeY = P.y; const r = clamp(P.spd / 7.2, 0, 1); phase = (phase + dt * P.spd / 2.75) % 1; const ph = phase * Math.PI * 2, roll = P.dodge > 0 ? 1 - P.dodge / .5 : 0;
     if (P.fl > seenFl + .3) kick = 1; seenFl = P.fl || 0; kick *= Math.exp(-9 * dt); dip += ((P.dodge > 0 ? Math.sin(roll * Math.PI) * .62 : P.land > 0 ? .30 : P.ko ? 1.0 : 0) - dip) * e(P.dodge > 0 ? 30 : 11);
     const side = P.dodge > 0 && !P.back ? Math.sin(wrap(P.da - s.yaw - Math.PI)) : 0; tilt += ((calm ? 0 : -side * .16 * Math.sin(roll * Math.PI) + (P.ko ? .35 : 0)) - tilt) * e(16);
@@ -84,5 +90,5 @@ window.FPV = (() => {
   const threats = (list, yaw, P, W, H) => { // a red mark points at anything winding up an attack outside your view
     const box = $('fpT'); let n = 0; if (live) for (const e of list) { const a = -wrap(Math.atan2(e.x - P.x, e.z - P.z) - yaw - Math.PI), half = Math.atan(Math.tan(K.cam().fov * Math.PI / 360) * W / H) * .92; if (Math.abs(a) < half || n > 5) continue; const el = arrows[n] || (arrows[n] = box.appendChild(document.createElement('i'))); el.style.display = ''; el.style.transform = `rotate(${a}rad) translateY(${-Math.min(W, H) * .30}px)`; n++; } for (; n < arrows.length; n++) arrows[n].style.display = 'none'; };
   const set = v => { on = v; try { localStorage.setItem('skyloom-view', v ? 'first' : 'third'); } catch (e) {} };
-  return { init(k) { K = k; T = k.T; HOLD = quat().setFromEuler(new T.Euler(Math.PI / 2, 0, 0)).multiply(quat().setFromAxisAngle(v3([0, 1, 0]), Math.PI / 2)); }, get on() { return on; }, get live() { return live; }, set, sync, sheathe, get away() { return away; }, frame, threats, whole() { if (live) { live = false; document.body.classList.remove('fp'); body(true); const c = K.cam(); c.near = .1; c.updateProjectionMatrix(); cur = null; eyeY = undefined; } }, M };
+  return { lens, LENS, unbend, init(k) { K = k; T = k.T; HOLD = quat().setFromEuler(new T.Euler(Math.PI / 2, 0, 0)).multiply(quat().setFromAxisAngle(v3([0, 1, 0]), Math.PI / 2)); }, get on() { return on; }, get live() { return live; }, set, sync, sheathe, get away() { return away; }, frame, threats, whole() { if (live) { live = false; document.body.classList.remove('fp'); body(true); const c = K.cam(); c.near = .1; c.updateProjectionMatrix(); cur = null; eyeY = undefined; } }, M };
 })();
