@@ -14,7 +14,7 @@ const SIGN = { char: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2.500a8 6.50
 const sign = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGN[k]}</svg>`;
 
 /* ---------- What you own ---------- */
-const armorInfo = a => [a.def && `Takes ${pct(a.def)} off every hit`, a.hp && `+${a.hp} health`, a.en && `energy returns ${pct(a.en)} faster`].filter(Boolean).join(', ') || 'No protection';
+const armorInfo = a => [a.def && `Takes ${pct(a.def)} off every hit`, a.hp && `+${a.hp} health`, a.en && `stamina returns ${pct(a.en)} faster`].filter(Boolean).join(', ') || 'No protection';
 const items = () => { const g = K.gear(), S = K.S, l = [];
   g.w.slice().sort((a, b) => b - a).forEach(i => { const w = K.WEAPONS[i]; l.push({ id: 'w' + i, kind: 'w', type: 'Weapon', name: w.name + (S.blade ? ' +' + S.blade : ''), pic: img('w' + i), on: g.wi === i, info: i ? `+${w.atk} attack` : 'The sword you arrived with', gear: w }); });
   g.a.slice().sort((a, b) => b - a).forEach(i => { const a = K.ARMOR[i]; l.push({ id: 'a' + i, kind: 'a', type: 'Armor', name: a.name, pic: img('a' + i), on: g.ai === i, info: armorInfo(a), gear: a }); });
@@ -34,8 +34,8 @@ const charView = () => { const S = K.S, g = K.gear(), v = K.stats(), w = K.WEAPO
   const L = pane('Equipment', slot('kind-a', 'Armor', a.name, armorInfo(a), img('a' + g.ai)) + slot('kind-w', 'Weapon', w.name + (S.blade ? ' +' + S.blade : ''), w.atk ? `+${w.atk} attack` : 'The sword you arrived with', img('w' + g.wi))
     + `<div class="eq">${img('hone')}<span><small>Honing</small>${S.blade ? 'Blade +' + S.blade : 'Not honed yet'}<small>${S.blade ? `+${S.blade * 6} attack` : 'The blacksmith in Loomhaven can hone your sword'}</small></span></div>`
     + `<div class="eq${g.meal ? '' : ' none'}">${img('meal')}<span><small>Meal</small>${g.meal ? 'Well fed' : 'Nothing eaten'}<small>${g.meal ? '+20 health until you next fall' : 'Eat at the inn or bakery for +20 health'}</small></span></div>`, coins());
-  const R = pane('Status', head(K.face('hero'), 'You', `Level ${S.lvl}`) + meter('Experience', S.xp, K.need(), 'xp') + meter('Health', v.hp, v.maxHp, 'hp') + meter('Energy', v.en, 100, 'en') + meter('Link gauge', v.link, 100, 'lk')
-    + `<h3 class="sec">Stats</h3><dl>${line('Attack', v.atk, `${v.atkLvl} from level, ${w.atk} from sword, ${S.blade * 6} from honing`)}${line('Maximum health', num(v.maxHp), `${100 + 18 * (S.lvl - 1)} from level, ${v.maxHp - 100 - 18 * (S.lvl - 1)} from armor and meals`)}${line('Protection', pct(a.def), 'Taken off every hit')}${line('Critical hits', '12%', 'Chance to deal 1.6 times the damage')}${line('Energy recovery', one(13 * (1 + a.en)) + ' per second')}${line('Health recovery', one(v.maxHp * .035) + ' per second', 'Starts 7 seconds after your last hit')}</dl>`
+  const R = pane('Status', head(K.face('hero'), 'You', `Level ${S.lvl}`) + meter('Experience', S.xp, K.need(), 'xp') + meter('Health', v.hp, v.maxHp, 'hp') + meter('Stamina', v.en, v.maxEn, 'en') + meter('Link gauge', v.link, 100, 'lk')
+    + `<h3 class="sec">Stats</h3><dl>${line('Attack', v.atk, `${v.atkLvl} from level, ${w.atk} from sword, ${S.blade * 6} from honing`)}${line('Maximum health', num(v.maxHp), `${100 + 18 * (S.lvl - 1)} from level, ${v.maxHp - 100 - 18 * (S.lvl - 1)} from armor and meals`)}${line('Protection', pct(a.def), 'Taken off every hit')}${line('Critical hits', '12%', 'Chance to deal 1.6 times the damage')}${line('Maximum stamina', num(v.maxEn), 'Grows with every level. Attacks, dodges and skills use it')}${line('Stamina recovery', one(v.enRate(a.en)) + ' per second', 'Starts a moment after your last attack or dodge, or after 3 seconds if you run out')}${line('Health recovery', one(v.maxHp * .035) + ' per second', 'Starts 7 seconds after your last hit')}</dl>`
     + `<h3 class="sec">Skills</h3><dl>${K.ARTS.map((q, i) => line(q.name, S.skills[i] ? `Rank ${S.skills[i]} of ${K.RANKS}` : 'Not learned')).join('')}</dl><div class="row">${btn('skills', pts ? `Spend ${pts} skill point${pts === 1 ? '' : 's'}` : 'Open skill tree', pts)}</div>`
     + `<h3 class="sec">Journey</h3><dl>${line('Enemies defeated', num(S.kills.reduce((x, y) => x + y, 0)))}${line('Guardians defeated', `${Math.min(4, S.open)} of 4`)}${line('Companions won over', `${S.beat.length} of ${Math.max(4, S.beat.length)}`)}${line('Waystones unlocked', `${S.way.length} of 5`)}</dl>`);
   return [L, R]; };
@@ -46,7 +46,7 @@ const bagView = () => { const all = items(), l = all.filter(i => kind === 'all' 
   const g = K.gear(), v = K.stats(); let cmp = '', b = '';
   const d = (k, a, z, f = num) => a === z ? line(k, f(z)) : line(k, `${f(a)} <span class="to">to</span> <span class="${z > a ? 'up' : 'dn'}">${f(z)}</span>`);
   if (it.kind === 'w') cmp = d('Attack', v.atk, v.atk - K.WEAPONS[g.wi].atk + it.gear.atk);
-  if (it.kind === 'a') { const c = K.ARMOR[g.ai], n = it.gear; cmp = d('Protection', c.def, n.def, pct) + d('Maximum health', v.maxHp, v.maxHp - c.hp + n.hp) + d('Energy per second', 13 * (1 + c.en), 13 * (1 + n.en), one); }
+  if (it.kind === 'a') { const c = K.ARMOR[g.ai], n = it.gear; cmp = d('Protection', c.def, n.def, pct) + d('Maximum health', v.maxHp, v.maxHp - c.hp + n.hp) + d('Stamina per second', v.enRate(c.en), v.enRate(n.en), one); }
   if (it.id === 'tonic') cmp = line('Health', `${num(v.hp)} / ${num(v.maxHp)}`);
   if (it.gear) b = btn('use-' + it.id, `<i>${it.on ? 'E' : ''}</i>${it.on ? 'Equipped' : 'Equip'}`, !it.on, !it.on); else if (it.id === 'tonic') b = btn('use-tonic', `<i></i>${v.hp >= v.maxHp ? 'Health is full' : 'Drink one'}`, 1, v.hp < v.maxHp);
   return [L, pane(it.name, `<div class="big">${it.pic}</div><p class="kind">${it.type}${it.n ? `, you have ${it.n}` : ''}</p><p>${it.info}.</p>${cmp ? `<dl>${cmp}</dl>` : ''}`, '', b)]; };

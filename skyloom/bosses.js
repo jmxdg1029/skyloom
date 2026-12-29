@@ -3,10 +3,10 @@
 window.BOSSES = (() => {
   // per floor. hp: total health against the base in ISLES. dmg: how hard it hits. guard: phases it starts with its guard up.
   const FLOORS = [
-    { hp: 2.2, dmg: 1.7, guard: [2], call: { 2: 2 } },
-    { hp: 1.55, dmg: 1.5, guard: [2], call: { 3: 2 } },
-    { hp: 1.45, dmg: 1.45, guard: [2, 4], call: { 2: 2, 4: 2 } },
-    { hp: 1.6, dmg: 1.35, guard: [2, 4], call: { 3: 2, 5: 2 } }
+    { hp: 1, dmg: 1.7, guard: [2], call: { 2: 2 } },
+    { hp: .57, dmg: 1.5, guard: [2], call: { 3: 2 } },
+    { hp: .62, dmg: 1.45, guard: [2, 4], call: { 2: 2, 4: 2 } },
+    { hp: .53, dmg: 1.35, guard: [2, 4], call: { 3: 2, 5: 2 } }
   ];
   const barsAt = lvl => Math.max(1, Math.round(lvl / 4) + 1); // the higher a guardian's level, the more health bars: level 5 has 2, 8 has 3, 12 has 4, 16 has 5
   const ALLY = .08;        // extra boss health for each companion who walks in with you

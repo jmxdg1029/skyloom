@@ -3,7 +3,7 @@
    thick first and thin after a slanted step, with the numbers and level on a small plate under the thin part. All shapes are drawn here.
    A plain script, fed from the game's own state every frame through sync() and exp(). */
 window.SAOHUD = (() => {
-const GOOD = ['#c9ec62', '#86c62a'], HALF = ['#fbe766', '#e3b61a'], LOW = ['#f4705c', '#cc2a1e'], EN = ['#8fd3ff', '#3a9be8'], XP = ['#fbc457', '#e88f0c']; let gid = 0;
+const GOOD = ['#c9ec62', '#86c62a'], HALF = ['#fbe766', '#e3b61a'], LOW = ['#f4705c', '#cc2a1e'], EN = ['#9fdcff', '#2f95ea'], XP = ['#fbc457', '#e88f0c']; let gid = 0;
 const text = (e, v) => { v = String(v); if (e.textContent !== v) e.textContent = v; }, num = v => Math.ceil(v).toLocaleString('en-US');
 /* One bar: shape is its outline, x0 to x1 the way it fills. The front edge always leans the same way as the bar's own ends. */
 class Bar {
@@ -20,7 +20,7 @@ class Bar {
 }
 const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#8a5a08"/><circle cx="12" cy="12" r="10" fill="#f0b81e"/><circle cx="12" cy="12" r="7.600" fill="#ffd94a" stroke="#c98a10" stroke-width="1.300"/><path d="m12 6.600 1.600 3.500 3.800.4-2.800 2.600.8 3.700-3.400-1.900-3.400 1.900.8-3.700-2.800-2.600 3.800-.4Z" fill="#fff3b0" stroke="#b87a0a" stroke-width=".8"/></svg>';
 /* Drawn in units of a 480 wide picture: end piece 0 to 17, plate 20 to 476, bar 92 to 462. */
-const CAP = 'M0 0H17V36H0V24H5L8 21V13L5 10H0Z', PLATE = 'M20 0H476L460 16H306L286 36H20Z', HP = 'M92 5H462L453.500 13.500H296L284.500 25H92Z', EN_ = 'M92 28.500H281L277.500 32H92Z', NUMS = 'M308 19.500H456V37.500H308Z';
+const CAP = 'M0 0H17V36H0V24H5L8 21V13L5 10H0Z', PLATE = 'M20 0H476L460 16H306L286 36H20Z', HP = 'M92 5H462L453.500 13.500H296L284.500 25H92Z', EN_ = 'M92 27.500H285L279 34H92Z', NUMS = 'M308 19.500H456V37.500H308Z';
 return class {
   static get COIN() { return COIN; }
   constructor({ root = document.body, showParty = true } = {}) {
@@ -32,15 +32,15 @@ return class {
   toggleParty(force) { this.showParty = typeof force === 'boolean' ? force : !this.showParty; this.list.parentNode.classList.toggle('solo', !this.showParty); }
   row(m, mine) {
     let r = this.rows.get(m.id); if (r) return r; const e = document.createElement('div'); e.className = 'ps' + (mine ? ' me' : ''); e.setAttribute('role', 'img');
-    e.innerHTML = `<svg viewBox="-1 -1 479 ${mine ? 40 : 38}" aria-hidden="true"><path class="sb-plate" d="${CAP}"/><path class="sb-plate" d="${PLATE}"/>${mine ? `<path class="sb-plate num" d="${NUMS}"/><path class="sb-cut" d="M403 22.500V34.500"/>` : ''}<text class="ps-n" x="28" y="${mine ? 22 : 24}"></text>${mine ? '<text class="ps-h" x="396" y="33.500" text-anchor="end"></text><text class="ps-l" x="430" y="33.500" text-anchor="middle"></text>' : ''}</svg>`;
-    const s = e.firstChild, q = k => s.querySelector(k); r = { e, n: q('.ps-n'), h: q('.ps-h'), l: q('.ps-l'), hp: new Bar(s, HP, 92, 462, 5, 25, GOOD), en: mine ? new Bar(s, EN_, 92, 281, 28.5, 32, EN, 'none') : null }; this.rows.set(m.id, r); return r;
+    e.innerHTML = `<svg viewBox="-1 -1 479 ${mine ? 40 : 38}" aria-hidden="true"><path class="sb-plate" d="${CAP}"/><path class="sb-plate" d="${PLATE}"/>${mine ? `<path class="sb-plate num" d="${NUMS}"/><path class="sb-cut" d="M403 22.500V34.500"/>` : ''}<text class="ps-n" x="28" y="${mine ? 20 : 24}"></text>${mine ? '<text class="ps-s" x="28" y="33.500">STAMINA</text><text class="ps-h" x="396" y="33.500" text-anchor="end"></text><text class="ps-l" x="430" y="33.500" text-anchor="middle"></text>' : ''}</svg>`;
+    const s = e.firstChild, q = k => s.querySelector(k); r = { e, n: q('.ps-n'), h: q('.ps-h'), l: q('.ps-l'), hp: new Bar(s, HP, 92, 462, 5, 25, GOOD), en: mine ? new Bar(s, EN_, 92, 285, 27.5, 34, EN, 'en') : null }; this.rows.set(m.id, r); return r;
   }
   /* members: [{ id, name, level, hp, maxHp, down }], player first. The player also has en and coins. */
   sync(members) {
     text(this.coins, members[0].coins.toLocaleString('en-US')); for (const [id, r] of this.rows) if (!members.some(m => m.id === id)) { r.e.remove(); this.rows.delete(id); }
     members.forEach((m, i) => { const r = this.row(m, !i), f = m.hp / m.maxHp; if (this.list.children[i] !== r.e) this.list.insertBefore(r.e, this.list.children[i] || null);
       text(r.n, m.name); r.hp.tint(f > .5 ? GOOD : f > .2 ? HALF : LOW); r.hp.set(f, this.calm); r.e.classList.toggle('down', !!m.down); const label = `${m.name}, level ${m.level}, health ${num(m.hp)} of ${num(m.maxHp)}`; if (r.t !== label) r.e.setAttribute('aria-label', r.t = label);
-      if (!i) { text(r.h, `${num(m.hp)} / ${num(m.maxHp)}`); text(r.l, 'LV ' + m.level); r.en.set(m.en / 100, this.calm); } });
+      if (!i) { text(r.h, `${num(m.hp)} / ${num(m.maxHp)}`); text(r.l, 'LV ' + m.level); r.en.set(m.en / m.maxEn, this.calm); r.e.classList.toggle('tired', !!m.tired); const sl = `Stamina ${num(m.en)} of ${num(m.maxEn)}`; if (r.sl !== sl) r.e.setAttribute('aria-description', r.sl = sl); } });
   }
   exp(v, need) { const s = `${v.toLocaleString('en-US')} / ${need.toLocaleString('en-US')}`; if (this.xpN.textContent !== s) { this.xpN.textContent = s; this.xp.setAttribute('aria-label', 'Experience ' + s); } this.xpB.set(v / need, this.calm); }
 };
