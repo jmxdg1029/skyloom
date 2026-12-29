@@ -294,8 +294,7 @@ at(-1.75,0,-3.05,0,()=>{box('rubble',0,0,0,3.0,.95,1.9,0xa08f80,{r:.03});box('sm
 // bellows and the apprentice
 at(-3.72,0,-1.55,.5,()=>{box('wood',0,0,0,.7,.55,1.1,dk);[0,1].forEach(i=>ext('wood',[[-.34,.45],[-.42,.1,-.1,-.6],[.1,-.6],[.42,.1,.34,.45]],.04,0x7a5434,0,.62+i*.52,0,{rx:Math.PI/2+(i?.1:0)}));lathe('leather',0,.62,-.05,[[.36,0],[.42,.1],[.34,.17],[.42,.26],[.34,.34],[.4,.44],[.33,.52]],0x5a3024,{s:[.95,1,1.2]});rod('wood',[0,1.18,.3],[0,1.42,1.0],.03,0x8a6540)});
 // anvil, Dorn, glowing blade
-at(.55,0,-.75,0,()=>{cyl('wood',0,0,0,.34,.52,0x6b4a30);[.08,.42].forEach(y=>lathe('metal',0,y,0,[[.342,0],[.35,.01],[.35,.05],[.342,.06]],0x3a3d44));anvil(0,.52,0,0,1.15);gear('w1',-.25,.915,.03,{rz:-Math.PI/2,s:.95,rx:0});box('glow',.17,.905,.03,.42,.022,.055,0xff8a30,{noshadow:1});box('glow',.1,.91,.03,.26,.026,.045,0xffd070,{noshadow:1});halo(.15,.98,.1,1.3,0xff8a3a,.8);light(.15,1.25,.25,0xffa050,5,4,.06);
- for(let i=0;i<46;i++){const a=R(6.28),l=R(1.15,.12),h=R(.8,-.05);const x=.12+Math.sin(a)*l*.8,y=.98+h*l+.05-l*l*.25,z=.05+Math.cos(a)*l*.6;halo(x,y,z,R(.06,.03),0xffc060,1);if(i%2)rod('glow',[x,y,z],[x-Math.sin(a)*.035,y-.03*h,z-Math.cos(a)*.03],.0035,0xffd890,{seg:4,noshadow:1})}});
+at(.55,0,-.75,0,()=>{cyl('wood',0,0,0,.34,.52,0x6b4a30);[.08,.42].forEach(y=>lathe('metal',0,y,0,[[.342,0],[.35,.01],[.35,.05],[.342,.06]],0x3a3d44));anvil(0,.52,0,0,1.15);gear('w1',-.25,.915,.03,{rz:-Math.PI/2,s:.95,rx:0});box('glow',.17,.905,.03,.42,.022,.055,0xff8a30,{noshadow:1});box('glow',.1,.91,.03,.26,.026,.045,0xffd070,{noshadow:1});halo(.15,.98,.1,1.3,0xff8a3a,.8);light(.15,1.25,.25,0xffa050,5,4,.06);for(let i=0;i<46;i++){R(6.28);R(1.15,.12);R(.8,-.05);R(.06,.03)}});
 barrel(1.55,0,-1.85,.36,.68,0x6b4a30,{open:1});at(1.55,.6,-1.85,0,()=>{cyl('gloss',0,-.05,0,.29,.02,0x3a5a68);gear('w2',.06,.62,.05,{rz:Math.PI+.2,rx:.1});for(let i=0;i<5;i++)halo(R(.15,-.15),.25+i*.2,0,.55+i*.12,0xc8d4dc,.12)});
 // tool wall
 at(1.75,0,-D/2+.08,0,()=>{box('wood',0,1.15,0,2.6,1.7,.06,0x5a3f2a);[1.55,2.3].forEach(y=>box('wood',0,y,.05,2.5,.05,.06,dk));for(let i=0;i<6;i++)hammer(-1.05+i*.36,2.35,.12,{rx:Math.PI,s:1+.12*(i%3)});for(let i=0;i<5;i++)at(-1.0+i*.46,1.6,.12,0,()=>{[-1,1].forEach(s=>rod('metal',[s*.035,0,0],[s*-.03,-.42,0],.009,0x7d838c));[-1,1].forEach(s=>rod('metal',[s*.035,0,0],[s*.05,.12,0],.012,0x7d838c))});[[-.9,2.72],[-.3,2.74],[.3,2.72],[.9,2.74]].forEach(([x,y])=>tor('metal',x,y,.05,.1,.022,0x9aa0a8,{arc:4.3,rz:-.6}))});
@@ -310,7 +309,7 @@ at(W/2-.08,0,.85,-Math.PI/2,()=>{box('wood',.0,1.35,0,2.3,1.2,.06,0x5a3f2a);[1.5
 for(let j=0;j<2;j++)for(let i=0;i<9;i++)tor('metal',[.7,-3.3][j],H-.3-i*.13,[-1.0,.2][j],.05,.013,0x5a5f68,{ry:i%2*Math.PI/2,s:[.7,1.35,.7],seg:12});
 lantern(2.7,2.75,.6,{hang:1.6,k:4.5,d:8});lantern(-2.7,2.85,1.3,{hang:1.5,k:4,d:8});
 card(ICON('hammer'),'Hone your blade','+6 attack','45',1.95,2.15,-.95,-.12,1.15);
-const g=cast('dorn');person({...g.look,id:'cast-dorn'},.48,-1.36,.12,'swing',{name:'Dorn',role:'Blacksmith',held:[['R',()=>hammer(0,-.31,-.02,{rx:1.45,s:1.15})],['L',()=>{}]]});
+const g=cast('dorn');person({...g.look,id:'cast-dorn'},.8,-1.36,.12,'swing',{name:'Dorn',role:'Blacksmith',held:[['R',()=>at(0,-.31,-.02,0,()=>hammer(0,0,0,{ry:Math.PI/2}),{rx:1.9,s:1.15})],['L',()=>{}]]});
 person(folkLook(3,{coat:0x6a5a4a,lash:0,beard:0,style:'short',hair:0xa84a2a,skin:0xf0c8a8,wide:.95,apron:1,id:'f1'}),-3.0,-.55,-2.75,'pull',{s:.92});
 person(folkLook(4,{coat:0x3a5a94,lash:1,style:'tail',hair:0x3a2a22,skin:0xe0a882,apron:0,pad:1,id:'f2'}),1.8,.75,1.35,'talk',{});
 person(folkLook(6,{coat:0x4f6a4a,lash:0,beard:1,style:'short',hair:0x2a2024,skin:0x9a6644,wide:1.12,apron:0,id:'f3'}),-1.35,.55,2.65,'cross',{});
@@ -444,7 +443,7 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
   // Every room has a place of its own far north of the city. Only the one you are in is drawn
   const Z0 = -3000, ORDER = ['blade', 'plate', 'coat', 'forge', 'potion', 'bread', 'inn'], X0 = id => ORDER.indexOf(id) * 60;
   // where the keeper stands: x, z, facing. Same places as in the rooms above
-  const KEEP = { blade: [.95, -3.15], plate: [.35, -3.35], coat: [1.1, -2.72], forge: [.48, -1.36], potion: [.95, -2.92], bread: [.85, -2.15], inn: [.55, -3.78] };
+  const KEEP = { blade: [.95, -3.15], plate: [.35, -3.35], coat: [1.1, -2.72], forge: [.8, -1.36], potion: [.95, -2.92], bread: [.85, -2.15], inn: [.55, -3.78] };
   // places where shoppers stop to look at something: x, z, facing, what they do there
   const LOOK = {
     blade: [[1.0, -1.45, Math.PI, 'talk'], [2.75, .9, 1.55, 'chin'], [2.75, -1.0, 1.6, 'up'], [-1.9, 1.35, -1.6, 'bend'], [.75, -.35, -1.6, 'cross'], [-2.05, -1.9, 2.9, 'up']],
@@ -514,6 +513,7 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
   };
   const spots = () => cur.spots; const taken = (s, me) => folk.some(c => c !== me && c.spot2 === s);
   const wander = c => { const l = spots().filter(s => s !== c.spot2 && !taken(s, c)); if (!l.length) { c.stay = 6; return; } c.spot2 = l[Math.random() * l.length | 0]; c.going = flow(c.spot2[0], c.spot2[1]); c.slow = 0; if (!c.going.ok) c.going = null; };
+  let tip = null; // the head of Dorn's hammer
   const people = (dt, P) => {
     const k = kit(); for (const c of folk) {
       c.t += dt; const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz), sameFloor = Math.abs(P.y - c.y) < 1.5; let want = 0;
@@ -528,12 +528,12 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
       }
       c.spd = lerp(c.spd, want, Math.min(1, dt * 6)); if (c.spd > .03 && c.going) { c.x += Math.sin(c.face) * c.spd * dt; c.z += Math.cos(c.face) * c.spd * dt; push(c, .2, 0); }
       const near = sameFloor && d < (c.npc ? 3.6 : 1.5), a = Math.atan2(dx, dz);
-      if (!c.going && !c.still) { const w = c.npc ? near ? a : c.home : c.talk > 0 && d < 2.6 ? a : c.eye ? Math.atan2(c.eye.x - c.x, c.eye.z - c.z) : c.spot2 ? c.spot2[2] : c.home; c.face += turn(w, c.face) * Math.min(1, dt * 4.5); }
+      if (!c.going && !c.still) { const w = c.npc ? near && id !== 'forge' ? a : c.home : c.talk > 0 && d < 2.6 ? a : c.eye ? Math.atan2(c.eye.x - c.x, c.eye.z - c.z) : c.spot2 ? c.spot2[2] : c.home; c.face += turn(w, c.face) * Math.min(1, dt * 4.5); }
       const vis = !c.still || c.y < 1 || true; c.g.position.set(c.x, c.y, c.z); c.g.rotation.y = c.face; if (c.tag) { c.tag.visible = d < 12 && vis; const q = clamp(K.camD(c.x, c.y + 2.4, c.z) / 7, .16, 1.5); c.tag.scale.set(1.35 * q, .3375 * q, 1); c.tag.position.y = 2.18 + .2 * q; }
       let pose = c.npc ? c.own : c.going ? null : c.still || c.load ? c.own : c.spot2 ? c.spot2[3] : c.own; const seen = near || c.talk > 0, look = c.eye && !c.still ? Math.sin(c.t * 2.1) * .12 : c.still && c.eye ? clamp(turn(Math.atan2(c.eye.x - c.x, c.eye.z - c.z), c.face), -.9, .9) : seen ? clamp(turn(a, c.face), -1, 1) : c.look ? c.look[1] || 0 : Math.sin(c.t * .37) * .3;
       if (c.busy && !c.load && !c.still && !c.npc) pose = Math.sin(c.t * .9) > -.2 ? 'talk' : 'cross'; let act = q => { if (pose) k.POSE[pose](q); q('hd', pose === 'up' ? -.28 : pose === 'bend' || pose === 'hold' ? .12 : .03, look); if (pose === 'talk') q('aR', -.55 + Math.sin(c.t * 3.1) * .12, -.2, -.25 + Math.sin(c.t * 2.3) * .08); if (pose === 'sitUp' && c.load) { const m = Math.max(0, Math.sin(c.t * .5) - .55) / .45; q('aR', -.9 - .55 * m, .3, -.1); q('eR', -.9 - 1.0 * m); } if (pose === 'sit') { q('eR', -.85 + Math.sin(c.t * 1.7) * .12); } if (pose === 'pull') { const m = Math.sin(c.t * 1.9); q('aR', -1.35 + m * .3, .2, -.1); q('aL', -1.35 + m * .3, -.2, .1); q('sp', .15 + m * .1); } };
-      if (c.npc) { const rest = seen && d < 3.4; if (id === 'forge') { // Dorn strikes the glowing blade, and stops when you step up to him
-          const u = c.t % 1.25; if (rest) act = q => { k.POSE.hips(q); q('hd', .02, look); }; else { act = q => { const h = u < .7 ? u / .7 : u < .82 ? 1 - (u - .7) / .12 : 0; k.POSE.swing(q); q('aR', lerp(-.55, -2.1, h), .2, -.2); q('eR', lerp(-.35, -1.25, h)); q('sp', lerp(.3, .1, h), -.18); }; if (u >= .8 && c.last < .8 && K.state() === 'play') { K.sound('clang', clamp(1.1 - d / 11, .1, 1)); K.spark(X0(id) + .68, .98, Z0 - .72); flick = 1; } c.last = u; } }
+      if (c.npc) { const rest = seen && d < 3.4; if (id === 'forge') { // Dorn strikes the glowing blade, and stops while you talk to him
+          const u = c.t - (c.hit || 0), v = clamp((u - .32) / .7, 0, 1), y = c.arms[1].localToWorld((tip = tip || new T.Vector3()).set(0, -.444, .374)).y; { act = q => { const h = u < .2 ? .1 * Math.sin(u / .2 * Math.PI) : u < 1.02 ? v * v * (3 - 2 * v) : -.4; k.POSE.swing(q); q('aR', lerp(-.21, -2.1, h), lerp(.1, .2, h), -.2); q('eR', lerp(-.65, -1.25, h)); q('sp', lerp(.13, .05, h), -.09); }; if ((u > 1.04 && y < 1.25 || u > 1.5) && K.state() === 'play') { c.hit = c.t; K.sound('clang', clamp(1.1 - d / 11, .1, .7)); K.spark(X0(id) + .61, .94, Z0 - .72); flick = 1; } } }
         else if (rest && !c.load) act = q => { k.POSE[c.own](q); q('hd', .02, look); }; }
       c.pose(c.spd * (c.small ? 1.4 : 1.25), dt, { look, do: act }); if (c.still && /^sit/.test(c.own)) c.g.position.y = c.y;
     }
