@@ -198,6 +198,12 @@ const strike = (x, y, z, floor) => {
   for (let i = 0; i < n; i++) { const a = rnd(TAU), u = rnd(1, .04), r = Math.sqrt(1 - u * u * .8), s = rnd(4.6, 1.3), v = [Math.cos(a) * r * s, u * s * .85 + .5, Math.sin(a) * r * s], t = rnd(1.05, .4), c = i % 3 ? 0xffc060 : 0xffe2a0; emit(SPARK, x, y, z, ...v, t, rnd(.015, .008), .003, c, 5, 9, 1.3); if (i % 2) emit(GLOW, x, y, z, ...v, t, rnd(.04, .022), .006, 0xffb050, 2.6, 9, 1.3); }
   hop = null; emit(GLOW, x, y + .02, z, 0, 0, 0, .2, .5, .75, 0xffb860, 1.5); for (let i = 0; i < 5; i++) emit(GLOW, x + rnd(.1, -.1), y, z + rnd(.05, -.05), rnd(.25, -.25), rnd(.7, .3), rnd(.25, -.25), rnd(2, 1.1), rnd(.022, .012), .004, 0xff8a34, 2.6, -.1, .4);
 };
+// drops of water (or crumbs) that leave a place, fall, and splash up once from what they land on. n may be a fraction: so many on average. o: wide (size of the place), wild (spread of the speed)
+const shed = (x, y, z, vx, vy, vz, n, floor, o = {}) => {
+  if (!on) return; n *= lerp(.5, 1.2, TIERS[tier].many); n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); const w = o.wide || 0, j = o.wild || 0; hop = [floor, 1];
+  for (let i = 0; i < n; i++) { const u = Math.random() * .03; emit(o.kind === undefined ? DROP : o.kind, x + vx * u + rnd(w, -w), y + vy * u + rnd(w, -w), z + vz * u + rnd(w, -w), vx + rnd(j, -j), vy + rnd(j, -j), vz + rnd(j, -j), rnd(1.15, .85) * (o.life || .7), rnd(1.3, .7) * (o.size || .014), .004, o.col || 0xdff6ff, o.gain || .9, 9.8, .15); }
+  hop = null;
+};
 const puff = (x, y, z, n, col, big = 1) => { for (let i = 0; i < n; i++) { const a = rnd(TAU), s = rnd(1.3, .4) * big; emit(SMOKE, x + Math.cos(a) * .12, y + .06, z + Math.sin(a) * .12, Math.cos(a) * s, rnd(.55, .15), Math.sin(a) * s, rnd(.9, .5), .1 * big, rnd(.62, .34) * big, col, .55, 0, 2.2); } };
 const ring = (x, y, z, r, col, k = 1.6, t = .55) => emit(RING, x, y + .06, z, 0, 0, 0, t, r * .12, r, col, k);
 const pillar = (x, y, z, r, h, col, t = 1.3, k = 1.1) => emit(PILLAR, x, y, z, 0, 0, 0, t, r, h, col, k);
@@ -246,7 +252,7 @@ const init = k => { K = k; T = k.T; ren = k.ren; try { pick = localStorage.getIt
   try { quad = new T.Mesh(new T.PlaneGeometry(2, 2)); quad.frustumCulled = false; qs = new T.Scene(); qs.add(quad); qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); tc.v = new T.Color(); M.iv = new T.Matrix4(); M.s = new T.Vector3(); ['a', 'b', 'sc', 'amb', 'tint'].forEach(q => { CL[q].value = new T.Color(); }); ['s', 'eye'].forEach(q => { CL[q].value = new T.Vector3(); });
     main = rt(4, 4, { depthBuffer: true, stencilBuffer: true, samples: 4, depthTexture: depthTex() }); deep = testDepth(); if (!deep) { main.dispose(); main.samples = 0; soft = 0; deep = testDepth(); if (!deep) { main.dispose(); main.samples = 4; soft = 1; } }
     makeNoise(); CL.nz.value = noise.texture; makeSky(); makeAir(); air = [rt(), rt(), rt(2, 2)]; air[2].setSize = () => {}; C.t = [0, 1, 2].map(() => rt(TILES, TILES)); makeBloom(); makeFinal(); makeDrift(); makeFx(); ok = true; apply(); } catch (e) { console.warn('atmos', e); ok = on = false; if (skyM && oldSky) skyM.fragmentShader = oldSky; } return on; };
-return { init, tick, render, size, burst, strike, puff, ring, pillar, shards, rise, emit, apply,
+return { init, tick, render, size, burst, strike, shed, puff, ring, pillar, shards, rise, emit, apply,
   set: v => { pick = v in TIERS ? v : 'auto'; if (pick === 'auto') tier = 'high'; try { localStorage.setItem(KEY, pick); } catch (e) {} apply(); }, next: () => { const l = ['auto', 'high', 'medium', 'low', 'classic']; ATMOS.set(l[(l.indexOf(pick) + 1) % l.length]); },
   lower: () => { const i = ORDER.indexOf(tier); if (!on || pick !== 'auto' || i < 0 || i > 1) return false; tier = ORDER[i + 1]; apply(); return true; }, // one step down when the game runs slowly
   peek: at => { if (!on) return; const c = mood.cover, t = mood.tint, p = peekV.p || (peekV.p = new T.Vector3()), q = peekV.t || (peekV.t = new T.Color(TOWN.tint)); mood.cover = TOWN.cover; mood.tint = q; p.copy(K.cam.position); K.cam.position.set(at.x, 1.6, at.z); clouds(); K.cam.position.copy(p); mood.cover = c; mood.tint = t; }, // the sky over town, for the windows of the stores
