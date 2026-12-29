@@ -97,26 +97,26 @@ const bladeCost = () => 45 + S.blade * 65;
 
 /* ---------- Voices: spoken lines and guardian cries, see voice.js ---------- */
 const VX = window.SKYVOX || { load() {}, init() {}, say() {}, cry() {}, hush() {}, quiet() {}, on: false };
-try { if (localStorage.getItem('skyloom-voices') === 'off') VX.on = false; } catch (e) {}
 let panelVoice = false; const tell = (who, t) => { VX.say(who, t); panelVoice = true; }; // a line spoken while a panel is open stops when the panel closes
 const cry = (e, kind) => e.boss && e.B.top === 'ox' ? 0 : VX.cry(e.boss ? 'boss-' + e.B.top : 'mob-' + e.k, kind, e.boss ? 1 : clamp(1.15 - dist(e, P) / 24, 0, 1)); // regular enemies fade with distance; the ox has his own player in minotaur-voice.js
 
 /* ---------- Sound (all synthesised) ---------- */
-const MUSIC = window.SKYMUSIC; // music.js: the recorded themes
-let AC = null, master, muted = false, noteT = 0;
+const MUSIC = window.SKYMUSIC, SOUND = window.SKYSOUND; // music.js: the recorded themes. sound.js: volumes
+SOUND.onChange(s => { VX.on = s.voice.on; if (MUSIC && MUSIC.on !== s.music.on) MUSIC.toggle(); });
+let AC = null, bus = {}, noteT = 0;
 const initAudio = () => {
   if (AC) { AC.resume && AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination); VX.init(AC, master); if (MUSIC) MUSIC.init(AC, master);
+    bus = SOUND.init(AC); VX.init(AC, bus.voice, bus.fx); if (MUSIC) MUSIC.init(AC, bus.music);
   } catch (e) { AC = null; }
 };
-const tone = (f, d = .2, type = 'sine', v = .2, to = f, at = 0) => {
+const tone = (f, d = .2, type = 'sine', v = .2, to = f, at = 0, out = bus.fx) => {
   if (!AC) return;
   const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + d);
   g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + d + .02);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + d + .02);
 };
 let noiseBuf;
 const noise = (d, f, v, q = 1) => {
@@ -125,7 +125,7 @@ const noise = (d, f, v, q = 1) => {
   const t = AC.currentTime, s = AC.createBufferSource(), b = AC.createBiquadFilter(), g = AC.createGain();
   s.buffer = noiseBuf; b.type = 'bandpass'; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * .4, t + d); b.Q.value = q;
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-  s.connect(b); b.connect(g); g.connect(master); s.start(t, Math.random() * .5, d + .02);
+  s.connect(b); b.connect(g); g.connect(bus.fx); s.start(t, Math.random() * .5, d + .02);
 };
 const sfx = {
   swing: () => noise(.16, 2400, .22), hit: () => { noise(.09, 900, .5); tone(190, .1, 'triangle', .3, 80); },
@@ -141,8 +141,8 @@ const music = dt => {
   if (MUSIC && MUSIC.want(themeHere())) return;
   if (!AC || (noteT -= dt) > 0) return;
   const fight = boss && boss.awake, root = [196, 174.6, 220, 164.8][S.isle], sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
-  tone(root * pick(sc) * (Math.random() < .3 ? 2 : 1), fight ? .5 : 1.8, 'triangle', .05);
-  if (Math.random() < .3 || fight) tone(root / 2, fight ? .25 : 3, 'sine', .08);
+  tone(root * pick(sc) * (Math.random() < .3 ? 2 : 1), fight ? .5 : 1.8, 'triangle', .05, undefined, 0, bus.music);
+  if (Math.random() < .3 || fight) tone(root / 2, fight ? .25 : 3, 'sine', .08, undefined, 0, bus.music);
   noteT = fight ? .21 : pick([.45, .9, .9, 1.35]);
 };
 
@@ -896,7 +896,7 @@ const makeOx = B => {
   const K = 1.95, g = new T.Group(), b = group(g), mats = [], was = {}; let m = null, fx = null, vox = null, old = null, gone = false, u = -1, lu = 9, mv = '', pt = 0, hp = B.hp, ow = 0, howl = null, wait = 0;
   const cry = k => { if (k === 'roar' || k === 'rage') howl = { t: pt, d: k === 'roar' ? 1.8 : 2.2 }; if (vox && !(window.SKYVOX && !SKYVOX.on)) vox.cry(k); };
   const loaded = loadOx().then(() => { if (gone) return; const M = makeMinotaur(T, MINOTAUR_DATA); return M.ready.then(() => { if (gone) return drop(M.g);
-    m = M; m.g.scale.setScalar(K); m.mats[0].color.setScalar(1.55); b.add(m.g); mats.push(...m.mats); vox = makeMinotaurVoice(() => [AC, master]); vox.warm();
+    m = M; m.g.scale.setScalar(K); m.mats[0].color.setScalar(1.55); b.add(m.g); mats.push(...m.mats); vox = makeMinotaurVoice(() => [AC, bus.fx]); vox.warm();
     fx = makeMinotaurFX(T, m, { scale: K, ground: (x, z) => height(x * K, z * K) / K, reach: [3 / K, 7 / K, 11 / K], spikes: .6, ringV: 11 / K, fan: () => ({ n: was.rage ? 9 : 6, gap: .24, v: 11 / K }) }); }); // the fire keeps pace with the shots and rings that hurt
   }).catch(() => { if (gone) return; old = makeBoss({ ...B, top: 'kiln' }); b.add(old.g); mats.push(...old.mats); }); // files missing: the old stone Kilnheart stands in
   g.addEventListener('removed', () => { gone = true; if (fx) drop(fx.group); if (vox && !was.dead) vox.stop(); });
@@ -1511,7 +1511,13 @@ const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch'
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 // Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
 const resume = (grab = true) => { if (panelVoice) { VX.hush(); panelVoice = false; } talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
-const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="mute">Sound: ${muted ? 'off' : 'on'}</button><button data-a="voices">Voices: ${VX.on ? 'on' : 'off'}</button>${MUSIC ? `<button data-a="music">Music: ${MUSIC.on ? 'on' : 'off'}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}</div>`); };
+const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); pausePanel(); };
+const pausePanel = () => { showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${ARTS.filter(a => !a.key).map((a, i) => `<span><b>${i + 1}</b> ${a.name}${S.skills[i] ? ` (rank ${S.skills[i]})` : ' (not learned)'}</span>`).join('')}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="sound">Sound${SOUND.st.all.on ? '' : ' (off)'}</button><button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}</div>`); };
+const soundPanel = () => {
+  showPanel('Sound', SOUND.html() + '<div class="row" style="margin-top:16px"><button class="go" data-a="paused">Back</button><button data-a="soundReset">Reset</button></div>');
+  const hear = () => { if (MUSIC) MUSIC.want(themeHere()); }; // music that was just turned on starts while the panel is still open
+  SOUND.wire($('pB'), k => { hear(); if (k === 'voice') tell('tam', "Rest by the fire, you're fully healed."); else if (k !== 'music') sfx.hit(); });
+};
 const useStone = () => { // the first click wakes it, then the list opens. After that the list opens straight away
   if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
 };
@@ -1568,15 +1574,13 @@ $('panel').onclick = ev => {
   if (a === 'resume') resume(); if (a === 'revive') { enter(S.isle, S.town); resume(); }
   if (a === 'map') { resume(false); return openMap(); } if (a === 'char' || a === 'bag') { resume(false); return openMenu(a); }
   if (a === 'party') { hud.toggleParty(); ev.target.textContent = 'Party list: ' + (hud.showParty ? 'on' : 'off'); }
-  if (a === 'music') ev.target.textContent = 'Music: ' + (MUSIC.toggle() ? 'on' : 'off');
+  if (a === 'sound') soundPanel(); if (a === 'paused') { VX.hush(); pausePanel(); } if (a === 'soundReset') { SOUND.reset($('pB')); if (MUSIC) MUSIC.want(themeHere()); }
   if (a === 'view') { setFP(!FPV.on); ev.target.textContent = `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
-  if (a === 'voices') { VX.on = !VX.on; try { localStorage.setItem('skyloom-voices', VX.on ? 'on' : 'off'); } catch (e) {} ev.target.textContent = 'Voices: ' + (VX.on ? 'on' : 'off'); }
-  if (a === 'mute') { mute(); ev.target.textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
   if (a === 'blade' && S.coin >= bladeCost() && S.blade < 6) { S.coin -= bladeCost(); S.blade++; sfx.parry(); store(); shop(); }
   if (a === 'tonic' && S.coin >= 15 && S.tonic < 9) { S.coin -= 15; S.tonic++; sfx.coin(); store(); shop(); }
   if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave(); enter(0, true); drawArts(); resume(); firstTime(); arrive(); });
 };
-const mute = () => { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; };
+const mute = () => say(SOUND.toggle() ? 'Sound on.' : 'Sound off. Press N to turn it back on.', 2.5); // N
 const bindInput = () => {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;

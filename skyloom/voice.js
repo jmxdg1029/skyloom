@@ -1,14 +1,14 @@
 // Speech, guardian roars and creature sounds. Every clip is a small MP3 stored as text in voices/<who>.js, so it also works when index.html is opened straight from disk.
 // Speech is found by its words: say('wren', text) plays the clips whose text makes up that line. If a line is reworded without a new clip, that part stays silent.
 window.SKYVOX = (() => {
-  const packs = {}, wait = {}, bufs = {}, last = {}; let AC = null, out = null, on = true, cur = null, turn = 0;
+  const packs = {}, wait = {}, bufs = {}, last = {}; let AC = null, out = null, wild = null, on = true, cur = null, turn = 0;
   const clean = t => String(t).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const add = (who, d) => { packs[who] = d; if (wait[who]) wait[who].done(); };
   const load = who => {
     if (wait[who]) return wait[who].p; let done; const p = new Promise(r => { done = r; }); wait[who] = { p, done };
     if (packs[who]) done(); else { const s = document.createElement('script'); s.src = 'voices/' + who + '.js'; s.onerror = () => { delete wait[who]; s.remove(); done(); }; document.head.append(s); } return p;
   };
-  const init = (ctx, dest) => { AC = ctx; out = dest; };
+  const init = (ctx, dest, creatures = dest) => { AC = ctx; out = dest; wild = creatures; }; // speech and creature sounds have their own volumes
   const clip = (who, k) => { // decoded once, then kept
     const id = who + '|' + k; if (bufs[id]) return bufs[id]; const s = atob(packs[who][k]), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i);
     return bufs[id] = new Promise((ok, no) => { const p = AC.decodeAudioData(a.buffer, ok, no); if (p && p.catch) p.catch(no); }).catch(() => { delete bufs[id]; return null; });
@@ -17,7 +17,7 @@ window.SKYVOX = (() => {
     const P = packs[who], t = clean(text), got = []; if (!P) return got; const ks = Object.keys(P).sort((a, b) => b.length - a.length);
     for (let i = 0; i < t.length;) { const k = ks.find(q => t.startsWith(q, i)); if (k) { got.push(k); i += k.length; } else i++; } return got;
   };
-  const play = (b, at, v, rate = 1) => { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(out); s.start(at); return { s, g }; };
+  const play = (b, at, v, rate = 1, to = out) => { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(to); s.start(at); return { s, g }; };
   const fade = (l, d) => { const t = AC.currentTime; l.forEach(n => { try { n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(n.g.gain.value, t); n.g.gain.linearRampToValueAtTime(0, t + d); n.s.stop(t + d + .02); } catch (e) {} }); };
   const hush = () => { shush(); turn++; if (cur && AC) fade(cur.l, .08); cur = null; };
   // begins(seconds) is told how long the line will be heard, so the subtitle can stay up with it. A line that could not load in time is dropped.
@@ -43,7 +43,7 @@ window.SKYVOX = (() => {
     load(p).then(async () => {
       if (!packs[p]) return; const ks = Object.keys(packs[p]).filter(k => k.replace(/\d+$/, '') === kind); if (!ks.length) return; let k = ks[Math.random() * ks.length | 0]; if (ks.length > 1 && k === last[p + kind]) k = ks[(ks.indexOf(k) + 1) % ks.length]; last[p + kind] = k;
       const b = await clip(p, k), now = AC.currentTime; if (!b || performance.now() - t0 > (big ? 1500 : 350)) return; const c = live[who]; if (c && now < c.end) { if (c.big && !big) return; fade([c.n], .06); }
-      const r = big ? 1 : .94 + Math.random() * .12; live[who] = { n: play(b, now + .01, v * (big ? 1.5 : 1.25), r), end: now + b.duration / r * .8, big };
+      const r = big ? 1 : .94 + Math.random() * .12; live[who] = { n: play(b, now + .01, v * (big ? 1.5 : 1.25), r, wild), end: now + b.duration / r * .8, big };
       if (big) for (const q in packs[p]) clip(p, q); // a roar opens the fight, so get the grunts ready behind it
     }).catch(() => {});
   };
