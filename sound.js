@@ -1,7 +1,7 @@
 // Sound settings: volumes for everything, music, voices and effects, kept between visits, and the panel that changes them.
 // 100 is the loudness the game was mixed at. Every sound goes through one of the three buses that init() returns, and those go through "all".
 window.SKYSOUND = (() => {
-  const KEY = 'skyloom-sound', ROWS = [['all', 'Everything', 'Press N while playing to turn all sound off or on'], ['music', 'Music', 'City, floors and boss fights'], ['voice', 'Voices', 'Companions, traders and townspeople'], ['fx', 'Effects', 'Swords, footsteps, bells, creatures and boss roars']];
+  const KEY = 'skyloom-sound', ROWS = [['all', 'Everything', 'Press <span data-k="KeyN">N</span> while playing to turn all sound off or on'], ['music', 'Music', 'City, floors and boss fights'], ['voice', 'Voices', 'Companions, traders and townspeople'], ['fx', 'Effects', 'Swords, footsteps, bells, creatures and boss roars']];
   const TOP = .5, st = {}, bus = {}; let AC = null, changed = () => {};
   const fresh = () => ROWS.forEach(([k]) => { st[k] = { v: 100, on: true }; }), read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   fresh();
@@ -12,7 +12,7 @@ window.SKYSOUND = (() => {
   const apply = () => { if (AC) for (const k in bus) bus[k].gain.setTargetAtTime(gain(k), AC.currentTime, .02); changed(st); };
   const init = ctx => { AC = ctx; ROWS.forEach(([k]) => { bus[k] = AC.createGain(); bus[k].gain.value = gain(k); bus[k].connect(k === 'all' ? AC.destination : bus.all); }); return bus; };
   const set = (k, o) => { Object.assign(st[k], o); save(); apply(); };
-  const html = () => `<div class="snd">${ROWS.map(([k, t, d]) => `<div class="sndR" data-k="${k}"><span id="snd-${k}">${t}<small${k === 'all' ? ' class="kb"' : ''}>${d}</small></span><button data-snd="${k}" aria-label="${t}"></button><input type="range" min="0" max="100" step="5" aria-labelledby="snd-${k}"><output></output></div>`).join('')}</div>`;
+  const html = () => `<div class="snd">${ROWS.map(([k, t, d]) => `<div class="sndR" data-k="${k}"><span id="snd-${k}">${t}<small${k === 'all' ? ' class="kb"' : ''}>${d}</small></span><button data-snd="${k}" aria-label="${t}"></button><input type="range" min="0" max="100" step="5" aria-labelledby="snd-${k}"><output></output></div>`).join('')}</div>`.replace('data-k="KeyN">N<', () => `data-k="KeyN">${window.CTRL ? CTRL.label('KeyN') : 'N'}<`);
   const show = el => el.querySelectorAll('.sndR').forEach(r => { const q = st[r.dataset.k], i = r.querySelector('input'), b = r.querySelector('button'); r.classList.toggle('off', !q.on); i.value = q.v; i.style.setProperty('--v', q.v / 100); r.querySelector('output').textContent = q.on ? q.v : 'Off'; b.textContent = q.on ? 'On' : 'Off'; b.setAttribute('aria-pressed', q.on); });
   // sample(k) plays an example once a change is finished. Moving the slider of something that is off turns it on.
   const wire = (el, sample) => { show(el); el.querySelectorAll('.sndR').forEach(r => { const k = r.dataset.k, i = r.querySelector('input');
