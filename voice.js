@@ -37,13 +37,13 @@ window.SKYVOX = (() => {
     load(who).then(async () => { const k = split(who, text)[0]; if (!k) return; const b = await clip(who, k); if (!b || me !== byTurn || !on || performance.now() - t0 > 1200) return; const r = o.rate || 1; by = { n: play(b, AC.currentTime + .02, (o.v === undefined ? 1 : o.v) * 1.15, r) }; if (o.begins) o.begins(b.duration / r); }).catch(() => {});
   };
   // Guardians and regular enemies. kind: roar, rage, death, stag, growl, alert, atk or hurt. Numbered takes are never repeated twice in a row.
-  const live = {};
+  const live = {}, TRIM = { 'boss-warlord': .45 }; // per sound pack: the Crimson Warlord was too loud
   const cry = (p, kind, v = 1) => {
     if (!AC || v < .06) return; const who = p, t0 = performance.now(), big = kind === 'roar' || kind === 'rage' || kind === 'death' || kind === 'stag' || kind === 'charge';
     load(p).then(async () => {
       if (!packs[p]) return; const ks = Object.keys(packs[p]).filter(k => k.replace(/\d+$/, '') === kind); if (!ks.length) return; let k = ks[Math.random() * ks.length | 0]; if (ks.length > 1 && k === last[p + kind]) k = ks[(ks.indexOf(k) + 1) % ks.length]; last[p + kind] = k;
       const b = await clip(p, k), now = AC.currentTime; if (!b || performance.now() - t0 > (big ? 1500 : 350)) return; const c = live[who]; if (c && now < c.end) { if (c.big && !big) return; fade([c.n], .06); }
-      const r = big ? 1 : .94 + Math.random() * .12; live[who] = { n: play(b, now + .01, v * (big ? 1.5 : 1.25), r, wild), end: now + b.duration / r * .8, big };
+      const r = big ? 1 : .94 + Math.random() * .12; live[who] = { n: play(b, now + .01, v * (big ? 1.5 : 1.25) * (TRIM[p] || 1), r, wild), end: now + b.duration / r * .8, big };
       if (big) for (const q in packs[p]) clip(p, q); // a roar opens the fight, so get the grunts ready behind it
     }).catch(() => {});
   };
