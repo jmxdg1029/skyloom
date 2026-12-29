@@ -5,10 +5,10 @@ window.FLOORS = (() => {
 let T, K; const TAU = Math.PI * 2, CAVE_Z = 1400, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 // a: direction of the cave from the middle of the floor (0 = east, 1.57 = south). game.js draws a new one for every new game; the ones here are for games saved before that. at: where the tunnel runs, as x, z, half width, height
 const PLAN = [
-  { R: 112, a: .88, clue: d => `Boars keep away from the cliffs in the far ${d}`, rock: 0x7b7068, at: [[0, 3, 3.8, 5.6], [-2, -15, 3.6, 5.6], [10, -31, 9.8, 9], [15, -50, 3.8, 6], [2, -67, 10.4, 9.5], [-5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
-  { R: 106, a: -2.3, clue: d => `Warm air blows from the rocks in the far ${d}`, rock: 0x744a3e, at: [[0, 3, 3.8, 5.6], [4, -14, 3.8, 5.6], [-9, -30, 10, 9.5], [-17, -48, 3.8, 6], [-6, -66, 9.6, 9], [3, -83, 4, 6.4], [0, -114, 24, 16.5]] },
-  { R: 106, a: .02, clue: d => `A cold light shows between the rocks on the ${d}ern cliffs`, rock: 0x7f9ab0, at: [[0, 3, 3.8, 5.6], [0, -17, 3.6, 5.8], [-12, -33, 10.4, 9.5], [2, -48, 3.8, 6], [13, -64, 9.6, 9], [5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
-  { R: 106, a: -1.95, clue: d => `Every loose thread drifts toward the ${d}ern edge`, rock: 0x474a68, at: [[0, 3, 3.8, 5.6], [-5, -14, 3.8, 5.6], [8, -29, 10.4, 9.5], [18, -46, 3.8, 6], [6, -65, 10, 9], [-6, -83, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 200, a: .88, clue: d => `Boars keep away from the cliffs in the far ${d}. Look behind falling water and hanging vines`, rock: 0x7b7068, at: [[0, 3, 3.8, 5.6], [-2, -15, 3.6, 5.6], [10, -31, 9.8, 9], [15, -50, 3.8, 6], [2, -67, 10.4, 9.5], [-5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 200, a: -2.3, clue: d => `Warm air blows from the cliffs in the far ${d}. Look behind falling water and hanging vines`, rock: 0x744a3e, at: [[0, 3, 3.8, 5.6], [4, -14, 3.8, 5.6], [-9, -30, 10, 9.5], [-17, -48, 3.8, 6], [-6, -66, 9.6, 9], [3, -83, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 200, a: .02, clue: d => `Frost never settles on one of the ${d}ern cliffs. Look behind falling water and hanging vines`, rock: 0x7f9ab0, at: [[0, 3, 3.8, 5.6], [0, -17, 3.6, 5.8], [-12, -33, 10.4, 9.5], [2, -48, 3.8, 6], [13, -64, 9.6, 9], [5, -84, 4, 6.4], [0, -114, 24, 16.5]] },
+  { R: 200, a: -1.95, clue: d => `Every loose thread drifts toward the ${d}ern edge. Look behind falling water and hanging vines`, rock: 0x474a68, at: [[0, 3, 3.8, 5.6], [-5, -14, 3.8, 5.6], [8, -29, 10.4, 9.5], [18, -46, 3.8, 6], [6, -65, 10, 9], [-6, -83, 4, 6.4], [0, -114, 24, 16.5]] },
 ];
 const HOME = PLAN.map(p => p.a), WIND = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'], wind = a => WIND[(Math.round(a / (Math.PI / 4)) % 8 + 8) % 8];
 let plan = PLAN[0], ground = [], lamps = [], lights = [], glow = 0xffffff, segs = [], pic = null;
@@ -61,14 +61,6 @@ const build = (isle, B) => {
   lights = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffffff, 0, 17, 1.4); g.add(l); return l; }); const big = new T.PointLight(new T.Color(glow).lerp(new T.Color(0xffffff), .45), .95, 46, 1.1); big.position.set(arena[0], 10.5, arena[1] + CAVE_Z); g.add(big);
   weld(g, flames); g.visible = false; return g;
 };
-// the rocks around the way in. Out on the floor it faces the middle, so you see the dark opening once you come close
-const mouth = (parent, x, y, z, face, col, isle) => {
-  const g = K.group(parent, x, y, z); g.rotation.y = face; const m = K.stone(col, .42), gem = new T.MeshBasicMaterial({ color: new T.Color(glow).multiplyScalar(1.3) }), put = (a, b, c, sx, sy, sz, r = 0) => { const o = K.add(g, K.crag(), m, a, b, c, sx, sy, sz, 0, r, 0); o.receiveShadow = true; };
-  put(-4.5, 1.7, -.6, 2.7, 4.1, 3, .4); put(4.6, 1.6, -.7, 2.8, 3.8, 3.1, 2); put(0, 5.7, -1.6, 5, 2, 3.3, 1.1); put(-1, 3.6, -7, 7.2, 6.8, 5.2, .2); put(6.8, 1.6, -5, 4.2, 4.7, 4.2, 3); put(-7.4, 1.5, -4.6, 4, 4.3, 4.4, 5); put(8.6, .5, .6, 1.7, 1.6, 1.8, 1); put(-8.2, .4, 1, 1.5, 1.4, 1.6, 4); put(3, 7.2, -5.4, 3, 2.6, 3, 2.4);
-  const hole = new T.Mesh(K.G('cavehole', () => new T.PlaneGeometry(5.6, 5.6)), new T.MeshBasicMaterial({ color: 0, fog: false })); hole.position.set(0, 1.9, -1.9); g.add(hole);
-  crystal(g, -2.5, -.1, 1.9, .8, gem); crystal(g, 2.9, -.1, 1.6, 1.05, gem); return g;
-};
-const mouthSolids = (x, z, face) => { const s = Math.sin(face), c = Math.cos(face); return [[-4.6, -.6, 2.5], [4.7, -.7, 2.6], [0, -7.4, 5], [6.8, -5, 3.9], [-7.2, -4.6, 3.8], [8.6, .6, 1.4], [-8.2, 1, 1.2]].map(([a, b, r]) => [x + a * c + b * s, z - a * s + b * c, r]); };
 let t = 0; const tick = (dt, P) => {
   t += dt; flames.forEach((f, i) => { f.scale.set(.13, .17 * (1 + Math.sin(t * 11 + i * 2) * .16), .13); });
   const l = lamps.map(q => [q, Math.hypot(q[0] - P.x, q[2] - P.z)]).filter(q => q[1] < 26).sort((a, b) => a[1] - b[1]); lights.forEach(o => { if (!l.some((q, i) => i < 4 && q[0] === o.userData.q)) o.userData.free = 1; else o.userData.free = 0; });
@@ -76,5 +68,5 @@ let t = 0; const tick = (dt, P) => {
   lights.forEach((o, i) => { const q = o.userData.q, want = q && !o.userData.free ? q[4] * (q[3] === 0xff9a4a ? 1 + Math.sin(t * 12 + i * 4) * .07 : 1) : 0; o.intensity += (want - o.intensity) * Math.min(1, dt * (o.userData.free ? 9 : 5)); });
 };
 const SPAN = 158, picture = () => { if (pic) return pic; const N = 512; pic = document.createElement('canvas'); pic.width = pic.height = N; const x = pic.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = probe((i / N - .5) * SPAN, (j / N - .5) * SPAN + CAVE_Z - 58)[0], o = (j * N + i) * 4, v = d > 0 ? d < .9 ? [214, 236, 252] : [92, 122, 152] : [22, 34, 52], f = d > 0 ? 1 : clamp(1 + d / 7, 0, 1); im.data.set([v[0], v[1], v[2], f * 255], o); } x.putImageData(im, 0, 0); return pic; };
-return { init: k => { K = k; T = k.T; }, PLAN, CAVE_Z, SPAN, use, build, mouth, mouthSolids, probe, collide, camDist, rooms, boss, tick, picture, get plan() { return plan; }, HOME, wind, get clue() { return plan.clue(wind(plan.a)); } };
+return { init: k => { K = k; T = k.T; }, PLAN, CAVE_Z, SPAN, use, build, probe, collide, camDist, rooms, boss, tick, picture, get plan() { return plan; }, HOME, wind, get clue() { return plan.clue(wind(plan.a)); } };
 })();
