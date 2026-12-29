@@ -362,13 +362,13 @@ const buildIsle = () => {
   leaveWorld(); world = new T.Group(); scene.add(world); solids = []; chunks = []; field = group(world); if (joined()) raiseTown();
   const I = ISLES[S.isle], c = new T.Color(), c2 = new T.Color();
   // top surface and underside are both polar grids
-  const SEG = 220, RING = 104, sink = (x, z) => joined() ? .16 * (1 - smooth((Math.hypot(x, z) - 192) / 5)) : 0, pos = [], col = [], dk = [], idx = [], P = (r, s) => r * (SEG + 1) + s;
+  const SEG = 220, RING = 104, sink = (x, z) => joined() ? .16 * (1 - smooth((Math.hypot(x, z) - 174) / 14)) : 0, pos = [], col = [], dk = [], idx = [], P = (r, s) => r * (SEG + 1) + s;
   for (let r = 0; r <= RING; r++) for (let s = 0; s <= SEG; s++) {
     const a = s / SEG * Math.PI * 2, d = r / RING * edge(a), x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d, y = height(x, z);
     pos.push(x, y - sink(x, z), z);
     c.set(I.ground).lerp(c2.set(I.high), clamp(y / I.bump * 1.2, 0, 1) * .8).offsetHSL((vnoise(x * .11, z * .11 + 40) - .5) * .05, .04, (vnoise(x * .3, z * .3) - .5) * .09).multiplyScalar(S.isle === 2 ? .92 : .72);
     const p = pathD(x, z), camp = Math.hypot(x - CAMP.x, z - CAMP.z), ar = Math.hypot(x - MOUTH.x - Math.sin(MOUTH.face) * 3, z - MOUTH.z - Math.cos(MOUTH.face) * 3);
-    const wob = (vnoise(x * .9, z * .9) - .5) * 1.6, pw = Math.max(smooth((3.4 - p + wob) / 2), smooth((9 - camp + wob) / 3), smooth((4.4 - ar + wob) / 3) * .8), rk = r > RING - 2 ? .7 : 0; c.lerp(c2.set(I.path).multiplyScalar(.74), pw); dk.push((1 - pw) * (1 - rk) * (S.isle === 2 ? .45 : 1), pw * (1 - rk), rk, 0);
+    const wob = (vnoise(x * .9, z * .9) - .5) * 1.6, pw = Math.max(smooth(((joined() ? 3.4 + 1.3 * (1 - smooth((z - 180) / 22)) : 3.4) - p + wob) / 2), smooth((9 - camp + wob) / 3), smooth((4.4 - ar + wob) / 3) * .8), rk = r > RING - 2 ? .7 : 0; c.lerp(c2.set(I.path).multiplyScalar(.74), pw); dk.push((1 - pw) * (1 - rk) * (S.isle === 2 ? .45 : 1), pw * (1 - rk), rk, 0);
     if (r > RING - 1) c.lerp(c2.set(I.rock), .5);
     col.push(c.r, c.g, c.b);
     if (r < RING && s < SEG) idx.push(P(r, s), P(r, s + 1), P(r + 1, s), P(r, s + 1), P(r + 1, s + 1), P(r + 1, s));
@@ -395,7 +395,7 @@ const buildIsle = () => {
       q.boundingSphere = s; field.add(o); chunks.push({ o, x: s.center.x, z: s.center.z, r: s.radius, far }); return o;
     });
   };
-  const spot = (gap) => { for (let k = 0; k < 40; k++) { const a = rand(6.283), d = Math.sqrt(Math.random()) * edge(a) * .94, x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d, mx = x - MOUTH.x, mz = z - MOUTH.z, f = mx * Math.sin(MOUTH.face) + mz * Math.cos(MOUTH.face); if (pathD(x, z) > gap && Math.hypot(x - CAMP.x, z - CAMP.z) > 12 && Math.hypot(mx, mz) > (gap > 3.5 ? 11 : 9) && !(gap > 3.5 && f > 0 && f < 17 && Math.hypot(mx, mz) < 17 && Math.abs(mx * Math.cos(MOUTH.face) - mz * Math.sin(MOUTH.face)) < 3.4) && !(joined() && Math.hypot(x, z) < (gap > 3.5 ? 198 : 173))) return [x, height(x, z), z]; } return null; };
+  const spot = (gap) => { for (let k = 0; k < 40; k++) { const a = rand(6.283), d = Math.sqrt(Math.random()) * edge(a) * .94, x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d, mx = x - MOUTH.x, mz = z - MOUTH.z, f = mx * Math.sin(MOUTH.face) + mz * Math.cos(MOUTH.face); if (pathD(x, z) > gap && Math.hypot(x - CAMP.x, z - CAMP.z) > 12 && Math.hypot(mx, mz) > (gap > 3.5 ? 11 : 9) && !(gap > 3.5 && f > 0 && f < 17 && Math.hypot(mx, mz) < 17 && Math.abs(mx * Math.cos(MOUTH.face) - mz * Math.sin(MOUTH.face)) < 3.4) && !(joined() && Math.hypot(x, z) < (gap > 3.5 ? 198 : 172 + 16 * Math.random()))) return [x, height(x, z), z]; } return null; };
   const way0 = wayAt(S.isle), room = (gap, rad) => { // a spot for something solid, with space to walk between it and everything else
     for (let k = 0; k < 25; k++) { const p = spot(gap); if (p && Math.hypot(p[0] - MOUTH.x, p[2] - MOUTH.z) > 16 + rad && Math.hypot(p[0] - way0.x, p[2] - way0.z) > 2.3 + rad && !(joined() && p[2] < 224 && Math.abs(p[0]) < 5 + rad) && solids.every(s => Math.hypot(s[0] - p[0], s[1] - p[2]) > s[2] + rad + 1.1)) return p; } return null;
   };
@@ -1608,7 +1608,7 @@ const start = d => {
   try { post = ren.capabilities.isWebGL2 && ren.extensions.get('EXT_color_buffer_float') ? makePost() : null; } catch (e) { post = null; }
   const kit = { scene, S_M, height, dirt: () => ISLES[S.isle].path, view: () => ({ x: P.x, z: P.z, lite }), thud: e => { dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } }, glass: e => { const n = e === hero ? 1 : clamp(1.2 - dist(e, P) / 22, 0, 1); if (n > .05) { noise(.16, 5200, .3 * n, .8); noise(.5, 7600, .12 * n, 2); for (let i = 0; i < 9; i++) tone(rand(5200, 1900), rand(.3, .12), 'sine', .045 * n, undefined, i * .055 + rand(.04)); } },
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (BOAR) BOAR.init(kit);
-  if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
+  if (CITY) CITY.init({ T, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), road: z => F.x + roadX(z), inland: (x, z) => inland(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
   if (window.MARKERS) MARKERS.init({ T, scene });
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
