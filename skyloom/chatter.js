@@ -33,7 +33,7 @@ window.CHATTER = (() => {
   let T, K, set = [], pool = [], pairs = [], wait = 1.5, used = [], near = null; const live = new Set();
   const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /* bubbles */
-  const W = 560, H = 300, FONT = '500 40px "Barlow Semi Condensed",Bahnschrift,"Arial Narrow",Arial,sans-serif';
+  const W = 560, H = 300, FONT = '500 40px "Titillium Web",Bahnschrift,"Arial Narrow",Arial,sans-serif';
   const makeBubble = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.minFilter = T.LinearFilter; t.generateMipmaps = false; const s = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0 })); s.center.set(.5, 0); s.visible = false; s.renderOrder = 5; return { s, cv, t, who: null, on: 0 }; };
   const write = (b, text) => {
     const x = b.cv.getContext('2d'); x.clearRect(0, 0, W, H); x.font = FONT; const rows = ['']; text.split(' ').forEach(w => { const r = rows[rows.length - 1], q = r ? r + ' ' + w : w; if (r && x.measureText(q).width > W - 84) rows.push(w); else rows[rows.length - 1] = q; });

@@ -1,0 +1,31 @@
+/* The shared look of the interface, after Jm's status bar and shop pictures: white lines and slanted shapes. The bars, slots and prompts are
+   clear grey, white and orange like SAO, the shop is blue glass like its picture.
+   Only for what shows while playing. The pause menu, skill tree, sound, map, character and bag screens keep their own look.
+   Loaded last. The status bars are in saohud.css, the shop in shop.css. */
+:root{--font:"Titillium Web",Bahnschrift,"Arial Narrow",Arial,sans-serif;--ui-line:rgba(232,242,255,.9);--ui-glass:rgba(44,82,146,.62);--ui-track:rgba(188,212,240,.4);--ui-glow:#35c8ff;--ui-red:#f0221c;--ui-gold:#ffd23c;--ui-pick:#2c98f4;--ui-key-bg:#f1f6fc;--ui-key-ink:#2c4468;--ui-shadow:0 1px 3px rgba(6,30,70,.85),0 0 8px rgba(6,30,70,.5)}
+#hud,#touch{--font:"Titillium Web",Bahnschrift,"Arial Narrow",Arial,sans-serif;--line:rgba(226,240,255,.85);--dim:#d3e4f7;--frame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M.75 .75H39.25V39.25H.75Z' fill='rgba(60,68,76,.55)' stroke='rgb(226,240,255)' stroke-width='1.5'/%3E%3Cpath d='M0 0H9L0 9ZM40 0V9L31 0ZM40 40H31L40 31ZM0 40V31L9 40Z' fill='rgb(226,240,255)' fill-opacity='.75'/%3E%3C/svg%3E") 12 fill / 9px / 0 stretch;--btn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M.75 .75H39.25V39.25H.75Z' fill='rgba(60,68,76,.4)' stroke='rgb(205,226,250)' stroke-width='1.5'/%3E%3C/svg%3E") 12 fill / 9px / 0 stretch;--btnH:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M.75 .75H39.25V39.25H.75Z' fill='rgba(130,140,150,.6)' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E") 12 fill / 9px / 0 stretch;--go:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M.75 .75H39.25V39.25H.75Z' fill='rgba(236,150,24,.95)' stroke='rgb(214,244,255)' stroke-width='1.5'/%3E%3C/svg%3E") 12 fill / 9px / 0 stretch;font-family:var(--font)}
+#shop{font-family:var(--font)}#hud button,#touch button,#shop button{font-weight:400}#hud :is(h2,b){font-weight:400}#hud b{font-weight:600}
+/* the menus keep the look and the font they had */
+#title,#panel,#cmenu,#wmap,#going{--font:"Barlow Semi Condensed",Bahnschrift,"Arial Narrow",Arial,sans-serif;font-family:var(--font)}
+#hud :is(kbd,#fpH b,#swH b,#sp b){font-family:var(--font);font-weight:600;color:var(--ui-key-ink)!important;text-shadow:none!important;background:var(--ui-key-bg)!important;border:0!important;border-radius:4px!important}
+/* corner map and task */
+#map{border:1.5px solid #fff;box-shadow:0 0 0 3px rgba(222,230,238,.42),0 1px 6px rgba(20,26,32,.45);background:rgba(44,50,56,.6)}
+#hud :is(#north,#mapB,#bagB,#viewB){color:#3d4145;font-weight:600;text-shadow:none;background:rgba(246,247,248,.95);border:0;border-radius:2px}#hud :is(#mapB,#bagB,#viewB):hover{background:#f0a328;color:#fff}
+#quest{top:206px;width:auto;max-width:236px;padding:0;border:0;border-image:none;background:none;text-shadow:0 0 3px rgba(20,26,32,.95),0 1px 3px rgba(20,26,32,.9)}#quest::before{border-color:#fff;border-width:1.500px;box-shadow:none}
+/* skills: slanted clear slots, orange when in use like the selected buttons in the menus */
+#arts{bottom:44px;gap:0;right:16px}.art{width:70px;height:90px}#arts .bg{fill:rgba(60,68,76,.5);stroke:#fff;stroke-width:1.4}#arts .in{stroke:none}
+.art:hover .bg{fill:rgba(120,130,140,.65)}.art .cool{clip-path:polygon(32% 11%,101% 11%,68% 89%,-1% 89%)}.art i{background:rgba(28,33,38,.66)}#arts :is(.on,.full) .bg{fill:rgba(236,150,24,.92);stroke-width:1.8}.art.on .dia,.art.full .dia{filter:none}.art.off .dia{opacity:.55}
+.art kbd{left:43%;min-width:20px;font-size:13px;line-height:18px}#artN{position:absolute;right:19px;bottom:31px;font-size:15px;line-height:1;text-shadow:0 0 3px #1c2126,0 0 3px #1c2126,0 0 3px #1c2126}
+.tch .art,.tch .art .dia,.tch .art .cool{width:50px;height:50px}
+#hud #sp{border:0;border-image:none;background:rgba(236,150,24,.95);filter:none}
+/* key prompt and messages */
+#prompt{display:flex;align-items:center;gap:10px;min-height:0;padding:6px 18px 6px 7px;font-size:18px;border:0;border-image:none;background:rgba(60,68,76,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.75);text-shadow:0 1px 2px rgba(20,26,32,.8);filter:none}#prompt:hover{background:rgba(110,120,130,.7);filter:none}#prompt[hidden]{display:none}
+#prompt kbd{min-width:26px;font-size:17px;line-height:26px;text-align:center}.tch #prompt kbd{display:none}.tch #prompt{padding:11px 18px}
+#say{border:0;border-image:none;background:linear-gradient(90deg,rgba(44,50,56,0),rgba(44,50,56,.62) 16% 84%,rgba(44,50,56,0));padding-left:52px;padding-right:52px;bottom:150px}
+#banner h2{font-weight:400}#banner h2::after{content:"";display:block;width:min(560px,70vw);height:1px;margin:10px auto 0;background:linear-gradient(90deg,transparent,#fff 25% 75%,transparent)}#banner h2:empty::after{display:none}
+/* touch controls */
+#stick{background:rgba(60,68,76,.4);border-color:#fff}#pads button{background:rgba(60,68,76,.5);border-color:#fff}#pads #pA{background:rgba(236,150,24,.92)}
+.tch #arts{bottom:166px}
+@media(max-width:560px){#quest{top:144px;max-width:150px;gap:0 6px}}
+@media(max-height:500px){.tch #say{bottom:42px}.tch #prompt{bottom:114px}.tch #quest{top:auto;bottom:158px;left:12px;max-width:236px}}
+@media(max-width:760px) and (orientation:portrait){.tch #stick,.tch #pads{bottom:38px}.tch #swB{bottom:172px;padding:3px 10px}.tch #arts{bottom:216px}.tch #say{bottom:276px;padding-left:34px;padding-right:34px}.tch #prompt{bottom:352px}}

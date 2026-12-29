@@ -1,49 +1,20 @@
-/* Party panel and character cards. --frame and the colours come from index.html. */
-.sao-hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-size:15px;line-height:1.15;text-shadow:0 1px 3px rgba(0,10,25,.9)}
-.sao-party-panel{pointer-events:auto;cursor:pointer;position:absolute;top:14px;left:clamp(12px,1.6vw,24px);width:244px}
-.sao-panel-heading{display:flex;gap:8px;width:80%;min-height:0;height:28px;margin:0 0 2px;padding:0 12px;align-items:center;border:0;border-image:none;border-left:3px solid #e6f4ff;background:linear-gradient(90deg,rgba(12,36,68,.85),rgba(12,36,68,0));box-shadow:0 -1px 0 rgba(215,238,255,.6);font:inherit;font-size:16px;text-shadow:inherit;text-align:left}
-.sao-panel-heading:hover{background:linear-gradient(90deg,rgba(30,80,135,.9),rgba(12,36,68,0));box-shadow:0 -1px 0 #fff}
-.sao-party-count{color:var(--dim);font-size:13px}
-.sao-party-box{border:1px solid transparent;border-image:var(--frame)}
-.sao-party-list{padding:7px 10px 0}
-.sao-party-member{display:grid;grid-template-columns:44px 1fr;gap:9px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(170,215,250,.22)}
-.sao-party-member:last-child{border-bottom:0}
-.sao-face{display:block;width:44px;height:44px;object-fit:cover;background:linear-gradient(180deg,rgba(120,180,225,.5),rgba(20,50,90,.6))}
-.sao-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.sao-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sao-level{white-space:nowrap;font-size:14px}
-.sao-track{flex:1;height:7px;margin:2px 0;background:rgba(6,16,30,.75);box-shadow:0 0 0 1px rgba(170,210,240,.25);overflow:hidden}
-.sao-hp-fill,.sao-en-fill{display:block;height:100%;transition:width .42s cubic-bezier(.2,.7,.2,1)}
-.sao-hp-fill{background:linear-gradient(180deg,#a5f04e,#5fd01e)}
-.sao-hp-fill.is-half{background:linear-gradient(180deg,#ffe573,#edb91f)}
-.sao-hp-fill.is-low{background:linear-gradient(180deg,#ff8674,#e8321f)}
-.sao-en-fill{background:linear-gradient(180deg,#7cc6ff,#3390ee);transition-duration:.12s}
-.sao-hp-text{font-size:13px;text-align:right}
-.sao-chevron{width:16px;height:8px;margin:5px auto 7px;background:#fff;clip-path:polygon(0 0,100% 0,50% 100%)}
-.sao-party-panel.is-open .sao-chevron{clip-path:polygon(50% 0,100% 100%,0 100%)}
-.sao-roster{position:absolute;left:clamp(12px,1.6vw,24px);bottom:16px;width:312px;display:grid;gap:5px}
-.sao-purse{padding-left:6px;font-size:14px}
-.sao-character-card{position:relative;display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;height:58px;padding:0 10px 0 9px}
-.sao-character-card::before{content:"";position:absolute;inset:0;border:1px solid transparent;border-image:var(--frame);-webkit-mask-image:linear-gradient(90deg,#000 62%,transparent);mask-image:linear-gradient(90deg,#000 62%,transparent)}
-.sao-character-card>*{position:relative}
-.sao-character-card .sao-face{width:52px;height:52px;clip-path:polygon(18% 0,82% 0,100% 18%,100% 82%,82% 100%,18% 100%,0 82%,0 18%)}
-.sao-character-card .sao-line{padding-right:88px;font-size:16px}
-.sao-stat{display:flex;align-items:center;gap:6px;height:16px}
-.sao-stat small{font-size:12px;color:#d5ebff}
-.sao-stat .sao-track{margin:0}
-.sao-hp-num,.sao-en-num{flex:0 0 82px;font-size:14px;text-align:right;white-space:nowrap}
-.is-down{opacity:.5}
-.sao-damage-flash{animation:sao-damage .42s ease-out}
-.sao-heal-flash{animation:sao-heal .55s ease-out}
-@keyframes sao-damage{0%{filter:drop-shadow(0 0 8px #ff4141) brightness(1.5) saturate(1.6)}}
-@keyframes sao-heal{0%{filter:drop-shadow(0 0 8px #48ff91) brightness(1.4)}}
-/* Companions already show in the party panel, so their cards go first when room is short. */
-@media(max-width:1130px),(max-height:640px){.sao-character-card:not(.is-player){display:none}}
-@media(max-width:900px){.sao-roster{bottom:124px}}
-.tch .sao-character-card:not(.is-player){display:none}
-.tch .sao-roster{bottom:auto;top:72px;width:min(250px,calc(100vw - 162px))}
-.tch .sao-purse{order:2}
-.tch .sao-party-panel{z-index:1;width:min(228px,calc(100vw - 162px))}
-.tch .sao-party-panel.is-open .sao-party-box{border-image:var(--panel)}
-@media(max-width:700px){.sao-roster{bottom:auto;top:72px;width:min(250px,calc(100vw - 162px))}.sao-purse{order:2}.sao-party-panel{z-index:1;width:min(228px,calc(100vw - 162px))}.sao-party-panel.is-open .sao-party-box{border-image:var(--panel)}}
-@media(max-width:430px){.sao-character-card{grid-template-columns:42px 1fr;gap:7px;padding-right:4px}.sao-character-card .sao-face{width:42px;height:42px}.sao-character-card .sao-line{padding-right:4px}.sao-hp-num,.sao-en-num{flex-basis:70px;font-size:13px}}
-@media(prefers-reduced-motion:reduce){.sao-hp-fill,.sao-en-fill{transition:none}.sao-damage-flash,.sao-heal-flash{animation:none}}
+/* Health bars, coins and the EXP bar. Shapes are drawn in saohud.js. */
+.sao-hud{position:absolute;inset:0;pointer-events:none}
+.sao-list{position:absolute;top:18px;left:clamp(10px,1.4vw,22px);display:grid;gap:9px;justify-items:start}
+.ps svg{display:block;overflow:visible;width:300px;filter:drop-shadow(0 1px 2px rgba(20,26,32,.4))}.ps.me svg{width:450px}.ps.me{margin-bottom:3px}
+.sb-plate{fill:rgba(222,230,238,.42)}.sb-plate.num{fill:rgba(44,50,56,.5)}.sb-cut{stroke:rgba(255,255,255,.7);stroke-width:1}.sb-back{fill:rgba(44,50,56,.62)}.sb-lost{fill:rgba(255,255,255,.55)}.sb-line{fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:miter}.sb-line.none{stroke:none}
+.ps text{fill:#fff;font-family:var(--font);paint-order:stroke;stroke:rgba(36,42,48,.55);stroke-width:2px;stroke-linejoin:round}.ps-n{font-size:17px}.ps:not(.me) .ps-n{font-size:20px}.ps-h,.ps-l{font-size:14.5px}
+.ps.down{opacity:.55}.solo .ps:not(.me){display:none}
+.sao-coins{position:absolute;right:18px;top:176px;display:flex;align-items:center;gap:7px;font-size:16px;color:#fff;text-shadow:0 0 3px rgba(20,26,32,.95),0 1px 3px rgba(20,26,32,.9)}
+.coin{display:block;flex:none;width:18px;height:18px}
+#xp{position:absolute;left:50%;bottom:12px;width:min(620px,60vw);transform:translateX(-50%);display:flex;align-items:center;gap:10px;color:#fff;font-size:14px;line-height:1;white-space:nowrap;text-shadow:0 0 3px rgba(20,26,32,.95),0 1px 3px rgba(20,26,32,.9)}
+#xp svg{flex:1;overflow:visible;filter:drop-shadow(0 1px 2px rgba(20,26,32,.4))}#xp b{letter-spacing:.05em}#xp .sb-line{stroke-width:1.2}
+@media(max-width:1500px){#hud:has(#boss:not([hidden])) .ps.me svg{width:345px}#hud:has(#boss:not([hidden])) .ps svg{width:260px}}
+@media(max-width:1180px){.ps.me svg{width:350px}.ps svg{width:240px}}
+@media(max-width:940px),(max-height:500px){#hud .ps.me svg{width:270px}#hud .ps svg{width:190px}#hud .me .ps-n{font-size:21px}#hud .me :is(.ps-h,.ps-l){font-size:17px}#hud .ps:not(.me) .ps-n{font-size:24px}.sao-list{top:10px;left:10px;gap:6px}}
+@media(max-width:700px){#hud .ps.me svg{width:min(270px,calc(100vw - 136px))}}
+@media(max-width:560px){.sao-coins{top:118px;right:12px;font-size:14px}}
+@media(max-height:500px){.sao-coins{right:auto;left:12px;top:44px;font-size:14px}}
+.tch #xp{bottom:7px;width:min(420px,calc(100vw - 420px));font-size:12px;gap:7px}
+@media(max-width:760px){.tch #xp{width:calc(100vw - 24px)}}
+.cine #xp{visibility:hidden}
