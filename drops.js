@@ -1,15 +1,15 @@
 'use strict';
 /* What the guardians drop. Every boss chest gives one piece from its own guardian's pool, a weapon or armor, rolled by rarity.
    Loaded right after city.js: the pieces join CITY.WEAPONS and CITY.ARMOR from number 100 up (100 + floor * 6 + rarity), so shop gear can still be added below that.
-   RATES are percent and must add up to 100. Every guardian has an armor set of its own (gear/b0.js to b3.js): one model per guardian whose pieces are added with rarity, painted in that rarity's colors. Swords are shop models or the two drop-only ones (gear/x0.js, gear/x1.js) in new colors. */
+   RATES are percent and must add up to 100: rate for the first fight, again for the harder second one, which is also the last. Every guardian has an armor set of its own (gear/b0.js to b3.js): one model per guardian whose pieces are added with rarity, painted in that rarity's colors. Swords are shop models or the two drop-only ones (gear/x0.js, gear/x1.js) in new colors. */
 window.DROPS = (() => {
 const RARITY = [ // tint is for dark panels, ink for light ones, glow for the light out of the chest
-  { name: 'Common', rate: 55, tint: '#e6ecf4', ink: '#5b6167', glow: 0xffd873 },
-  { name: 'Uncommon', rate: 28, tint: '#8ee67c', ink: '#24720d', glow: 0x6fe05a },
-  { name: 'Rare', rate: 12.87, tint: '#7cc0ff', ink: '#1b5fc0', glow: 0x3f9bff },
-  { name: 'Epic', rate: 4, tint: '#d7a4ff', ink: '#7a2cc4', glow: 0xa552ff },
-  { name: 'Legendary', rate: .1, tint: '#ffc44d', ink: '#a35c00', glow: 0xffa21f },
-  { name: 'Secret', rate: .03, tint: '#ff7a94', ink: '#bd123f', glow: 0xff2450 },
+  { name: 'Common', rate: 55, again: 25, tint: '#e6ecf4', ink: '#5b6167', glow: 0xffd873 },
+  { name: 'Uncommon', rate: 28, again: 32, tint: '#8ee67c', ink: '#24720d', glow: 0x6fe05a },
+  { name: 'Rare', rate: 12.87, again: 28.7, tint: '#7cc0ff', ink: '#1b5fc0', glow: 0x3f9bff },
+  { name: 'Epic', rate: 4, again: 13, tint: '#d7a4ff', ink: '#7a2cc4', glow: 0xa552ff },
+  { name: 'Legendary', rate: .1, again: 1, tint: '#ffc44d', ink: '#a35c00', glow: 0xffa21f },
+  { name: 'Secret', rate: .03, again: .3, tint: '#ff7a94', ink: '#bd123f', glow: 0xff2450 },
 ];
 // one row per floor, from common to secret: [sword, armor]
 const POOL = [
@@ -35,11 +35,11 @@ const at = (floor, r) => 100 + floor * 6 + r, isDrop = i => i >= 100 && i < 124,
 POOL.forEach((l, f) => l.forEach(([w, a], r) => { const { atk, def, hp } = stats(f, r), cost = Math.round(WORTH[r] * MORE[f]); W[at(f, r)] = { name: w, atk, cost, lvl: 1, drop: 1, floor: f }; A[at(f, r)] = { name: a, def, hp, en: 0, cost, lvl: 1, drop: 1, floor: f }; }));
 const SHOP = { w: [0, 0, 1, 2, 2], a: [0, 0, 0, 1, 0, 1, 2] }; // the shops' own gear on the same scale
 const rarity = id => { const i = +id.slice(1); return isDrop(i) ? (i - 100) % 6 : (SHOP[id[0]] || [])[i] || 0; };
-const roll = (rnd = Math.random) => { let q = rnd() * 100; for (let r = RARITY.length; r--;) if ((q -= RARITY[r].rate) < 0) return r; return 0; }; // rarest first
-const drop = (floor, rnd = Math.random) => { const r = roll(rnd); return (rnd() < .5 ? 'w' : 'a') + at(floor, r); };
+const odds = (r, again) => RARITY[r][again ? 'again' : 'rate'], roll = (rnd = Math.random, again = false) => { let q = rnd() * 100; for (let r = RARITY.length; r--;) if ((q -= odds(r, again)) < 0) return r; return 0; }; // rarest first
+const drop = (floor, rnd = Math.random, again = false) => { const r = roll(rnd, again); return (rnd() < .5 ? 'w' : 'a') + at(floor, r); };
 const pool = floor => RARITY.map((q, r) => ({ r, ids: ['w' + at(floor, r), 'a' + at(floor, r)] }));
 const item = id => (id[0] === 'w' ? W : A)[+id.slice(1)];
-const rate = r => RARITY[r].rate + '%', sort = k => (a, b) => (k[b].drop && 1 || 0) - (k[a].drop && 1 || 0) || (k[b].atk || k[b].def || 0) - (k[a].atk || k[a].def || 0) || b - a;
+const rate = (r, again) => odds(r, again) + '%', sort = k => (a, b) => (k[b].drop && 1 || 0) - (k[a].drop && 1 || 0) || (k[b].atk || k[b].def || 0) - (k[a].atk || k[a].def || 0) || b - a;
 
 /* ---------- New colors for a model's paint ---------- */
 const look = id => { const i = +id.slice(1); if (!isDrop(i)) return null; const r = (i - 100) % 6, f = Math.floor((i - 100) / 6), h = HUE[f]; return { src: id[0] === 'w' ? SRC[r] : 'b' + f, r, glow: h.e[r], col: { m: h.m[r], g: h.g[r], l: h.l[r], c: h.c[r], e: h.e[r] } }; };

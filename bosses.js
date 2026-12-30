@@ -9,6 +9,8 @@ window.BOSSES = (() => {
     { hp: .62, dmg: 1.45, guard: [2, 4], call: { 2: 2, 4: 2 } },
     { hp: .53, dmg: 1.35, guard: [2, 4], call: { 3: 2, 5: 2 } }
   ];
+  // the second and last fight with a guardian. lvl: levels added, which also gives it one more health bar. hp and dmg: times the first fight. quick: shorter wind-ups. rest: shorter breaks and openings
+  const HARD = { lvl: 2, hp: 1.2, dmg: 1.05, quick: .93, rest: .9 };
   const barsAt = lvl => Math.max(1, Math.round(lvl / 4) + 1); // the higher a guardian's level, the more health bars: level 5 has 2, 8 has 3, 12 has 4, 16 has 5
   const ALLY = .08;        // extra boss health for each companion who walks in with you
   const GUARD = .6;        // share of a hit that gets through a raised guard
@@ -51,10 +53,10 @@ window.BOSSES = (() => {
   const pick = e => { if (e.next.length) return e.next.shift(); const m = e.B.moves[e.n++ % e.B.moves.length];
     if (e.phase > 1 && !(e.n % (last(e) ? 2 : 3))) { const k = last(e) ? 2 : 1; for (let i = 0; i < k; i++) e.next.push(e.B.moves[(e.n + 1 + i * 2) % e.B.moves.length]); e.chain = 1; }
     return m; };
-  const speed = e => 1 - .2 * Math.min(1, (e.phase - 1) / 2); // shorter wind-ups, never under four fifths
-  const rest = e => { if (e.next.length) return .12; const c = e.chain; e.chain = 0; return (c ? 1.5 : 1.05) - .1 * Math.min(3, e.phase - 1); };
+  const speed = e => (1 - .2 * Math.min(1, (e.phase - 1) / 2)) * (e.rerun ? HARD.quick : 1); // shorter wind-ups, never under four fifths of the first phase
+  const rest = e => { if (e.next.length) return .12; const c = e.chain; e.chain = 0; return ((c ? 1.5 : 1.05) - .1 * Math.min(3, e.phase - 1)) * (e.rerun ? HARD.rest : 1); };
   // the opening after a move, counted from its first blow. tail: how long the rest of the move still lands
-  const spend = e => { const o = FLOORS[e.floor].open; if (!o || e.next.length) return rest(e); const c = e.chain, p = e.phase, tail = { slam3: p > 1 ? .81 : .56, sweep: p > 1 ? .5 : 0, ring: .2 }[e.mv] || 0; e.chain = 0; e.tired = tail + o[e.mv] + (c ? STRING : 0); return e.tired + RISE; };
+  const spend = e => { const o = FLOORS[e.floor].open; if (!o || e.next.length) return rest(e); const c = e.chain, p = e.phase, tail = { slam3: p > 1 ? .81 : .56, sweep: p > 1 ? .5 : 0, ring: .2 }[e.mv] || 0; e.chain = 0; e.tired = tail + (o[e.mv] + (c ? STRING : 0)) * (e.rerun ? HARD.rest : 1); return e.tired + RISE; };
   const tire = (e, dt) => { const was = e.tired; e.tired -= dt; if (!e.told && was > 0) { e.told = 1; K.say('He is catching his breath. Step in and strike!', 3); }
     if (e.tired <= 0) e.cd = RISE + Math.min(1.2, Math.max(0, Math.hypot(K.P.x - e.x, K.P.z - e.z) - 6.5) / 3.4); }; // walks after you first if you ran far
   // what a phase adds on top of the move itself. w: when the move lands
@@ -70,5 +72,5 @@ window.BOSSES = (() => {
   };
   // for the bar on screen
   const signs = (e, danger) => ({ danger, frenzy: last(e), guard: e.guard || e.shift > 0, power: e.phase > 1, weak: e.stag > 0 || e.tired > 0 && e.wind <= 0 });
-  return { FLOORS, barsAt, setup, wake, take, room, low: floorHp, show, after, broken, tick, pick, speed, spend, tire, more, signs, spec, bar, init: k => { K = k; } };
+  return { FLOORS, HARD, barsAt, setup, wake, take, room, low: floorHp, show, after, broken, tick, pick, speed, spend, tire, more, signs, spec, bar, init: k => { K = k; } };
 })();

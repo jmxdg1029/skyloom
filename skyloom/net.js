@@ -98,12 +98,12 @@ window.MATES = (() => {
   const give = () => { mine = false; sent = []; news = []; K.foes.forEach(e => { if (e.hp > 0 && ours(e)) calmed(e); }); };
   const tag = e => e.nid || (e.nid = id * 1e6 + ++mark);
   const line = e => { const b = (e.aggro ? 1 : 0) | (e.den ? 2 : 0) | (e.called ? 4 : 0) | (e.rose ? 8 : 0) | (e.down > 0 ? 16 : 0) | (e.boss ? 32 : 0), w = e.wind > 0, o = [tag(e), e.boss ? '' : e.k, r2(e.x), r2(e.z), r2(e.face), Math.round(e.hp), b, w ? r2(e.wind) : 0, w ? r2(e.w0) : 0, w && e.charge ? r2(e.charge.d0 || e.charge.d) : 0, e.stag > 0 ? r2(e.stag) : 0];
-    if (e.boss) o.push([e.mv || '', e.phase, e.guard ? 1 : 0, r2(Math.max(0, e.shift)), r2(Math.max(0, e.tired)), e.raged ? 1 : 0, e.awake ? 1 : 0, e.max]); return o; };
+    if (e.boss) o.push([e.mv || '', e.phase, e.guard ? 1 : 0, r2(Math.max(0, e.shift)), r2(Math.max(0, e.tired)), e.raged ? 1 : 0, e.awake ? 1 : 0, e.max, e.rerun ? 1 : 0]); return o; };
   const read = (q, A) => { // one report from whoever runs the enemies here
     if (mine || own[area] !== q.id || A.p !== area) return; const ids = new Set([...A.f.map(l => l[0]), ...(A.e || []).filter(v => v[0] === 'k').map(v => v[1])]); /* the ones that just fell are still needed below */ if (A.a && A.a[id]) sent = sent.filter(h => h[2] > A.a[id]);
     K.cut(e => ours(e) && e.hp > 0 && !ids.has(e.nid));
     for (const l of A.f) {
-      let e = find(l[0]); const b = l[6], X = l[11]; if (!e) { e = b & 32 ? K.guardian() : K.birth(l[1], l[2], l[3], !!(b & 2)); if (!e) continue; e.nid = l[0]; e.x = l[2]; e.z = l[3]; e.face = l[4]; e.hp = l[5]; if (b & 32) { e.awake = !!X[6]; e.phase = X[1]; } } if (e.slain) continue; if (A.n > 0 && A.n < 9 && e.many !== A.n) { fit(e, A.n, true); e.nhp = undefined; }
+      let e = find(l[0]); const b = l[6], X = l[11]; if (!e) { e = b & 32 ? K.guardian(!!X[8]) : K.birth(l[1], l[2], l[3], !!(b & 2)); if (!e) continue; e.nid = l[0]; e.x = l[2]; e.z = l[3]; e.face = l[4]; e.hp = l[5]; if (b & 32) { e.awake = !!X[6]; e.phase = X[1]; } } if (e.slain) continue; if (A.n > 0 && A.n < 9 && e.many !== A.n) { fit(e, A.n, true); e.nhp = undefined; }
       if (X) { e.max = e.fitted = X[7]; e.base = X[7] / tough(e, e.many || 1); e.mv = X[0] || e.mv; e.guard = !!X[2]; e.shift = X[3]; e.tired = X[4]; e.raged = X[5]; if (X[6] && !e.awake) K.rouse(e); if (X[1] > e.phase) { e.phase = X[1]; K.phase(e); } }
       const owed = sent.reduce((s, h) => s + (h[0] === e.nid ? h[1] : 0), 0), hp = l[5] - owed; if (hp < e.hp - 1 && e.nhp !== undefined && l[5] < e.nhp - owed - 1) { e.flash = .1; e.fl = 1; } e.nhp = l[5]; e.hp = Math.max(e.boss ? K.low(e) : 1, hp);
       if (b & 1 && !e.aggro) { e.alert = .45; } e.aggro = b & 1; e.called = b & 4 ? 1 : e.called; if (b & 8) e.rose = 1; if (b & 16 && !(e.down > 0)) e.down = 1.7;

@@ -2,7 +2,7 @@
    behind the one you are emptying, grey behind it means the last one, and the count sits at the right end. Then
    five status signs and the list of phases. Fed every frame through sync(); shapes are only redrawn when the width changes. */
 window.BOSSBAR = class {
-  static COLORS = [['#ff5a4d', '#f0221c', '#b81018'], ['#ffd45e', '#ffa814', '#cf7600'], ['#8df07a', '#35c743', '#168a2c'], ['#74ccff', '#1f8cf5', '#1059bd'], ['#d6a0ff', '#9a4bf2', '#6420b8']]; // counted from the last bar: red, amber, green, blue, violet
+  static COLORS = [['#ff5a4d', '#f0221c', '#b81018'], ['#ffd45e', '#ffa814', '#cf7600'], ['#8df07a', '#35c743', '#168a2c'], ['#74ccff', '#1f8cf5', '#1059bd'], ['#d6a0ff', '#9a4bf2', '#6420b8'], ['#ffb0e4', '#f04fb8', '#b01c80']]; // counted from the last bar: red, amber, green, blue, violet, pink
   static GREY = ['#8d949d', '#69717c', '#4d545e'];
   constructor(root) {
     this.root = root; this.w = 0; this.key = ''; this.lag = 1;
