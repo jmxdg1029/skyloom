@@ -3,7 +3,7 @@
 //   BOAR.init({...})  once    BOAR.make(group)  per boar    BOAR.slam(e)  when its hooves land    BOAR.tick(dt)  every step    BOAR.clear()  on a new isle
 window.BOAR = (() => {
   const T = window.THREE, DATA = window.BOAR_DATA, FX = window.IMPACT; if (!T || !DATA || !FX) return null;
-  const SIZE = .75, HOLD = .85, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rand = (a, b) => a + (b - a) * Math.random();
+  const SIZE = .75, HOLD = .45, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rand = (a, b) => a + (b - a) * Math.random();
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
   let K, clips, geo, tex, slamT, ripT;
 

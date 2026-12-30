@@ -44,7 +44,7 @@ const ISLES = [ // boss.entry: the level that opens the guardian's chamber. boss
     hello: 'The Bonewardens pull themselves back together, so finish them with a heavy blow or a skill. This is the last knot before the way out.' },
 ];
 const FOES = { // hp and damage are multiplied per isle. New enemies get sword cuts and the glass shatter by themselves (see damage and tickFoes)
-  boar: { name: 'Tuskback', hp: 120, dmg: 11, spd: 3.2, reach: 6, rad: 1, wind: .85, poise: 60, tall: 2.25 },
+  boar: { name: 'Tuskback', hp: 120, dmg: 11, spd: 4.6, reach: 6, rad: 1, wind: .55, rest: [.8, .4], poise: 60, tall: 2.25 },
   wolf: { name: 'Greymane', hp: 36, dmg: 9, spd: 5, reach: 3.6, rad: .8, wind: .6, poise: 42, tall: 2 },
   lizard: { name: 'Scaleguard', hp: 54, dmg: 9, spd: 3.1, reach: 2.6, rad: .7, wind: .7, poise: 62, tall: 2.6, shield: true },
   bones: { name: 'Bonewarden', hp: 46, dmg: 11, spd: 3.4, reach: 2.9, rad: .65, wind: .7, poise: 48, tall: 2.6, rise: true },
@@ -1248,7 +1248,7 @@ const tickFoes = dt => {
     e.t += dt; const d = dist(e, P); let mv = 0; e.cd -= dt; if (e.boss) BOSSES.tick(e, dt);
     if (e.boss && !e.awake) { if (d < 15 && state === 'play') { e.awake = true; riseUp(); if (strolling()) setFP(true); BOSSES.wake(e, standing().length); banner(e.name, 'Level ' + e.B.lvl + ' guardian of ' + ISLES[S.isle].name, 3.2); sfx.heavy(); e.cd = 1.2; e.yell = [[.55, 'roar']]; play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); } }
     else if (e.stag > 0) { e.stag -= dt; if (e.stag <= 0) e.cd = Math.max(e.cd, .6); }
-    else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .5); } } }
+    else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .15); } } }
     else if (e.hold > 0) e.hold -= dt; // the boar plants its feet and rips upward with its tusks
     else if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0 && e.k === 'boar' && BOAR) BOAR.slam(e); if (e.wind <= 0 && !e.charge) { e.rel = 1; if (!e.boss) sfx.swing(); } if (e.wind <= 0 && e.then) { const f = e.then; e.then = null; f(); } }
     else if (state === 'play' || state === 'dead') {
@@ -1258,7 +1258,7 @@ const tickFoes = dt => {
         const foe = focus(e), d = dist(e, foe), a = Math.atan2(foe.x - e.x, foe.z - e.z); e.face += angDiff(a, e.face) * Math.min(1, dt * 7);
         if (state === 'play' && e.cd <= 0 && (e.boss || d < reach + e.rad)) { e.pick = 1;
           if (e.boss) bossMove(e);
-          else { e.yell = [[Math.max(.02, e.F.wind - .08), 'atk']]; e.wind = e.w0 = e.F.wind; e.cd = e.wind + rand(2, 1.1);
+          else { e.yell = [[Math.max(.02, e.F.wind - .08), 'atk']]; e.wind = e.w0 = e.F.wind; e.cd = e.wind + (e.F.rest ? rand(e.F.rest[0], e.F.rest[1]) : rand(2, 1.1));
             if (e.F.ranged) e.then = () => { const b = Math.atan2(foe.x - e.x, foe.z - e.z); hazard({ k: 'shot', x: e.x, z: e.z, y: e.y + 1.3, vx: Math.sin(b) * 9, vz: Math.cos(b) * 9, src: e, dmg: e.dmg, col: e.col }); };
             else if (e.k === 'boar') { hazard({ k: 'lane', x: e.x, z: e.z, a, w: .8, r: 9, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .36, v: 22 }; }
             else if (e.k === 'wolf') { hazard({ k: 'cone', x: e.x, z: e.z, a, half: .5, r: 5, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .24, v: 11.5 }; }
