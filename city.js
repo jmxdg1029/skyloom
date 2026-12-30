@@ -118,9 +118,11 @@ const poly = (m, pts, col = 0xffffff, o = {}) => {
   pts.forEach((p, i) => { const uv = o.uv ? o.uv[i] : [(p[0] * tx + p[2] * tz) / s + u0, flat ? p[2] / s : (p[0] * bx + p[1] * by + p[2] * bz) / s]; put(B, p[0], p[1], p[2], nx, ny, nq, uv[0], uv[1], cc, o.ao ? lerp(.66, 1, smooth(p[1] / 2.6)) : o.k || 1); });
   for (let i = 2; i < pts.length; i++) B.i.push(i0, i0 + i - 1, i0 + i);
 };
+// Two faces in exactly the same place flicker, so every box is a few millimetres bigger than the one before it
+let boxN = 0;
 // box: x,z centre, y bottom. skip: letters of faces to leave out (t b l r f k)
 const box = (m, x, y, z, w, h, d, c, o = {}) => {
-  const X0 = x - w / 2, X1 = x + w / 2, Z0 = z - d / 2, Z1 = z + d / 2, Y = y + h, s = o.skip === undefined ? 'b' : o.skip, g = o.in || 0, a = X0 + g, b = X1 - g, e = Z0 + g, f = Z1 - g;
+  const j = (1 + boxN++ % 11) * .0012, X0 = x - w / 2 - j, X1 = x + w / 2 + j, Z0 = z - d / 2 - j, Z1 = z + d / 2 + j, Y = y + h + j, s = o.skip === undefined ? 'b' : o.skip, g = o.in || 0, a = X0 + g, b = X1 - g, e = Z0 + g, f = Z1 - g;
   if (!s.includes('f')) poly(m, [[X0, y, Z1], [X1, y, Z1], [b, Y, f], [a, Y, f]], c, o); if (!s.includes('k')) poly(m, [[X1, y, Z0], [X0, y, Z0], [a, Y, e], [b, Y, e]], c, o);
   if (!s.includes('r')) poly(m, [[X1, y, Z1], [X1, y, Z0], [b, Y, e], [b, Y, f]], c, o); if (!s.includes('l')) poly(m, [[X0, y, Z0], [X0, y, Z1], [a, Y, f], [a, Y, e]], c, o);
   if (!s.includes('t')) poly(m, [[a, Y, f], [b, Y, f], [b, Y, e], [a, Y, e]], c, o); if (!s.includes('b')) poly(m, [[X0, y, Z0], [X1, y, Z0], [X1, y, Z1], [X0, y, Z1]], c, o);
@@ -223,9 +225,9 @@ const clockTower = () => {
   });
 };
 let clocks = [];
-// long arcaded hall that rings the plaza
+// long arcaded hall that rings the plaza. Its end walls meet the hall behind and the arches in front without overlapping them
 const grandHall = (w, d, o = {}) => {
-  const n = Math.round(w / 3.4), f = d / 2, c = o.c || PALE, g = 5; u0 = rnd(5); box('ashlar', 0, 0, -1.4, w, g, d - 2.8, c, { skip: 'b', ao: 1 }); arcade('ashlar', -w / 2, w / 2, 0, g, f, .7, n, w / n - 1.1, 2.7, c, { trim: TRIM, ao: 1 }); [-1, 1].forEach(s => box('ashlar', s * (w / 2 - .35), 0, f - 1.8, .7, g, 2.4, c)); solid(0, -1.4, w, d - 2.8, 14); for (let i = 0; i <= n; i++) pillar(-w / 2 + w / n * i, f - .35, .55, 5);
+  const n = Math.round(w / 3.4), f = d / 2, c = o.c || PALE, g = 5; u0 = rnd(5); box('ashlar', 0, 0, -1.4, w, g, d - 2.8, c, { skip: 'b', ao: 1 }); arcade('ashlar', -w / 2, w / 2, 0, g, f, .7, n, w / n - 1.1, 2.7, c, { trim: TRIM, ao: 1 }); [-1, 1].forEach(s => box('ashlar', s * (w / 2 - .35), 0, f - 1.75, .7, g, 2.1, c, { ao: 1 })); solid(0, -1.4, w, d - 2.8, 14); for (let i = 0; i <= n; i++) pillar(-w / 2 + w / n * i, f - .35, .55, 5);
   for (let i = 0; i < n; i++) card(i === n >> 1 ? 6 : 2, -w / 2 + w / n * (i + .5), i === n >> 1 ? 0 : .8, f - 2.76, 1.5, 2.9); box('smooth', 0, g, 0, w + .6, .45, d + .6, TRIM, { skip: '' }); box('ashlar', 0, g + .45, 0, w, 8.2, d, c);
   [1, -1].forEach(s => at(0, 0, 0, s > 0 ? 0 : Math.PI, () => { for (let i = 0; i < n; i++) { const x = -w / 2 + w / n * (i + .5); win(2, x, g + 1.5, f, 1.35, 2.7, { stone: 1, c: TRIM }); win(1, x, g + 5.6, f, 1.1, 1.5, { stone: 1, c: TRIM }); } for (let i = 0; i <= n; i++) box('smooth', -w / 2 + w / n * i, g + .45, f + .02, .5, 8.2, .35, TRIM, { skip: 'k' }); }));
   [-1, 1].forEach(s => at(s * w / 2, 0, 0, s * Math.PI / 2, () => [-d / 4, d / 4].forEach(x => { win(2, x, g + 1.5, 0, 1.3, 2.7, { stone: 1, c: TRIM }); win(1, x, g + 5.6, 0, 1.1, 1.5, { stone: 1, c: TRIM }); })));
