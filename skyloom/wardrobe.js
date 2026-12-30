@@ -4,7 +4,7 @@
 window.KIT = (() => {
   const LEA = 0x5a3a2a, LEH = 0x7a5238;
   const wear = (o, a) => {
-    const k = o.kit, { part, J, tint } = a, F = !!o.lash, M = tint(k.metal || 0xb8c2cc, .66), hi = tint(M, 1.22), lo = tint(M, .5), G = k.trim || 0xc79a4a, gl = tint(G, .6), W = F ? .8 : (o.wide || 1) / 1.08, D = F ? .9 : 1, P = [-1, 1];
+    const k = Object.assign({}, o.kit, window.FOLK && window.CEL ? { chest: 'none', pads: 0, arms: 0, legs: 0, fur: 0 } : {}), { part, J, tint } = a, F = !!o.lash, M = tint(k.metal || 0xb8c2cc, .66), hi = tint(M, 1.22), lo = tint(M, .5), G = k.trim || 0xc79a4a, gl = tint(G, .6), W = F ? .8 : (o.wide || 1) / 1.08, D = F ? .9 : 1, P = [-1, 1];
     const hoop = (loft, y, rx, rz, t, c, c2, z = 0, dip = 0) => { const p = []; for (let i = 0; i <= 18; i++) { const n = i / 18 * Math.PI * 2; p.push([Math.sin(n) * rx, y - Math.cos(n) * dip, Math.cos(n) * rz + z, t, t * .85]); } loft(p, c, c2, 6, 1); };
     const rod = (loft, p, q, w, t, c, c2, seg = 8) => loft(p.map((v, i) => [v[0], v[1], v[2], Array.isArray(w) ? w[i] : w, Array.isArray(t) ? t[i] : t]), c, c2, seg, 1);
     // chest

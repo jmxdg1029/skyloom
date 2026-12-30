@@ -68,7 +68,7 @@ function makeHero(THREE, DATA) {
   const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; return t; };
 
   const faceArt = mood => canvas(1024, 1024, x => heroFace(x, mood));
-  const faces = {}, faceTex = k => faces[k] || (faces[k] = faceArt(k));
+  const faces = {}, faceTex = k => faces[k] || (faces[k] = window.FOLK && FOLK.pieces ? heroLook.face(THREE, k) : faceArt(k));
   // hair: eight locks side by side, root at the top, tip at the bottom
   const hairMap = canvas(1024, 512, x => {
     let sd = 7; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
@@ -92,9 +92,10 @@ function makeHero(THREE, DATA) {
   for (const s of 'LR') { const m = s === 'L' ? 1 : -1, f = a => [a[0] * m, a[1], a[2]]; rest['l' + s] = f(J.HIP); rest['k' + s] = f(J.KNEE); rest['f' + s] = f(J.ANK); Object.assign(up, { ['a' + s]: 'ch', ['e' + s]: 'a' + s, ['h' + s]: 'e' + s, ['l' + s]: 'hp', ['k' + s]: 'l' + s, ['f' + s]: 'k' + s }); rest['a' + s] = f(J.SH); }
   for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) { rest[`c${i}${j}`] = [(i - 1) * (.13 + .025 * j), 1.40 - .18 * j, -.10 - (j ? .055 + .012 * j : 0)]; up[`c${i}${j}`] = j ? `c${i}${j - 1}` : 'ch'; }
   for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) { rest[`r${i}${j}`] = J.RIB[i][j]; up[`r${i}${j}`] = j ? `r${i}${j - 1}` : 'hd'; }
+  const ST = window.WALK; if (ST) for (const s of 'LR') { const m = s === 'L' ? 1 : -1; if (!J.BONES.includes('t' + s)) J.BONES.push('t' + s); rest['t' + s] = [J.ANK[0] * m, .028, .1]; up['t' + s] = 'f' + s; } // the toe joints the walk bends
   J.BONES.forEach(k => { B[k] = new THREE.Bone(); B[k].name = k; }); J.BONES.forEach(k => { if (k[0] === 'e' || (k[0] === 'h' && k !== 'hp' && k !== 'hd')) B[k].position.set(0, k[0] === 'e' ? J.EY : J.WY - J.EY, 0); else { const p = vec(rest[k]); if (up[k]) p.sub(vec(rest[up[k]])); B[k].position.copy(p); } if (up[k]) B[up[k]].add(B[k]); B[k].userData.p = B[k].position.clone(); });
   const g = new THREE.Group(), b = new THREE.Group(); g.add(b); b.add(B.hp); B.aL.rotation.z = J.ARM; B.aR.rotation.z = -J.ARM; B.hp.updateMatrixWorld(true); const skel = new THREE.Skeleton(J.BONES.map(k => B[k]));
-  const parts = {}, skin = k => { const ge = geo(k), o = new THREE.Group(); for (const m of [mats[k], inkMat]) { const s = new THREE.SkinnedMesh(ge, m); s.frustumCulled = false; s.castShadow = m !== inkMat; s.receiveShadow = m !== inkMat && k !== 'head' && k !== 'hair'; o.add(s); s.bind(skel, new THREE.Matrix4()); } parts[k] = o; b.add(o); }; ['head', 'hair', 't0', 't1'].forEach(skin);
+  const parts = {}, skin = k => { const ge = ST ? ST.toes(THREE, geo(k), J.BONES) : geo(k), o = new THREE.Group(); for (const m of [mats[k], inkMat]) { const s = new THREE.SkinnedMesh(ge, m); s.frustumCulled = false; s.castShadow = m !== inkMat; s.receiveShadow = m !== inkMat && k !== 'head' && k !== 'hair'; o.add(s); s.bind(skel, new THREE.Matrix4()); } parts[k] = o; b.add(o); }; ['head', 'hair', 't0', 't1'].forEach(skin); const NEW = window.FOLK && FOLK.pieces ? heroLook(THREE, { parts, mats, skel, b, bones: J.BONES }) : null;
   const hold = {}, blades = {}; for (const s of 'LR') { const o = new THREE.Group(); o.position.set(J.G[0] * (s === 'L' ? 1 : -1), J.G[1] - J.WY, J.G[2]); o.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI / 2)); B['h' + s].add(o); hold[s] = o; }
   const strip = k => { const e = geo(k); e.deleteAttribute('skinIndex'); e.deleteAttribute('skinWeight'); return e; }, weapon = (k, ge) => { const o = new THREE.Group(); for (const m of [mats[k], inkMat]) { const s = new THREE.Mesh(ge, m); s.castShadow = m !== inkMat; o.add(s); } return o; }, sg = strip('starter'); blades.S = weapon('starter', sg); hold.R.add(blades.S);
   const tips = {}; for (const [k, lo, hi] of [['start', .2, .74], ['full', .3, .985]]) { tips[k] = [lo, hi].map(y => { const q = new THREE.Object3D(); q.position.y = y; hold.R.add(q); return q; }); }
@@ -131,10 +132,10 @@ function makeHero(THREE, DATA) {
     B.cmp.rotation.set(-lean * .8 + Math.sin(t * 2.3) * .03 - wind * .25, 0, Math.sin(t * 1.9) * .05 * (1 + wind * 3));
   };
   const show = o => { for (const k of LIMB) B[k].quaternion.copy(o[k]); }, blend = (a, c, u) => { const o = {}; for (const k of LIMB) o[k] = a[k].clone().slerp(c[k], u); return o; }, ez = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-  const feel = k => { if (k !== mood) { mood = k; mats.head.map = faceTex(k); } };
+  const feel = k => { if (k !== mood) { mood = k; mats.head.map = faceTex(k); if (NEW) NEW.feel(k); } };
   /* ---------- In the game: every move is a full clip of key poses. A pose is one list of numbers (hips, spine, hand and foot targets), so moves blend as a whole and the limbs are solved last ---------- */
-  // 0 hips xyz, 3 hips turn, 6 spine, 9 chest, 12 head, 15 right hand (at, elbow, blade), 24 left hand, 33 right foot (x, lift, z, yaw, toe-down), 38 left foot, 43 roll, 44 head keeps level, 45 roll centre height
-  const N = 46, AT = { pos: 0, hp: 3, sp: 6, ch: 9, hd: 12, R: 15, L: 24, fR: 33, fL: 38, rx: 43, lv: 44, cy: 45 }, CY = 1.12, CZ = .2, I = Q(), HOLD = hold.R.quaternion.clone(), cl = (x, a, c) => Math.max(a, Math.min(c, x)), angle = x => Math.atan2(Math.sin(x), Math.cos(x)), lerpV = (a, c, u) => a.map((x, i) => x + (c[i] - x) * u);
+  // 46, 47 toes right and left. 0 hips xyz, 3 hips turn, 6 spine, 9 chest, 12 head, 15 right hand (at, elbow, blade), 24 left hand, 33 right foot (x, lift, z, yaw, toe-down), 38 left foot, 43 roll, 44 head keeps level, 45 roll centre height
+  const N = 48, AT = { pos: 0, hp: 3, sp: 6, ch: 9, hd: 12, R: 15, L: 24, fR: 33, fL: 38, rx: 43, lv: 44, cy: 45 }, CY = 1.12, CZ = .2, I = Q(), HOLD = hold.R.quaternion.clone(), cl = (x, a, c) => Math.max(a, Math.min(c, x)), angle = x => Math.atan2(Math.sin(x), Math.cos(x)), lerpV = (a, c, u) => a.map((x, i) => x + (c[i] - x) * u);
   const put = (v, o) => { for (const k in o) { const x = o[k], i = AT[k]; if (k === 'R' || k === 'L') { ['at', 'el', 'bl'].forEach((n, j) => { if (x[n]) for (let q = 0; q < 3; q++) v[i + j * 3 + q] = x[n][q]; }); } else if (typeof x === 'number') v[i] = x; else x.forEach((y, j) => { v[i + j] = y; }); } return v; };
   const bases = {}, base = n => bases[n] || (bases[n] = (() => { // read an approved pose back as targets
     const p = P[n], v = new Array(N).fill(0); show(solve(n)); plant(1, 0); b.updateWorldMatrix(true, true); const inv = b.matrixWorld.clone().invert();
@@ -242,8 +243,8 @@ function makeHero(THREE, DATA) {
   const curve = (T, Y, x, a, b) => { let k = 0; while (k < T.length - 2 && x > T[k + 1]) k++; const n = T.length - 1, sl = q => q === 0 ? a : q === n ? b : (Y[q + 1] - Y[q - 1]) / (T[q + 1] - T[q - 1]), h = T[k + 1] - T[k], u = (x - T[k]) / h, u2 = u * u, u3 = u2 * u; return Y[k] * (2 * u3 - 3 * u2 + 1) + Y[k + 1] * (3 * u2 - 2 * u3) + sl(k) * h * (u3 - 2 * u2 + u) + sl(k + 1) * h * (u3 - u2); };
   // above a jog he runs with the recorded run (run.js): the hands and feet follow it, and faster means slightly longer steps
   const RT = window.RUN, runs = spd => RT ? ez((spd - 1.9) / 1.7) : 0, far = v => RT.LEN * (1 + .12 * cl((v - 4.5) / 2.7, 0, 1));
-  const stride = v => { const w = .78 + .35 * v, R = runs(v); return R ? w + (far(v) - w) * R : w; }, gait = (v, ph, spd) => { const R = runs(spd); if (R < 1) v = walk(v, ph, spd); if (!R) return v;
-    const o = RT.at(RT.hero, ph), z = stride(spd) / RT.LEN; o[35] *= z; o[40] *= z; for (let i = 0; i < 43; i++) v[i] += (o[i] - v[i]) * R; return v; };
+  const stride = v => { const w = ST ? ST.step(0, v) : .78 + .35 * v, R = runs(v); return R ? w + (far(v) - w) * R : w; }, gait = (v, ph, spd) => { const R = runs(spd); if (R < 1) v = walk(v, ph, spd); if (!R) return v;
+    const o = RT.at(RT.hero, ph), z = stride(spd) / RT.LEN; o[35] *= z; o[40] *= z; for (let i = 0; i < 43; i++) v[i] += (o[i] - v[i]) * R; v[46] *= 1 - R; v[47] *= 1 - R; return v; };
   const walk = (v, ph, spd) => {
     const r = cl(spd / 7.2, 0, 1), R = ez(cl((spd - 1.8) / 3.2, 0, 1)), on = .62 - .37 * r, S = on * stride(spd), W = 2 * Math.PI, sn = Math.sin(ph * W), full = tier === 'full', back = .08 * R, mix = (a, b) => a + (b - a) * R;
     for (const s of 'RL') { const m = s === 'L' ? 1 : -1, q = (ph + (s === 'L' ? .5 : 0)) % 1; let z, y, pt; const x = (.10 - .035 * r) * m;
@@ -256,9 +257,12 @@ function makeHero(THREE, DATA) {
     put(v, { hp: [.05 + .09 * r, fr * (.08 + .15 * r), -sn * (.025 + .03 * r)], sp: [.03 + .06 * r + up * .02 * r, -late * (.07 + .16 * r), sn * (.02 + .02 * r)], ch: [.02 + .05 * r + up * .025 * r, -late * (.09 + .24 * r), sn * (.01 + .02 * r)], hd: [0, 0, 0] });
     // arms: driven from the shoulder against the legs, elbows near a right angle and held away from the ribs. The sword is carried up and forward in a straight fist, so it never meets the knees
     for (const s of 'RL') { const m = s === 'L' ? 1 : -1, armed = s === 'R' || full, f = m * Math.cos((ph - .035) * W), A = rest['a' + s], up2 = -J.EY, lo = J.EY - J.WY + .067;
-      const th = armed ? mix(.02, -.20) + f * mix(.24, .50) : mix(.02, -.16) + f * mix(.30, .72), be = armed ? mix(.45, 1.22) + f * mix(.06, .16) : mix(.32, 1.52) + f * mix(.08, .20), a = th + be, o1 = armed ? mix(.32, .40) : mix(.34, .40), o2 = armed ? mix(.16, .18) : mix(.12, .12) - .52 * R * Math.max(0, f);
+      const th = armed ? mix(.02, -.20) + f * mix(.24, .50) : mix(.03, -.16) + f * mix(ST ? .38 : .30, .72), be = armed ? mix(.45, 1.22) + f * mix(.06, .16) : mix(.32, 1.52) + f * mix(.08, .20), a = th + be, o1 = armed ? mix(.32, .40) : mix(.34, .40), o2 = armed ? mix(.16, .18) : mix(.12, .12) - .52 * R * Math.max(0, f);
       const c1 = Math.cos(o1), c2 = Math.cos(o2), bl = armed ? mix(1.12, 2.14) + (a - mix(.47, 1.02)) * mix(.62, .40) : a + 1.35, w = armed ? mix(.34, .36 + .24 * f) : -.10, cw = Math.sqrt(1 - w * w);
-      put(v, { [s]: { at: [A[0] + m * (up2 * Math.sin(o1) + lo * Math.sin(o2)), A[1] - up2 * c1 * Math.cos(th) - lo * c2 * Math.cos(a), A[2] + up2 * c1 * Math.sin(th) + lo * c2 * Math.sin(a)], el: [m * .55, -.25, -1], bl: [m * w, -Math.cos(bl) * cw, Math.sin(bl) * cw] } }); } return v; };
+      put(v, { [s]: { at: [A[0] + m * (up2 * Math.sin(o1) + lo * Math.sin(o2)), A[1] - up2 * c1 * Math.cos(th) - lo * c2 * Math.cos(a), A[2] + up2 * c1 * Math.sin(th) + lo * c2 * Math.sin(a)], el: [m * .55, -.25, -1], bl: [m * w, -Math.cos(bl) * cw, Math.sin(bl) * cw] } }); }
+    if (ST) { const W = ST.hero(ph, spd), b2 = W.bones, e = (i, a) => { E.setFromQuaternion(a.quaternion, 'YXZ'); v[i] = E.x; v[i + 1] = E.y; v[i + 2] = E.z; }; v[0] = b2.hips.position.x; v[1] = b2.hips.position.y + .03; v[2] = b2.hips.position.z; e(3, b2.hips); e(6, b2.spine); e(9, b2.chest); // hips, trunk and feet come from walk.js
+      for (const [s, i, k] of [['R', 33, 46], ['L', 38, 47]]) { const f = W.marks[s]; v[i] = f.x; v[i + 1] = f.y - J.ANK[1]; v[i + 2] = f.z; v[i + 3] = f.yaw; v[i + 4] = f.pitch; v[k] = f.toe; } }
+    return v; };
   const twist = { R: 0, L: 0 }, arm = (s, i, v) => { // two-bone reach, then point the blade: the wrist bends up to 50 degrees, the forearm turns, and the handle tilts in the fist for the rest
     const A = vec(rest['a' + s]), T = V(v[i], v[i + 1], v[i + 2]), a = -J.EY, w2 = J.EY - J.WY + .067, d = T.sub(A), L = cl(d.length(), .12, a + w2 - .004); d.normalize(); const ca = (a * a + L * L - w2 * w2) / (2 * a * L), pole = V(v[i + 3], v[i + 4], v[i + 5]); pole.addScaledVector(d, -pole.dot(d)).normalize();
     const u = d.clone().multiplyScalar(ca).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - ca * ca))), f = d.clone().multiplyScalar(L).addScaledVector(u, -a).normalize(), bend = Math.acos(cl(u.dot(f), -1, 1)), fz = f.clone().addScaledVector(u, -f.dot(u)).normalize();
@@ -274,7 +278,7 @@ function makeHero(THREE, DATA) {
   const wear = v => { // numbers to bones
     const e = (n, i) => B[n].quaternion.setFromEuler(E.set(v[i], v[i + 1], v[i + 2], 'YXZ')); e('hp', 3); e('sp', 6); e('ch', 9); const lv = v[44]; B.hd.quaternion.setFromEuler(E.set(cl(v[12] - .75 * lv * (v[3] + v[6] + v[9]), -.85, .8), cl(v[13] - .85 * lv * (v[4] + v[7] + v[10]), -1.25, 1.25), v[14], 'YXZ'));
     const hq = B.hp.quaternion; let y = v[1]; for (const [s, i] of [['R', 33], ['L', 38]]) if (v[i + 1] < .06 && lv > .6) { const G = LEG[s], H = G.h.clone().applyQuaternion(hq), l = (G.A + G.C) * .992, x = H.x + v[0] - v[i], z = H.z + v[2] - v[i + 2]; y = Math.min(y, v[i + 1] + J.ANK[1] + Math.sqrt(Math.max(.02, l * l - x * x - z * z)) - H.y); } // sink rather than leave the ground
-    B.hp.position.set(v[0], y, v[2]); arm('R', 15, v); arm('L', 24, v); leg('R', 33, v, hq); leg('L', 38, v, hq); };
+    B.hp.position.set(v[0], y, v[2]); if (B.tR) { B.tR.rotation.x = v[46]; B.tL.rotation.x = v[47]; } arm('R', 15, v); arm('L', 24, v); leg('R', 33, v, hq); leg('L', 38, v, hq); };
   const D = { mode: '', key: '', ct: 0, lt: 0, ph: 0, cb: 0, off: null, vel: null, v: null, dv: null, src: null, lam: 14, lean: 0, acc: 0, spd: 0, fl: 0, fv: 0, pf: 0, lock: { R: null, L: null }, yaw: null, yo: 0, half: 0, par: 0 };
   // i: { x, z, yaw, spd, turn, look, combat, key, kt (attack and its clock), spin, guard, roll, back, ko, land, flinch, cheer, wave, parry, time }
   function drive(i, dt) {
@@ -290,9 +294,9 @@ function makeHero(THREE, DATA) {
     { const go = D.go ? i.spd > .5 : i.spd > .9; if (go !== !!D.go) { D.go = go; if (D.mode === 'loco' || D.mode === 'guard') fresh = true; } } // setting off and stopping flow out of the last pose
     // the moving base: standing, readiness, walking, running
     const fight = i.combat || i.key || i.guard; D.half = fight ? 1.6 : Math.max(0, D.half - dt); D.cb += ((fight || D.half > 0 ? 1 : 0) - D.cb) * (1 - Math.exp(-6 * dt)); const last = D.ph; D.ph = (D.ph + dt * i.spd / stride(i.spd)) % 1; if (i.spd > 1 && (Math.floor(last * 2 + .02) !== Math.floor(D.ph * 2 + .02))) step = true;
-    D.acc += (cl((i.spd - D.spd) / d * .010, -.34, .26) * (i.key || i.roll ? 0 : 1) - D.acc) * (1 - Math.exp(-13 * dt)); D.spd = i.spd; const r = cl(i.spd / 7.2, 0, 1), mv = ez(i.spd / 1.6), c0 = ez(D.cb);
+    D.acc += (cl((i.spd - D.spd) / d * .010, -.34, .26) * (i.key || i.roll ? 0 : 1) - D.acc) * (1 - Math.exp(-13 * dt)); D.spd = i.spd; const r = cl(i.spd / 7.2, 0, 1), mv = ez(i.spd / (ST ? .8 : 1.6)), c0 = ez(D.cb);
     let v = lerpV(base('stand' + tier), base('ready' + tier), c0); const br = Math.sin(t * 1.9), sway = Math.sin(t * .8); v[1] += (-.008 - .010 * c0) * (1 + Math.sin(t * 1.9 - .5)) * .5; v[9] += br * .014; v[12] -= br * .008; v[16] += br * .006; v[25] += br * .006; v[0] += sway * .010; v[13] += Math.sin(t * .55) * .18 * (1 - c0) * (1 - mv);
-    if (mv > .001) v = lerpV(v, gait(v.slice(), D.ph, Math.max(i.spd, .6)), mv);
+    if (mv > .001) v = lerpV(v, gait(v.slice(), D.ph, Math.max(i.spd, ST ? .35 : .6)), mv);
     v[3] += D.acc * .55; v[6] += D.acc * .35; v[2] += D.acc * .10; v[1] -= Math.abs(D.acc) * .12;
     if (D.mode === 'guard') { put(v, { sp: [.14, -.08, 0], ch: [.10, -.10, 0], R: { at: [-.21, 1.24, .38], el: [-1, -.7, -.1], bl: [.80, .58, .16] }, L: { at: [.17, 1.36, .36], el: [1, -.7, -.1], bl: tier === 'full' ? [-.80, .58, .20] : [-.5, .6, .5] } }); v[1] -= .035; }
     if (D.mode === 'cheer') { const k = Math.sin(t * 7.5), u = .5 + .5 * k; put(v, { hp: [-.04, -.15, 0], sp: [-.06, 0, 0], ch: [-.12, .05, 0], hd: [-.16, 0, 0], R: { at: [-.22, 1.80 + .05 * u, .10], el: [-1, -.3, .1], bl: [-.10, .98, .12 * k] }, L: { at: [.36, 1.46 + .14 * u, .18], el: [1, -.8, 0], bl: [-.2, .9, .3] } }); v[1] = .93 - .07 * (1 - u); v[34] = v[39] = .05 * u; v[37] = v[42] = .32 * u; }
@@ -321,9 +325,9 @@ function makeHero(THREE, DATA) {
     act = r > .5 || D.key === 'roll' && D.mode === 'clip' || i.spin ? 'run' : playing && !i.sit ? 'slash' : D.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6);
     feel(forced || (i.ko || i.flinch > .25 || D.dz > .5 ? 'shut' : D.mode === 'cheer' || i.wave ? 'grin' : D.mode === 'clip' && /art|link|s3/.test(D.key) ? 'shout' : t % 4.1 < .12 ? 'shut' : 'calm')); return step;
   }
-  const api = { g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; }, get phase() { return D.ph; },
-    armor, tips, gear(k) { if (!parts.t2) k = 'start'; tier = k; parts.t1.visible = blades.S.visible = k !== 'full'; if (parts.t2) parts.t2.visible = blades.L.visible = blades.R.visible = k === 'full'; cur = null; }, face(k) { forced = k; },
-    tone(k, f = k) { toned = [k, f]; for (const n in mats) mats[n].color.setScalar(n === 'head' ? f : k); }, // darken to suit a bright scene
+  const api = { look: NEW, g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; }, get phase() { return D.ph; },
+    armor, tips, gear(k) { if (!parts.t2) k = 'start'; tier = k; parts.t1.visible = blades.S.visible = k !== 'full'; if (NEW) NEW.show(k !== 'full', k !== 'full'); if (parts.t2) parts.t2.visible = blades.L.visible = blades.R.visible = k === 'full'; cur = null; }, face(k) { forced = k; },
+    tone(k, f = k) { toned = [k, f]; for (const n in mats) if (!mats[n].userData.cel) mats[n].color.setScalar(n === 'head' ? f : k); }, // darken to suit a bright scene
     update(dt, a = 'stand', at) {
       t = at === undefined ? t + dt : at; if (a !== act) { act = a; ta = t; } const u = t - ta; let o, flat = 1, bob = 0, m = 'calm';
       if (a === 'run') { o = run(t * 9.5, tier === 'full'); bob = o.bob; flat = .35; } else if (a === 'slash') { const c = u % 1.9, bk = solve('back'), ct = solve('cut'), rd = solve('ready' + tier); o = c < .55 ? blend(rd, bk, ez(c / .5)) : c < .72 ? blend(bk, ct, ez((c - .55) / .15)) : c < 1.15 ? ct : blend(ct, rd, ez((c - 1.15) / .5)); m = c > .5 && c < 1.2 ? 'shout' : 'calm'; } else o = solve(a + tier);
@@ -332,3 +336,28 @@ function makeHero(THREE, DATA) {
     } };
   api.gear('full'); api.update(0, 'stand', 1); return api;
 }
+const TAIL = .108, BAND = {"m":-0.0297,"r":[0.1619,0.161,0.1592,0.157,0.155,0.1534,0.1522,0.151,0.15,0.149,0.1482,0.1474,0.1469,0.1466,0.1471,0.1486,0.1508,0.1522,0.1513,0.1482,0.1441,0.1413,0.1413,0.1434,0.1459,0.1479,0.1499,0.1516,0.1525,0.1526,0.153,0.1541,0.1547,0.1531,0.149,0.144,0.1402,0.1391,0.1401,0.1423,0.1447,0.1462,0.1458,0.1438,0.1421,0.1423,0.1441,0.1459,0.1465,0.1464,0.1465,0.1473,0.1486,0.1499,0.1505,0.1503,0.1496,0.1496,0.1508,0.1531,0.1558,0.1583,0.1603,0.1616]}; // how far his hair stands out at the height of the headband, all the way round
+const HEADT = [[1.447,0.005,0.079,0.052],[1.4535,0.0205,0.0868,0.03],[1.466,0.041,0.092,0.006],[1.485,0.061,0.095,-0.025],[1.505,0.0755,0.0966,-0.056],[1.525,0.0862,0.0975,-0.086],[1.545,0.0935,0.098,-0.11],[1.565,0.0985,0.0988,-0.125],[1.59,0.1025,0.101,-0.136],[1.615,0.1045,0.102,-0.141],[1.64,0.104,0.0995,-0.14],[1.665,0.099,0.0915,-0.132],[1.688,0.088,0.0755,-0.116],[1.706,0.069,0.0525,-0.09],[1.717,0.043,0.023,-0.06],[1.722,0.003,-0.017,-0.021]]; // the smooth skull: height, half width, front, back
+// The hero in the same finish as everyone else: his navy tunic, rolled white sleeves, belt, headband and brown hair, from the pieces in folk-data.js.
+// parts.t0 stays on under any armor, t1 is the level 1 outfit, 'under' (plain shirt) and 'legs' only show beneath armor.
+const heroLook = (T, { parts, mats, skel, b, bones }) => {
+  const COL = { skin: 0xf6cfae, hair: 0x4a2a1e, coat: 0x1f3f80, sleeve: 0xf0e8d8, cream: 0xf0e8d8, legs: 0x262a38, belt: 0x70432a, metal: 0xc79a4a, trim: 0xd0a040, boot: 0x5a3826, lea: 0x5a3826, lining: 0x7c2436, lace: 0xd8c8a0 };
+  const old = parts.t0.children[0].geometry, m0 = mats.t0, ink0 = parts.t0.children[1].material, cel = FOLK.cloth(T), line = FOLK.line(T); cel.userData.cel = 1;
+  const put = (k, g, m, l) => { let o = parts[k]; if (!o) { o = parts[k] = new T.Group(); b.add(o); } o.clear(); for (const q of [m, l]) { const s = new T.SkinnedMesh(g, q); s.frustumCulled = false; s.castShadow = s.receiveShadow = q === m; s.bind(skel, new T.Matrix4()); o.add(s); } return o; };
+  const mk = (k, list) => put(k, FOLK.pieces(T, list.split(' ').map(n => (n.includes('/') ? '' : 'o/') + n), COL, bones), cel, line);
+  { // the headband: a new ring over the hair; its two tails are the ones he always had
+    const P = [], N = [], C = [], I = [], n = BAND.r.length, red = new T.Color(0xc8242c).convertSRGBToLinear(), gold = new T.Color(0xe0a63a).convertSRGBToLinear(), rows = [[-.0135, -.004, gold], [-.0125, .0012, gold], [-.0098, .0012, gold], [-.0098, .0012, red], [0, .0022, red], [.0098, .0012, red], [.0098, .0012, gold], [.0125, .0012, gold], [.0135, -.004, gold]], tilt = a => 1.637 - .006 * Math.cos(a);
+    for (const [dy, o, c] of rows) for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, r = BAND.r[i] + o - Math.max(0, dy) * .22; P.push(Math.sin(a) * r, tilt(a) + dy, BAND.m + Math.cos(a) * r); N.push(Math.sin(a), dy * 18, Math.cos(a)); C.push(c.r, c.g, c.b); }
+    for (let j = 0; j < rows.length - 1; j++) if (j !== 2 && j !== 5) for (let i = 0; i < n; i++) { const k = (i + 1) % n, a = j * n + i, b = j * n + k, c = (j + 1) * n + k, d = (j + 1) * n + i; I.push(a, b, c, a, c, d); }
+    const g = new T.BufferGeometry(), q = P.length / 3, A = (k, a, w) => g.setAttribute(k, new T.Float32BufferAttribute(a, w)), hd = bones.indexOf('hd'); A('position', P, 3); A('normal', N, 3); A('color', C, 3); A('trim', C, 3); A('uv', new Array(q * 2).fill(.01), 2); A('kd', new Array(q).fill(1), 1); A('skinWeight', Array.from({ length: q * 4 }, (_, i) => i % 4 ? 0 : 1), 4); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(Array.from({ length: q * 4 }, (_, i) => i % 4 ? 0 : hd), 4)); g.setIndex(I); put('band', g, cel, line);
+    const p = old.attributes.position, ix = old.index.array, out = [], ok = i => p.getY(i) > 1.50 && p.getZ(i) < -.085; for (let i = 0; i < ix.length; i += 3) if (ok(ix[i]) && ok(ix[i + 1]) && ok(ix[i + 2])) out.push(ix[i], ix[i + 1], ix[i + 2]);
+    const t = new T.BufferGeometry(), v = p.clone(); for (const k in old.attributes) t.setAttribute(k, old.attributes[k]); new Set(out).forEach(i => v.setXYZ(i, p.getX(i), p.getY(i) + .034, p.getZ(i) - (BAND.r[n / 2] - BAND.m - TAIL))); t.setAttribute('position', v); t.setIndex(new T.BufferAttribute(new Uint16Array(out), 1)); put('tails', t, m0, ink0); }
+  // the head everyone has, on his joints
+  const HG = {}, hg = k => { if (HG[k]) return HG[k]; const f = FOLK.headGeo(T, {}, false, k), g = f.clone(), I = f.attributes.skinIndex, si = new Uint16Array(I.array.length), hd = bones.indexOf('hd'), ch = bones.indexOf('ch'); for (let i = 0; i < si.length; i++) si[i] = I.array[i] === 2 ? hd : ch; g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); return HG[k] = g; };
+  const fm = FACE.mat(T, { sex: 0, size: 8 }); fm.map.dispose(); fm.map = heroLook.face(T, 'calm'); fm.userData.cel = 1; mats.head = fm; const hm = put('head', hg('calm'), fm, FOLK.headLine(T)); const src = mats.t1; mats.cel = cel; delete mats.hair;
+  const feel = k => { hm.children.forEach(o => { o.geometry = hg(k); }); FACE.mood(fm, k); };
+  mk('hair', 'h/hero'); mk('t0', 'neck hand forearm sleeve_rolled'); mk('t1', 'tunic belt trousers_cut boots'); mk('under', 'shirt'); mk('legs', 'trousers'); const boots = mk('keepboots', 'trousers_cut boots');
+  const show = (plain, shod) => { parts.t1.visible = plain; parts.under.visible = !plain; parts.legs.visible = !shod; boots.visible = shod && !plain; }; show(true, true); return { show, boots, feel, src, ink: ink0 };
+};
+heroLook.face = (T, mood) => { const cv = document.createElement('canvas'); cv.width = cv.height = 1024; FACE.paint(cv.getContext('2d'), 1024, { sex: 0, skin: '#f6cfae', hair: '#4a2a1e', eye: '#b8741e', eyeShape: 1, brow: 2, mood }); const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t; };
+window.heroLook = heroLook;

@@ -193,7 +193,7 @@ window.LIFE = (() => {
   const arrive = (c, near) => { c.away = 0; c.left = RARE.stay; K.send(c, near ? 12 : 42, near ? 30 : 76); return c; };
   const rarely = (dt, P) => { if ((chance -= dt) < 0) { chance = RARE.every; if (rare.length && rare.every(c => c.away) && Math.random() < RARE.odds) arrive(one(rare)); } for (const c of rare) if (!c.away && !c.held && (c.left -= dt) < 0 && far(c, P) > 60) hide(c); };
   const walker = (i, o) => { const q = window.KIT && { 25: 'a1', 26: 'm5', 27: 'a3', 28: 'a5', 29: 'm6' }[i]; return q ? KIT.LOOKS[q] : { look: o }; };
-  const grow = c => { if (c.body && window.FOLK) bone(c, 'hd').scale.setScalar(1.16); }; // a child's head is larger for its body
+  const grow = c => { if (c.body && window.FOLK) bone(c, 'hd').scale.setScalar(1.07); }; // a child's head is larger for its body
   const child = (i, look = K.look) => { const o = look(i); if (o.beard) { o.beard = 0; o.id += 'k'; } return o; }; // no beards
   const cast = k => { v1 = new k.T.Vector3(); v2 = new k.T.Vector3(); v3 = new k.T.Vector3(); down = new k.T.Vector3(0, -1, 0);
     K = k; T = k.T; folk = k.folk; seats = k.seats; groups = []; flock = null; let n = 0; const P2 = (deg, r) => [Math.sin(deg * Math.PI / 180) * r, Math.cos(deg * Math.PI / 180) * r];

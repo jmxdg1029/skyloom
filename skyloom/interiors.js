@@ -530,7 +530,7 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
           const u = c.t - (c.hit || 0), v = clamp((u - .32) / .7, 0, 1), y = c.arms[1].localToWorld((tip = tip || new T.Vector3()).set(0, -.444, .374)).y; { act = q => { const h = u < .2 ? .1 * Math.sin(u / .2 * Math.PI) : u < 1.02 ? v * v * (3 - 2 * v) : -.4; k.POSE.swing(q); q('aR', lerp(-.21, -2.1, h), lerp(.1, .2, h), -.2); q('eR', lerp(-.65, -1.25, h)); q('sp', lerp(.13, .05, h), -.09); }; if ((u > 1.04 && y < 1.25 || u > 1.5) && K.state() === 'play') { c.hit = c.t; K.sound('clang', clamp(1.1 - d / 11, .1, .7)); K.spark(X0(id) + .61, .94, Z0 - .72); flick = 1; } } }
         else if (rest && !c.load) act = q => { k.POSE[c.own](q); q('hd', .02, look); }; }
       if (c.serve) act = q => manner(c, q, look);
-      c.pose(c.spd * (c.small ? 1.4 : 1.25), dt, c.serve ? { look, up: act } : { look, do: act }); if (c.serve) things(c); if (c.still && /^sit/.test(c.own)) c.g.position.y = c.y;
+      c.pose(window.WALK ? c.spd : c.spd * (c.small ? 1.4 : 1.25), dt, c.serve ? { look, up: act } : { look, do: act }); if (c.serve) things(c); if (c.still && /^sit/.test(c.own)) c.g.position.y = c.y;
     }
   };
 

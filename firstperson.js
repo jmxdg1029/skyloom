@@ -32,7 +32,7 @@ window.FPV = (() => {
     const n = new T.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(new T.BufferAttribute(new ix.array.constructor(out), 1)); return n; };
   const build = h => { // runs again if new clothes were added
     built = built || { h, seen: new Set(), list: [] }; for (const k in h.parts) { if (built.seen.has(k)) continue; built.seen.add(k); const part = h.parts[k], src = part.children.slice(), names = src[0] && src[0].skeleton ? src[0].skeleton.bones.map(b => b.name) : null; if (!names) continue;
-      const geos = k === 'head' || k === 'hair' ? {} : { arm: cutOut(src[0], names, ARM, .5), leg: cutOut(src[0], names, LEG, .75) }, cuts = [];
+      const geos = k === 'head' || k === 'hair' ? {} : { arm: cutOut(src[0], names, h.look && (k === 't1' || k === 'under') ? /^[eh][LR]$/ : ARM, .5), leg: cutOut(src[0], names, LEG, .75) }, cuts = [];
       for (const m of src) for (const w in geos) if (geos[w]) { const s = new T.SkinnedMesh(geos[w], m.material); s.frustumCulled = false; s.receiveShadow = m.receiveShadow; s.bind(m.skeleton, m.bindMatrix); cuts.push([s, w]); }
       built.list.push({ part, src, cuts }); } };
   const body = whole => { // true: the normal hero. false: arms and legs only
