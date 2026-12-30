@@ -162,10 +162,10 @@ const noise = (d, f, v, q = 1) => {
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
   s.connect(b); b.connect(g); g.connect(bus.fx); s.start(t, Math.random() * .5, d + .02);
 };
-let hitAt = -1; // several enemies struck by one swing make one sound
+let hitAt = -1, hitTake = 0; const HIT_STYLE = 3; // several enemies struck by one swing make one sound
 const sfx = {
   swing: k => { if (k === 'heavy' || k === 's3') { noise(.26, 1500, .34, .8); noise(.16, 3600, .10, 2); } else noise(.17, 2600, .24, .9); if (/^(art|link)/.test(k || '')) { noise(.32, 1900, .26, .7); tone(620, .34, 'sine', .07, 1500); tone(930, .30, 'triangle', .04, 2200); } }, // skills ring as the blade lights up
-  hit: (big, last) => { if (!AC || AC.currentTime - hitAt < .03) return; hitAt = AC.currentTime; const r = rand(1.12, .9); noise(.018, 5200 * r, .75, .6); noise(.07, 1900 * r, .55, .8); noise(big ? .24 : .13, 300 * r, big ? 1.1 : .85, .7); tone(big ? 130 : 165 * r, big ? .30 : .17, 'sine', big ? .75 : .55, big ? 30 : 42); tone(2400 * r, .10, 'triangle', .05, 1500); if (last) { noise(.35, 220, .7, .6); tone(90, .4, 'sine', .42, 26); } }, // a crack, the body of the blow and a deep thud under it
+  hit: (big, last) => { if (!AC || AC.currentTime - hitAt < .03) return; hitAt = AC.currentTime; SOUND.play('hit' + HIT_STYLE + (hitTake++ % 3), 1); }, // played as recorded
   heavy: () => { noise(.3, 380, .8); tone(110, .3, 'triangle', .5, 38); }, step: () => noise(.05, 420, .05), hurt: () => tone(240, .22, 'sawtooth', .13, 80),
   raise: () => noise(.07, 3400, .10), block: () => { noise(.08, 2300, .4); tone(660, .13, 'triangle', .2, 330); }, shatter: () => { noise(.4, 3200, .6); noise(.3, 420, .7); tone(900, .5, 'sawtooth', .12, 70); },
   clash: () => { SOUND.play('clash', .95, rand(1.06, .95)); },
