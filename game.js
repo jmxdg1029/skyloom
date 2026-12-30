@@ -1645,8 +1645,10 @@ const camTick = dt => {
   cam.position.set(x + rand(s, -s), Math.max(look.y + 1.6 + Math.sin(pitch) * look.d, height(x, z) + .5) + rand(s, -s), z); cam.lookAt(look.x, look.y + (big ? 2.1 : 1.6), look.z); HIT.cam(cam); sky.position.copy(cam.position);
 };
 // The sun's shadows move along with you in whole steps of their own picture, or their edges would crawl over the ground as you walk
-const stA = V(), stB = V(), stC = V(), steady = () => { const c = sun.shadow.camera, g = (c.right - c.left) / sun.shadow.mapSize.x, L = stA.subVectors(sun.position, sun.target.position).normalize(), R = stB.set(L.z, 0, -L.x).normalize(), Up = stC.crossVectors(L, R), q = 64, x = P.x - Math.round(P.x / q) * q, y = P.y, z = P.z - Math.round(P.z / q) * q, a = x * R.x + z * R.z, b = x * Up.x + y * Up.y + z * Up.z, da = Math.round(a / g) * g - a, db = Math.round(b / g) * g - b;
-  [sun.position, sun.target.position].forEach(v => v.addScaledVector(R, da).addScaledVector(Up, db)); };
+// In the city the sun itself moves. The grid then turns around you, not around a far point, and only your own steps are counted: a and b
+const stA = V(), stB = V(), stC = V(), stP = V(), stO = { a: 0, b: 0 }, steady = () => { const c = sun.shadow.camera, g = (c.right - c.left) / sun.shadow.mapSize.x, L = stA.subVectors(sun.position, sun.target.position).normalize(), R = stB.set(L.z, 0, -L.x).normalize(), Up = stC.crossVectors(L, R), x = P.x - stP.x, y = P.y - stP.y, z = P.z - stP.z; stP.set(P.x, P.y, P.z);
+  let a = stO.a + x * R.x + z * R.z, b = stO.b + x * Up.x + y * Up.y + z * Up.z; a -= Math.round(a / g) * g; b -= Math.round(b / g) * g; stO.a = a; stO.b = b;
+  [sun.position, sun.target.position].forEach(v => v.addScaledVector(R, -a).addScaledVector(Up, -b)); };
 const render = dt => { HIT.frame(dt); if (fp()) { camTick(dt); fx(dt); } else { fx(dt); camTick(dt); } if (outside()) sun.position.set(P.x + sunDir.x * 120, P.y + sunDir.y * 120, P.z + sunDir.z * 120); else if (!indoors()) cave ? sun.position.set(P.x + 9, P.y + 40, P.z + 7) : sun.position.set(P.x + 32, P.y + 31, P.z + 22); if (indoors()) INDOORS.sunAt(sun); else sun.target.position.set(P.x, P.y, P.z); if (!indoors()) steady(); if (state !== 'title') hudTick(dt); WILDS.frame(); present(); };
 let last = 0, slow = 0, ratio = 1, lite = false, crawl = 0;
 const thin = () => { if (!lite) return; if (joined()) { CITY.lite(); if (!cave && !indoors()) sunFor(true); } WILDS.lite(true); };
