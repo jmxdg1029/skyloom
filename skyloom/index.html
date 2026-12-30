@@ -120,7 +120,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <section id="title" class="screen" data-mode="load">
   <canvas id="tBg" aria-hidden="true"></canvas><canvas id="tLf" aria-hidden="true"></canvas>
   <div id="tName"><h1>Skyloom</h1><i></i><p id="tJa" lang="ja" aria-hidden="true">スカイルーム</p></div>
-  <p id="tGo" role="status">Loading</p><div id="tLoad" aria-hidden="true"></div><p id="tSnd" hidden>Click or press a key for music</p>
+  <p id="tGo" role="status">Loading</p><div id="tLoad" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="tPct" aria-hidden="true">0%</p><p id="tSnd" hidden>Click or press a key for music</p>
   <div id="tCard">Player<div><b id="tLv" style="font-weight:400">Lv. 1</b><span><i id="tXp" style="width:0"></i></span></div></div>
   <nav id="tMenu" aria-label="Main menu">
     <button class="tRow" id="play" tabindex="-1" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2 23 12 4 22Z" fill="#fff" fill-opacity=".85" stroke="#fff" stroke-width="1.500"/></svg><span>Continue</span></button>
@@ -157,6 +157,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <footer><button id="shB"><kbd data-k="KeyE">E</kbd><span id="shBt">Buy</span></button><button id="shX"><kbd>Esc</kbd><span>Back</span></button></footer>
 </section>
 <section id="panel" class="screen shade" hidden><div class="card patch"><h2 id="pH"></h2><div id="pB"></div></div></section>
+<template id="files"><!-- loading.js runs these in this order and fills the loading bar as they arrive -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="smooth.js"></script>
 <script src="impact.js"></script>
@@ -203,5 +204,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="hotbar.js"></script>
 <script src="atmos.js"></script>
 <script src="game.js"></script>
+</template>
+<script src="loading.js"></script>
 </body>
 </html>

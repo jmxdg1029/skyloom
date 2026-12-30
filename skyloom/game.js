@@ -371,16 +371,18 @@ const leaveWorld = () => { if (townWorld && townWorld.parent) townWorld.parent.r
 const raiseTown = () => { if (!townWorld) { townWorld = new T.Group(); CITY.build(townWorld); } world.add(townWorld); };
 // Draws every person, enemy, building and effect here once, out of sight, so nothing has to be prepared while you play
 const samples = () => { const all = [bar(new T.Group(), 0).b, new T.Mesh(ball(), new T.MeshBasicMaterial()), ...[.4, 1].map(o => new T.Mesh(G('wring'), telMat(o))), new T.Mesh(G('wring'), new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false }))]; all.forEach(o => { o.position.y = -300; }); return all; };
-const ready = () => {
-  if (!window.SMOOTH) return; const at = cave, to = post ? post.main : null, folk = [hero, ...party, ...foes, ...(joined() ? CITY.folk.filter(c => c.body && !c.small).slice(-3).map(c => ({ b: c.g })) : [])], two = !joined(), fx = v => [...(FX ? FX.warm(folk, v || !two ? 6 : 2) : []), ...samples()]; if (boss && boss.prep) boss.prep();
-  (two ? [false, true, true, false, false] : [false, true, true]).forEach(v => { setCave(v); SMOOTH.prime(cam, to, [v ? field : den, v ? townWorld : null, v ? WILDS.root : null, ...foes.filter(e => !!e.den !== v).map(e => e.g)], fx(v)); }); // shadows still follow the picture before, hence the repeats
-  setCave(at); if (airy()) { AIR.fresh(); present(); } SMOOTH.settle();
+let readying = false; const ready = async (told = () => {}) => {
+  if (!window.SMOOTH || readying) return; const at = cave; readying = true; try { const to = post ? post.main : null, folk = [hero, ...party, ...foes, ...(joined() ? CITY.folk.filter(c => c.body && !c.small).slice(-3).map(c => ({ b: c.g })) : [])], two = !joined(), fx = v => [...(FX ? FX.warm(folk, v || !two ? 6 : 2) : []), ...samples()]; if (boss && boss.prep) boss.prep();
+  const turns = two ? [false, true, true, false, false] : [false, true, true]; for (let i = 0; i < turns.length; i++) { const v = turns[i]; setCave(v); SMOOTH.prime(cam, to, [v ? field : den, v ? townWorld : null, v ? WILDS.root : null, ...foes.filter(e => !!e.den !== v).map(e => e.g)], fx(v)); SMOOTH.settle(); await told(1 - .5 ** (i + 1)); } // shadows still follow the picture before, hence the repeats
+  setCave(at); if (airy()) { AIR.fresh(); present(); } SMOOTH.settle(); await told(1);
+  } catch (e) { console.warn(e); setCave(at); } finally { readying = false; }
 };
+const goBar = c => { const b = document.createElement('div'), i = document.createElement('i'); b.id = 'goB'; b.append(i); c.append(b); return v => { i.style.transform = `scaleX(${v})`; return LOAD.paint(); }; }; // the same bar on the cover between places
 // Going to another place: a short loading screen covers the building of it
 let going = false; const pauseFor = ms => new Promise(q => setTimeout(q, ms)), loaded = () => Promise.race([Promise.all([hero.model && hero.model.ready, boss && boss.loaded]).catch(() => {}), pauseFor(6000)]);
 const travel = async (name, f, word = 'Travelling to ') => {
-  if (going) return; going = true; const was = built, c = $('going'); state = 'pause'; c.textContent = word + name; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
-  try { await f(); if (built !== was) { state = 'pause'; await loaded(); try { ready(); } catch (e) { console.warn(e); } resume(); } } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
+  if (going) return; going = true; const was = built, c = $('going'); state = 'pause'; c.textContent = word + name; const go = goBar(c); c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
+  try { await go(.08); await f(); if (built !== was) { state = 'pause'; await go(.4); await loaded(); await go(.5); await ready(v => go(.5 + .5 * v)); resume(); } else await go(1); } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
 };
 const wayId = () => stone.id, wayName = id => id === 'town' ? CITY.NAME : ISLES[id].name;
 const wayAt = id => id === 'town' ? CITY.WAYSPOT : { x: CAMP.x - 6.5, z: CAMP.z - 7.5 };
@@ -1211,7 +1213,7 @@ const spawnBoss = () => {
 };
 const rematch = async () => { // from the emptied chest: the guardian you have beaten comes back
   if (going || !cave || boss || S.open <= S.isle) return; going = true; const c = $('going'), name = ISLES[S.isle].boss.name; state = 'pause'; unlock(); c.textContent = name + ' is returning'; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
-  try { CHESTS.hide(); spawnBoss(); portal.visible = false; moveTo(ARENA.x, ARENA.z + 9, Math.PI); await loaded(); try { ready(); } catch (e) { console.warn(e); } resume(); } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
+  try { CHESTS.hide(); spawnBoss(); portal.visible = false; moveTo(ARENA.x, ARENA.z + 9, Math.PI); await loaded(); await ready(); resume(); } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
 };
 const callFoes = (e, n) => { // regular enemies that join a guardian's fight and fall with it
   for (let k = 0; k < n; k++) { const was = foes.length; spawnFoe(true); if (foes.length === was) continue; const f = foes[was], a = Math.atan2(P.x - e.x, P.z - e.z) + (k % 2 ? 1 : -1) * (1.5 + (k >> 1) * .5); f.x = f.hx = ARENA.x + Math.sin(a) * 13; f.z = f.hz = ARENA.z + Math.cos(a) * 13; f.called = 1; f.aggro = 1; f.cd = 1.4 + k * .5; f.g.position.set(f.x, height(f.x, f.z), f.z); burst(f.x, height(f.x, f.z) + 1, f.z, 18, e.B.glow, 5); waveRing(f.x, f.z, 2.6, e.B.glow); }
@@ -1636,7 +1638,7 @@ let eased = 0; const ease = () => {
   if (ratio > 1.2) { ratio = Math.max(1.2, ratio * .84); size(); } else if (airy() && AIR.lower()) { /* clouds and light beams, one step simpler */ } else if (ratio > .75) { ratio = Math.max(.75, ratio * .88); size(); } else if (!lite) { lite = true; thin(); if (post) { post.main.dispose(); post.main.samples = 0; } } else return;
   slow = .0165; eased = time; };
 const frame = t => {
-  requestAnimationFrame(frame); fps(t); const raw = (t - last) / 1000; last = t; let dt = clamp(raw, 0, .05);
+  requestAnimationFrame(frame); fps(t); const raw = (t - last) / 1000; last = t; let dt = clamp(raw, 0, .05); if (readying) return;
   crawl = raw >= .12 && raw < 1.5 && state === 'play' && !going ? crawl + 1 : 0; if (crawl > 12 && airy()) { crawl = 0; AIR.lower(); }
   if (raw < .2 && document.visibilityState === 'visible') { slow = lerp(slow, raw, .02); if (state === 'play' && slow > .0206 && time > 6 && time - eased > 2) ease(); }
   dress(); if (state === 'title' && TITLE.still) return; if (MENU.isOpen) { time += dt; windU.value = time; MENU.frame(dt); return present(MENU); }
@@ -1774,9 +1776,10 @@ const bindInput = () => {
   const quiet = () => { if (MUSIC) MUSIC.want(null); };
   TITLE.init({ begin, sound: SOUND, hush: quiet, wake: () => { initAudio(); if (MUSIC) MUSIC.want('menu'); }, tick: () => tone(1900, .05, 'sine', .035), no: () => sfx.no(), ok: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); },
     sample: k => { if (MUSIC) MUSIC.want('menu'); if (k === 'voice') tell('tam', "Rest by the fire, you're fully healed."); else if (k !== 'music') sfx.hit(); },
-    fresh: () => { S = newSave({ den: S.den, spots: S.spots }); SUPPLIES.reset(); hasSave = false; const was = built; enter(0, true); if (built !== was) ready(); begin(); } });
+    fresh: () => { S = newSave({ den: S.den, spots: S.spots }); SUPPLIES.reset(); hasSave = false; const was = built; if (going) return; const c = $('going'), go = goBar((c.textContent = 'Starting your adventure', c)); going = true; c.style.visibility = 'visible'; c.style.opacity = 1; go(.08).then(() => { enter(0, true); return go(.4); }).then(() => built !== was ? loaded().then(() => ready(v => go(.5 + .5 * v))) : go(1)).catch(e => console.warn(e)).then(() => { going = false; begin(); c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }); } });
 };
-const start = d => {
+const LOAD = window.SKYLOAD; // loading.js: the loading bar. Each LOAD.step moves it by the work just done and lets it show
+const start = async d => {
   try { ren = new T.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return fail('This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration, then reload.'); }
   T.ColorManagement.enabled = true; ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ratio = Math.min(devicePixelRatio || 1, 1.75);
   { // shadows fade out softly where their picture ends. radius < 1 says where that starts; this kind of shadow has no other use for it
@@ -1798,10 +1801,13 @@ const start = d => {
     trail: () => P.mv && trail.length ? { a: trail[0][0], b: trail[0][1], art: P.key && P.key[0] !== 's', hue: EDGE && EDGE.look(P.key).hue, near: fp() } : null, changed: () => { if (vw) { size(); if (motes) see(); } } });
   const kit = { scene, S_M, height, dirt: () => ISLES[S.isle].path, view: () => ({ x: P.x, z: P.z, lite }), thud: e => { dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } }, glass: e => { const n = e === hero ? 1 : clamp(1.2 - dist(e, P) / 22, 0, 1); if (n > .05) { noise(.16, 5200, .3 * n, .8); noise(.5, 7600, .12 * n, 2); for (let i = 0; i < 9; i++) tone(rand(5200, 1900), rand(.3, .12), 'sine', .045 * n, undefined, i * .055 + rand(.04)); } },
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (EDGE) EDGE.init({ T, scene, P, height, cam: () => cam, air: (f, ...a) => { if (airy()) AIR[f](...a); } }); if (BOAR) BOAR.init(kit);
+  await LOAD.step(0.03);
   if (CITY) CITY.init({ T, side: (x, z) => { const e = cam.matrixWorld.elements, d = Math.hypot(x - cam.position.x, z - cam.position.z) || 1; return ((x - cam.position.x) * e[0] + (z - cam.position.z) * e[2]) / d; }, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), road: z => F.x + roadX(z), inland: (x, z) => inland(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
+  await LOAD.step(0.08);
   if (CITY && window.INDOORS) INDOORS.init({ T, scene, P, CITY, CAST: CITY.CAST, look: CITY.look, tex: CITY.tex, envMap: () => envTex, state: () => state, look2: () => fp() ? ahead() : P.face, env: () => ({ sun, hemi, fog: scene.fog }), sunDir, view: () => ({ ren, cam, sky, scene, town: townWorld, lite }), camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), gearFile: k => window.HERO_GEAR_DATA && HERO_GEAR_DATA[k] ? Promise.resolve() : HERO_GEAR.file(k),
     makeFolk: o => { sculpt.light = true; try { return makeFolk(o); } finally { sculpt.light = false; } }, spark: (x, y, z) => airy() ? AIR.strike(x, y, z, P.y) : burst(x, y, z, 26, 0xffc060, 3.2, .025, 1.6),
     sound: (k, v) => { if (k === 'clink') { tone(1750, .16, 'sine', .035 * v, 1700); noise(.05, 900, .10 * v); } else if (k === 'clang') { tone(1250, .5, 'triangle', .10 * v, 1190); tone(2630, .7, 'sine', .05 * v, 2600); noise(.05, 3400, .16 * v); } else { noise(.16, 420, .22 * v); tone(190, .2, 'triangle', .07 * v, 130, .05); if (id0() && v < .4) tone(2100, .5, 'sine', .03, 2080, .1); } } });
+  await LOAD.step(0.1);
   if (window.SOULS) SOULS.init({ get S() { return S; }, save: () => store(), voice: c => folkVoice(c), sheathe: () => { if (window.FPV) FPV.sheathe(true); }, shout: (v, t, c) => VX.aside && VX.aside(v, t, { ch: c, v: .8 }),
     look: () => ({ hp: P.hp / maxHp(), open: S.open, tier: CITY ? CITY.gearOf(S).ai : 0, night: !!(CITY && inTown() && CITY.night > .5) }) });
   if (window.MARKERS) MARKERS.init({ T, scene });
@@ -1813,7 +1819,9 @@ const start = d => {
     spark: (x, y, z, k) => { burst(x, y, z, k === 'light' ? 9 : 18, 0xfff0d0, k === 'light' ? 6 : 9, fp() ? .045 : .1, 2); if (k !== 'light') burst(x, y, z, 10, 0xff5a3a, 6, fp() ? .06 : .14, 3); },
     thump: n => { noise([.10, .18, .26][n], [900, 520, 420][n], [.4, .65, .8][n]); tone([150, 120, 100][n], [.14, .24, .34][n], 'sine', [.3, .45, .55][n], [60, 38, 30][n]); if (n > 1) tone(2350, .9, 'sine', .035, 2300, .05); if (touch && navigator.vibrate) try { navigator.vibrate([25, 60, 130][n]); } catch (e) {} },
     act: w => w === 'slash' ? slash() : w === 'dodge' ? dodge() : w === 'guard' ? guardOn(true) : art(w) });
+  await LOAD.step(0.12);
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
+  await LOAD.step(0.15);
   WILDS.init({ T, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadX, joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
     get S() { return S; }, get R() { return R; }, get cave() { return cave || indoors(); }, get lite() { return lite; }, way: () => wayAt(S.isle), px: () => vh * ratio, audio: () => ({ ac: AC, fx: bus.fx }), calm: () => state === 'play' && !near && banT <= 0,
     hopped: () => { P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: hard => { if (P.y - height(P.x, P.z) < .1) dust(P.x, P.z, hard ? 14 : 5); sfx.step(); if (hard) { shake = Math.max(shake, .12); noise(.16, 300, .3); } },
@@ -1824,13 +1832,14 @@ const start = d => {
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
   if (CHESTS) CHESTS.init({ T, scene, cam, P, ARENA, tone, noise, sfx, burst, play, interact, resume, store, get S() { return S; }, cave: () => cave, boss: () => boss, state: () => state, boss1: i => ISLES[i].boss.name, WEAPONS: CITY ? CITY.WEAPONS : [], ARMOR: CITY ? CITY.ARMOR : [], gear: () => CITY.gearOf(S), use: useItem, again: () => rematch(), hold: () => { state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; },
     stand: (x, z, a) => { const b = a - .55; P.x = x + Math.sin(b) * 1.75; P.z = z + Math.cos(b) * 1.75; P.face = b + Math.PI; P.pf = undefined; standing().forEach((c, k) => { const q = b - .75 - k * .55; place(c, x + Math.sin(q) * 2.5, z + Math.cos(q) * 2.5, q + Math.PI); }); } });
+  await LOAD.step(0.2);
   WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
   MAPS.init({ get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing, small: () => touch || lite, get S() { return S; }, get foes() { return [...foes, ...WATCH.foes()]; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
   HOTBAR.init({ ARTS, ICONS, RANKS, label: KL, points, canLearn, power, cdOf, linkHeal, learn, get S() { return S; }, changed: () => { sfx.coin(); store(); drawArts(); }, refresh: () => MENU.refresh(), no: () => sfx.no(), demo: i => { const k = i === 4 ? 'link' : 'art' + i; MENU.demo(k, MOVES[k].dur); } });
   SHOP.init({ close: grab => resume(grab), no: () => sfx.no() });
   MENU.init({ part: id => leave(id), T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, q: {} }, party: () => party,
     face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), enRate: (g = 0) => enRate() / (1 + gear().en) * (1 + g), link: P.link, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, open: openMenu, close: grab => resume(grab), map: () => { resume(false); openMap(); } });
-  load(d); size(); enter(S.isle, S.town); bindInput(); requestAnimationFrame(frame); loaded().then(() => pauseFor(60)).then(() => { try { ready(); } catch (e) { console.warn(e); } TITLE.ready({ save: hasSave, lvl: S.lvl, xp: S.xp / need() }); });
+  await LOAD.step(.22); load(d); size(); enter(S.isle, S.town); await LOAD.step(.42); bindInput(); requestAnimationFrame(frame); loaded().then(() => LOAD.step(.5)).then(() => ready(v => LOAD.step(.5 + .5 * v))).then(() => { TITLE.ready({ save: hasSave, lvl: S.lvl, xp: S.xp / need() }); });
   if (location.hash === '#debug') window.dbg = { damage, get stop() { return stop; }, goRoom, goStreet, sleepTill, travel, sun, hemi, frameNow: () => present(), T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, atkDown, atkUp, jump, art, block, hurt, hazard, addPoise, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, SUPPLIES, useSlot, maxHp, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };
 if (!T) fail('The 3D library did not load. Check your connection, then reload.');
