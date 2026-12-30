@@ -373,7 +373,7 @@ const ready = () => {
 // Going to another place: a short loading screen covers the building of it
 let going = false; const pauseFor = ms => new Promise(q => setTimeout(q, ms)), loaded = () => Promise.race([Promise.all([hero.model && hero.model.ready, boss && boss.loaded]).catch(() => {}), pauseFor(6000)]);
 const travel = async (name, f, word = 'Travelling to ') => {
-  if (going) return; going = true; const was = built, c = $('going'); state = 'pause'; unlock(); c.textContent = word + name; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
+  if (going) return; going = true; const was = built, c = $('going'); state = 'pause'; c.textContent = word + name; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
   try { await f(); if (built !== was) { state = 'pause'; await loaded(); try { ready(); } catch (e) { console.warn(e); } resume(); } } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
 };
 const wayId = () => stone.id, wayName = id => id === 'town' ? CITY.NAME : ISLES[id].name;
@@ -1632,11 +1632,12 @@ const frame = t => {
 
 /* ---------- Screens and input ---------- */
 let touch = matchMedia('(pointer:coarse)').matches; const view = $('view');
-const lock = () => { if (touch || !view.requestPointerLock) return; try { const p = view.requestPointerLock(); p && p.catch && p.catch(() => {}); } catch (e) {} };
+const lock = (again = true) => { if (touch || !view.requestPointerLock || document.pointerLockElement === view) return; try { const p = view.requestPointerLock(); p && p.catch && p.catch(() => { if (again) setTimeout(regrab, 1300); }); } catch (e) {} }; // for a second after Escape the browser says no, so it asks once more
+const regrab = () => { if (state === 'play' && !going) lock(false); }; // playing with a free mouse: takes it back without a click
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
 const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
-// Escape resumes without grabbing the mouse: the browser drops the grab on that same key press, which would reopen the menu. The next click grabs it.
+// Escape resumes without grabbing the mouse yet: the browser drops the grab on that same key press, which would reopen the menu. Letting go of Escape grabs it, or else the next key.
 let slung = false; const resume = (grab = true) => { P.hold = null; if (slung) { slung = false; FPV.sheathe(true, true); } if (panelVoice) { VX.hush(); panelVoice = false; } talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); SHOP.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
 const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); pausePanel(); };
 const pausePanel = () => { showPanel('Paused', `<div class="keys" style="margin:0 0 14px">${keysHTML()}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${S.bar.some(i => i !== null) ? S.bar.map((i, n) => i === null ? '' : `<span><b>${KL(HOTBAR.KEYS[n])}</b> ${SUPPLIES.is(i) ? `${SUPPLIES.get(i).name} (${SUPPLIES.count(S, i)})` : `${ARTS[i].name} (rank ${S.skills[i]})`}</span>`).join('') : `<span style="grid-column:1/-1">Your hotbar is empty. Fill it from your bag or the skill tree.</span>`}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="sound">Sound${SOUND.st.all.on ? '' : ' (off)'}</button><button data-a="controls">Controls</button>${AIR && AIR.able ? `<button data-a="gfx">Graphics: ${AIR.label}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}<button data-a="title">Main menu</button></div>`); };
@@ -1728,13 +1729,13 @@ const bindInput = () => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
     if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e); if (SHOP.isOpen) return SHOP.key(e); if (CHESTS && CHESTS.isOpen) return CHESTS.key(e);
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP') && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
-    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return; if (k !== 'Escape' && k !== 'KeyP') regrab();
     if (HOTBAR.slot(k) >= 0) return useSlot(HOTBAR.slot(k));
     const f = { Space: jump, KeyG: dodge, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyZ: sitOrStand, KeyJ: () => atkDown('key'), KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
   });
-  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') block(false); if (e.code === 'KeyJ') atkUp('key'); });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Escape') regrab(); if (e.code === 'KeyF') block(false); if (e.code === 'KeyJ') atkUp('key'); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; P.padRun = 0; P.hold = null; block(false); });
-  let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === view; if (held && !on) pause(); held = on; });
+  let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === view; if (held && !on) pause(); held = on; if (on && state !== 'play' && !going) unlock(); });
   addEventListener('contextmenu', e => e.preventDefault());
   let drag = null; const turn = (x, y, s) => { [x, y] = CTRL.turn(x, y); if (!locked) yaw -= x * s; pitch += y * s; };
   const facing = q => Math.abs(angDiff(Math.atan2(q.x - P.x, q.z - P.z), ahead())) < .95, press = b => { if (indoors()) { if (b === 0 && near && near !== 'up' && (near !== 'bed' || facing(INDOORS.bedAt()) || Math.hypot(INDOORS.bedAt().x - P.x, INDOORS.bedAt().z - P.z) < .9)) interact(); return; } if (b === 0) near === 'stone' && !nearest(7) && Math.cos(yaw - Math.atan2(P.x - stone.x, P.z - stone.z)) > .4 ? interact() : atkDown('mouse'); if (b === 2) block(true); };
