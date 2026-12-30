@@ -24,21 +24,25 @@ window.BOSSES = (() => {
 
   // every hit on a guardian passes through here. Returns the damage that counts: a hit never spills into the next bar
   const take = (e, d) => { if (e.shift > 0) return 0; if (e.guard && e.stag <= 0) d *= GUARD; const room = e.hp - floorHp(e); return Math.max(1, Math.min(Math.round(d), Math.ceil(room))); };
+  const room = (e, d) => e.shift > 0 ? 0 : Math.max(0, Math.min(Math.round(d), Math.ceil(e.hp - floorHp(e)))); // the same limit for a friend's hit, whose guard was already counted
   const after = e => { if (e.hp <= 0 || last(e) || e.hp > floorHp(e) + .5) return; e.hp = floorHp(e); turn(e); };
   const broken = e => { e.tired = 0; if (e.guard) { e.guard = false; return true; } };
 
+  const show = e => { const c = FLOORS[e.floor].call[e.phase]; // how it looks and sounds, for everyone who sees it
+    K.burst(e.x, e.y + 3, e.z, 46, e.B.glow, 10, .22, 5); K.wave(e.x, e.z, 9, e.B.glow); K.shake(.6); K.cry(e, 'rage'); K.heavy(); K.drop(e);
+    K.banner(last(e) ? 'Final phase' : 'Phase ' + e.phase, last(e) ? e.name + ' is giving everything' : e.guard ? 'Its guard is up. Break its stance' : c ? 'It calls for help' : 'It is getting faster', 2.4);
+  };
   const turn = e => { // a bar is empty: it can't be hurt for a moment, winds up a shockwave, and comes back stronger
     e.phase++; e.shift = SHIFT; e.stag = 0; e.poise = 0; e.charge = 0; e.then = null; e.yell = null; e.plan = []; e.next = []; e.chain = 0; e.twice = 0; e.tired = 0; e.eye = null; K.clear(e); e.wind = 0; e.cd = 0;
     e.dmg = e.dmg0 * (1 + POWER * (e.phase - 1)); e.guard = FLOORS[e.floor].guard.includes(e.phase); if (e.phase > e.bars / 2) e.raged = 1;
-    K.burst(e.x, e.y + 3, e.z, 46, e.B.glow, 10, .22, 5); K.wave(e.x, e.z, 9, e.B.glow); K.shake(.6); K.cry(e, 'rage'); K.heavy(); K.drop(e);
     e.mv = 'ring'; e.wind = e.w0 = SHIFT - .15; e.cd = SHIFT + .9;
     e.then = () => { const n = Math.min(3, e.phase - 1); for (let i = 0; i < n; i++) e.plan.push([i * .8, () => ring(e, 11)]); K.heavy(); K.shake(.5); };
     const c = FLOORS[e.floor].call[e.phase]; if (c) e.plan.push([.9, () => K.call(e, c)]);
-    K.banner(last(e) ? 'Final phase' : 'Phase ' + e.phase, last(e) ? e.name + ' is giving everything' : e.guard ? 'Its guard is up. Break its stance' : c ? 'It calls for help' : 'It is getting faster', 2.4);
+    show(e);
   };
   const tick = (e, dt) => { if (e.shift > 0) e.shift -= dt; if (e.plan.length) { const due = []; e.plan = e.plan.filter(q => (q[0] -= dt) > 0 || !due.push(q[1])); if (e.stag <= 0) due.forEach(f => f()); } };
 
-  const ring = (e, v) => { const by = Math.hypot(K.P.x - e.x, K.P.z - e.z) < 3.4 ? 1 : 0; /* right up against it, the wave starts behind you */ return K.hazard({ k: 'ring', x: e.x, z: e.z, v, hit: by, met1: by, max: 22, src: e, dmg: e.dmg * .6 }); };
+  const ring = (e, v) => { const by = Math.hypot((K.me || K.P).x - e.x, (K.me || K.P).z - e.z) < 3.4 ? 1 : 0; /* right up against it, the wave starts behind you */ return K.hazard({ k: 'ring', x: e.x, z: e.z, v, hit: by, met1: by, max: 22, src: e, dmg: e.dmg * .6 }); };
   const spot = (e, x, z, r, t, m) => K.hazard({ k: 'circle', x, z, r, t, src: e, dmg: e.dmg * m, big: 1, col: e.B.glow });
   const chase = (e, n, gap, r = 2.3) => { for (let i = 0; i < n; i++) e.plan.push([i * gap, () => { const P = K.P; spot(e, P.x, P.z, r, .95, .55); }]); }; // keeps landing where you stand, so keep moving
   const cone = (e, a, half, r, t, m = .7) => K.hazard({ k: 'cone', x: e.x, z: e.z, a, half, r, t, src: e, dmg: e.dmg * m, big: 1, col: e.B.glow });
@@ -66,5 +70,5 @@ window.BOSSES = (() => {
   };
   // for the bar on screen
   const signs = (e, danger) => ({ danger, frenzy: last(e), guard: e.guard || e.shift > 0, power: e.phase > 1, weak: e.stag > 0 || e.tired > 0 && e.wind <= 0 });
-  return { FLOORS, barsAt, setup, wake, take, after, broken, tick, pick, speed, spend, tire, more, signs, spec, bar, init: k => { K = k; } };
+  return { FLOORS, barsAt, setup, wake, take, room, low: floorHp, show, after, broken, tick, pick, speed, spend, tire, more, signs, spec, bar, init: k => { K = k; } };
 })();

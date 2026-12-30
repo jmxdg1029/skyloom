@@ -3,29 +3,31 @@
    game.js calls ready({ save, lvl, xp }) once it can start, and hands over what each button does through init(). */
 window.SKYTITLE = (() => {
   const $ = id => document.getElementById(id), root = $('title'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer:coarse)').matches, BACK = 'skyloom-menu';
-  const TIPS = { play: 'Continue your adventure.', fresh: 'Start a new adventure from level 1.', tSet: 'Sound and screen.', tCtl: 'Change the keys and the look speed.', tQuit: 'Leave Skyloom.' };
+  const TIPS = { play: 'Continue your adventure.', fresh: 'Start a new adventure from level 1.', tPal: 'Up to four players in one world, joined with a code.', tSet: 'Sound and screen.', tCtl: 'Change the keys and the look speed.', tQuit: 'Leave Skyloom.' };
   const rows = [...root.querySelectorAll('.tRow')]; let K = null, info = null, at = null, pane = '', mode = 'load', ended = false, skip = false;
   try { skip = sessionStorage.getItem(BACK) === '1'; sessionStorage.removeItem(BACK); } catch (e) {}
   const tip = t => { $('tTip').textContent = t; }, set = m => { mode = m; root.dataset.mode = m; };
   const pick = (b, quiet) => { if (!b || at === b) return; at = b; rows.forEach(r => r.classList.toggle('on', r === b)); if (!pane) tip(TIPS[b.id]); if (!quiet && K) K.tick(); };
   const hello = t => { $('tGo').textContent = t; };
-  const open = () => { set('menu'); rows.forEach(r => { r.tabIndex = 0; }); pick(info.save ? $('play') : $('fresh'), 1); at.focus({ preventScroll: true }); };
+  const open = () => { set('menu'); rows.forEach(r => { r.tabIndex = 0; }); pick(info.save ? $('play') : $('fresh'), 1); at.focus({ preventScroll: true }); if (window.MATES && MATES.ready() && MATES.asked() && !invited) { invited = true; pick($('tPal'), 1); show('tPal'); } }; let invited = false; // an invite link opens straight at the code
   const go = () => { if (mode === 'bye') { set('start'); K.wake(); return hello(coarse ? 'Tap to start' : 'Press any key'); } if (mode !== 'start') return; K.wake(); K.ok(); open(); };
   const PANES = {
+    tPal: () => ['Play with friends', `<div class="tIn">${MATES.form('data-t')}</div><div class="row"><button data-t="close">Back</button></div>`],
     fresh: () => ['New Game', `<p>You've logged in to a world of drifting isles held up by thread. The guardians have tied the way out shut. Cut through all four to go home.</p><p>You start alone, but there are fighters scattered across the isles. Beat one in a duel and they'll join your party.</p>${info.save ? `<p class="tWarn">You already have a level ${info.lvl} adventure. Starting a new one erases it.</p>` : ''}<div class="row"><button class="go" data-t="begin">${info.save ? 'Erase it and start over' : 'Begin'}</button><button data-t="close">Back</button></div>`],
     tSet: () => ['Settings', `<div class="tIn">${K.sound.html()}<div class="tFull ctlR"><span id="tFs">Full screen<small>Hides the rest of your browser</small></span><button data-t="full" aria-labelledby="tFs"></button></div>${window.ATMOS && ATMOS.able ? `<div class="tFull ctlR"><span id="tGx">Graphics<small>Clouds, light beams, glow and particles. Lower is faster</small></span><button data-t="gfx" aria-describedby="tGx">${ATMOS.label}</button></div>` : ''}</div><div class="row"><button class="go" data-t="close">Done</button><button data-t="soundReset">Reset sound</button></div>`],
     tCtl: () => ['Controls', `<div class="tIn">${CTRL.html()}</div><div class="row"><button class="go" data-t="close">Done</button><button data-t="keyReset">Reset controls</button></div>`],
   };
   const full = () => { const b = root.querySelector('[data-t=full]'); if (!b) return; const on = !!document.fullscreenElement; b.textContent = on ? 'On' : 'Off'; b.setAttribute('aria-pressed', on); b.closest('.tFull').hidden = !document.fullscreenEnabled; };
-  const show = id => { pane = id; const [h, b] = PANES[id](); $('tPane').innerHTML = `<h2>${h}</h2>${b}`; $('tPane').hidden = false; root.classList.add('paned'); tip(TIPS[id]); if (id === 'tSet') { K.sound.wire($('tPane'), K.sample); full(); } if (id === 'tCtl') CTRL.wire($('tPane'), K.ok); (id === 'fresh' && info.save ? $('tPane').querySelector('[data-t=close]') : $('tPane').querySelector('.go')).focus({ preventScroll: true }); };
+  const show = id => { pane = id; const [h, b] = PANES[id](); $('tPane').innerHTML = `<h2>${h}</h2>${b}`; $('tPane').hidden = false; root.classList.add('paned'); tip(TIPS[id]); if (id === 'tSet') { K.sound.wire($('tPane'), K.sample); full(); } if (id === 'tPal') MATES.wire($('tPane')); if (id === 'tCtl') CTRL.wire($('tPane'), K.ok); (id === 'fresh' && info.save ? $('tPane').querySelector('[data-t=close]') : $('tPane').querySelector('.go')).focus({ preventScroll: true }); };
   const shut = () => { if (!pane) return; const b = $(pane); CTRL.done(); pane = ''; $('tPane').hidden = true; $('tPane').innerHTML = ''; root.classList.remove('paned'); at = null; pick(b, 1); b.focus({ preventScroll: true }); };
   const press = b => {
     pick(b, 1); if (b.id === 'play' && !info.save) { K.no(); return tip('No saved adventure yet. Choose New Game.'); } if (pane === b.id) { K.ok(); return shut(); } K.ok(); if (pane) shut();
     if (b.id === 'play') return K.begin(); if (PANES[b.id]) return show(b.id);
     if (b.id === 'tQuit') { set('bye'); rows.forEach(r => { r.tabIndex = -1; }); hello((info.save ? 'Your adventure is saved. ' : '') + (coarse ? 'You can close this page, or tap to come back.' : 'You can close this tab, or press any key to come back.')); K.hush(); setTimeout(() => { try { window.close(); } catch (e) {} }, 700); }
   };
+  if (!(window.MATES && MATES.ready())) { const i = rows.findIndex(r => r.id === 'tPal'); if (i >= 0) rows.splice(i, 1)[0].remove(); }
   rows.forEach(b => { b.onpointerenter = e => { if (e.pointerType !== 'touch' && !pane) pick(b); }; b.onfocus = () => { if (!pane) pick(b, 1); }; b.onclick = e => { e.stopPropagation(); if (mode === 'menu') press(b); }; });
-  $('tPane').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; if (t === 'soundReset') return K.sound.reset($('tPane')); if (t === 'keyReset') return CTRL.reset($('tPane')); if (t === 'gfx') { ATMOS.next(); b.textContent = ATMOS.label; return K.ok(); }
+  $('tPane').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; if (t === 'soundReset') return K.sound.reset($('tPane')); if (t === 'm-make' || t === 'm-join') { K.ok(); MATES.go(t, $('tPane')).then(on => { if (on) K.friends(); }); return; } if (t === 'keyReset') return CTRL.reset($('tPane')); if (t === 'gfx') { ATMOS.next(); b.textContent = ATMOS.label; return K.ok(); }
     if (t === 'full') { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); return p && p.catch && p.catch(() => tip('Your browser didn\'t allow full screen here.')); } K.ok(); if (t === 'begin') return K.fresh(); shut(); });
   document.addEventListener('fullscreenchange', full);
   root.addEventListener('click', go);
@@ -53,7 +55,7 @@ vec3 k=texture2D(m,clamp(q+d,.002,.998)).rgb;k+=far*.035*smoothstep(.55,1.,sin(t
   const pic = new Image(); pic.onload = () => { x = lf.getContext('2d'); paintBg(); size(); leaves = Array.from({ length: innerWidth < 700 ? 4 : 7 }, (_, i) => leaf(true, i)); if (calm) draw(9e3); addEventListener('resize', size); if (!calm) raf = requestAnimationFrame(loop); root.classList.add('lit'); if (!gl) root.style.backgroundImage = `url(${pic.src})`; }; pic.src = window.TITLE_ART || '';
   const end = () => { if (ended) return; ended = true; cancelAnimationFrame(raf); removeEventListener('resize', size); CTRL.done(); if (gl) { const q = gl.getExtension('WEBGL_lose_context'); if (q) q.loseContext(); } cv.width = cv.height = lf.width = lf.height = 1; }; // hands the graphics card back to the game
 
-  return { init: k => { K = k; }, end, open, get mode() { return mode; }, get still() { return mode !== 'load' && !ended; },
+  return { init: k => { K = k; }, fresh: () => K.fresh(), end, open, get mode() { return mode; }, get still() { return mode !== 'load' && !ended; },
     ready: o => { info = o; $('play').disabled = false; $('play').setAttribute('aria-disabled', !o.save); $('tLv').textContent = 'Lv. ' + o.lvl; $('tXp').style.width = Math.max(0, Math.min(1, o.xp)) * 100 + '%'; if (skip) return open(); set('start'); hello(coarse ? 'Tap to start' : 'Press any key'); },
     fail: m => { set('fail'); hello(m); }, back: () => { try { sessionStorage.setItem(BACK, '1'); } catch (e) {} location.reload(); } };
 })();

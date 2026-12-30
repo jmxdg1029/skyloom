@@ -126,6 +126,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <nav id="tMenu" aria-label="Main menu">
     <button class="tRow" id="play" tabindex="-1" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2 23 12 4 22Z" fill="#fff" fill-opacity=".85" stroke="#fff" stroke-width="1.500"/></svg><span>Continue</span></button>
     <button class="tRow" id="fresh" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3 21 12 4 21Z" fill="none" stroke="#f1f8ff" stroke-width="2"/></svg><span>New Game</span></button>
+    <button class="tRow" id="tPal" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11.500a4.200 4.200 0 1 0 0-8.400 4.200 4.200 0 0 0 0 8.400ZM0 21c0-4.600 3.400-7.600 8-7.600s8 3 8 7.600ZM16.500 11.500a3.700 3.700 0 1 0-1.900-6.900 6.300 6.300 0 0 1-.3 6.200 3.700 3.700 0 0 0 2.200.7ZM18.200 21H24c0-4.300-2.900-7.200-7-7.200-.7 0-1.300.1-1.900.2 2 1.600 3.100 4 3.100 7Z"/></svg><span>Play with Friends</span></button>
     <button class="tRow" id="tSet" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 0h4l.7 3.200 2 .85L19.500 2.300l2.800 2.800-1.800 2.800.85 2L24 10v4l-3 .7-.85 2 1.800 2.800-2.800 2.800-2.800-1.800-2 .85L14 24h-4l-.7-3-2-.85-2.800 1.800-2.800-2.800 1.800-2.800-.85-2L0 14v-4l3.200-.7.85-2L2.300 4.500l2.800-2.800 2.800 1.800 2-.85ZM12 7.200a4.800 4.800 0 1 0 0 9.600 4.800 4.800 0 0 0 0-9.600Z"/></svg><span>Settings</span></button>
     <button class="tRow" id="tCtl" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M5.500 4.500C7 3.800 8 4 9 5h6c1-1 2-1.200 3.500-.5 2.500 1.200 4.700 7.200 5.200 11.700.3 3-2.600 4-4.500 1.800L17 15H7l-2.200 3C2.900 20.200 0 19.200.3 16.200.8 11.700 3 5.700 5.500 4.500ZM6.200 7v1.700H4.500v1.600h1.700V12h1.600v-1.700h1.700V8.700H7.800V7Zm11.300-.2a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400Zm-2 2a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400Zm4 0a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400Zm-2 2a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400Z"/></svg><span>Controls</span></button>
     <button class="tRow" id="tQuit" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500a9.700 9.700 0 1 0 10 0M12 .5V12" fill="none" stroke="#f1f8ff" stroke-width="2.600"/></svg><span>Quit Game</span></button>
@@ -133,6 +134,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <div id="tPane" hidden></div>
   <div id="tBar" role="status"><span id="tTip"></span></div>
 </section>
+<script src="net.js"></script>
 <script src="title-art.js"></script>
 <script src="controls.js"></script>
 <script src="title.js"></script>

@@ -1,0 +1,9 @@
+{
+  "name": "skyloom-rooms",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "SkyRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SkyRoom"] }],
+  // the pages that may use this server
+  "vars": { "SITES": "https://jmxdg1029.github.io" }
+}
