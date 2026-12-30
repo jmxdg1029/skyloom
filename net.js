@@ -7,7 +7,7 @@
    - The others see those enemies a moment later (LAG), smoothly between two reports. Their hits are sent to the one who runs them.
    - The world's layout (where caves and companions are) is that of whoever opened the room. A guest's own layout comes back when they leave. */
 window.MATES = (() => {
-  const SERVER = window.SKYLOOM_ROOMS || ''; // the address of the room server, wss://...
+  const SERVER = window.SKYLOOM_ROOMS || 'wss://skyloom-rooms.skyloom-rooms.workers.dev'; // the address of the room server, wss://...
   const VERSION = 1, MAX = 4, STEP = 100, SOON = 45, LAG = 170, NAME = 'skyloom-name', HUES = ['#8fe3ff', '#ffd76a', '#ff9ec4', '#a8f08a'];
   const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', KEY = Math.random().toString(36).slice(2, 14);
   const r2 = v => Math.round(v * 100) / 100, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, now = () => performance.now();
