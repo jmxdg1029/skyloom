@@ -13,7 +13,7 @@ window.BOSSBAR = class {
       icon('frenzy', 'Frenzy: strings of attacks', '<path d="M12 2c6 0 10 4 10 9 0 4-3 7-6.500 7-3 0-5.200-2-5.200-4.600 0-2 1.500-3.400 3.300-3.400 1.200 0 2 .7 2.200 1.700.8-2.800-1.300-4.700-4-4.700C8.500 7 6 9.500 6 13c0 1.600.4 3 1.200 4.200C3.900 15.600 2 13 2 10.200 2 5.500 6.500 2 12 2zM8.500 18.600c1.500 1.300 3.600 2 6 1.700C13 21.500 11 22 9 21.600 6.500 21.100 4.600 19.800 3.500 18c1.600.8 3.300 1 5 .6z"/>') +
       icon('guard', 'Guard up: takes half damage', '<path fill-rule="evenodd" d="M12 1.500 21 4.500V11c0 5.500-3.700 9.500-9 11.500C6.700 20.500 3 16.500 3 11V4.500zM12 4 5.200 6.200V11c0 4.300 2.700 7.300 6.800 9z"/>') +
       icon('power', 'Hits harder', '<path d="M2.500 2.500 7 3.400l6.300 7.500-2.400 2.300L3.400 7zM21.500 2.500 17 3.400 5.700 16.300l-1.600-1.500-1.300 1.300 2 2L2.300 20.600l1.200 1.200L6 19.300l2 2L9.300 20l-1.500-1.600L20.600 7zM14.600 12.200l3.700 4.100 1.600-1.500 1.300 1.300-2 2 2.500 2.500-1.200 1.200-2.500-2.500-2 2-1.300-1.300 1.500-1.600-4-3.800z"/>') +
-      icon('weak', 'Stance broken: takes more damage', '<path d="M9.800 2h4.400v9.500l4.600-3v5L12 22l-6.800-8.500v-5l4.600 3z"/>') + '</div>';
+      icon('weak', 'Open: strike now', '<path d="M9.800 2h4.400v9.500l4.600-3v5L12 22l-6.800-8.500v-5l4.600 3z"/>') + '</div>';
     const list = document.createElement('div'); list.id = 'bossP'; list.hidden = true; root.append(box, list);
     Object.assign(this, { box, list, svg: box.querySelector('#bossW'), signs: [...box.querySelectorAll('#bossI span')], icons: box.querySelector('#bossI') });
     new ResizeObserver(() => { this.w = 0; }).observe(box);

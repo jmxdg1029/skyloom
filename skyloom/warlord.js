@@ -62,12 +62,12 @@ function makeWarlord(THREE, DATA) {
   const plant = () => { B.hips.position.y = B.hips.userData.p.y; let lo = 9; for (const k of 'LR') { const v = new THREE.Vector3(); for (const q of ['foot', 'shin', 'thigh']) v.applyQuaternion(B[q + k].quaternion).add(B[q + k].position); v.applyQuaternion(B.hips.quaternion); lo = Math.min(lo, v.y + B.hips.position.y - J.AN[1]); } B.hips.position.y -= lo; };
   const tail = (t, k = 1) => { for (let i = 0; i < 6; i++) B['t' + i].rotation.set((i ? .03 : .1) + Math.sin(t * 2 - i * .55) * .035, -(i > 0 ? .2 : .32) * (i > 3 ? -.6 : 1) + Math.sin(t * 2.7 - i * .7) * .09 * k, 0); };
   const extras = t => { const s = Math.sin(t * 3.2); B.chest.scale.setScalar(1 + s * .007); B.spine.rotation.x += s * .012; B.head.rotation.x -= s * .015; tail(t); };
-  // Each attack is a timeline in seconds: [time, pose, { up: jump height, go: step forward, yaw: body spin, hard: snap into it }]. `hits` are the moments that connect.
+  // Each attack is a timeline in seconds: [time, pose, { up: jump height, go: step forward, yaw: body spin, hard: snap into it }]. `hits` are the moments that connect, `hold` is where he stays while he is out of breath.
   const MOVES = {
-    slam: { hits: [.34], end: .86, keys: [[0, 'guard'], [.22, 'up', { go: -.12 }], [.27, 'up', { go: -.12 }], [.34, 'down', { go: .4, hard: 1 }], [.52, 'down', { go: .4 }], [.86, 'guard']] },
-    sweep: { hits: [.3], end: .92, trail: [.22, .58], keys: [[0, 'guard'], [.18, 'back', { yaw: -.75 }], [.22, 'whirl', { yaw: -.6 }], [.56, 'whirl', { yaw: 6.28, go: .15, lin: 1 }], [.66, 'swing', { yaw: 6.45, go: .15 }], [.92, 'guard', { yaw: 6.2832 }]] },
-    slam3: { hits: [.24, .52, .8], end: 1.24, keys: [[0, 'guard'], [.17, 'up'], [.24, 'down', { go: .2, hard: 1 }], [.3, 'down', { go: .2 }], [.44, 'xup', { go: .3 }], [.52, 'xdown', { go: .45, hard: 1 }], [.57, 'xdown', { go: .45 }], [.72, 'up', { go: .5, up: .28 }], [.8, 'down', { go: .7, hard: 1 }], [.94, 'down', { go: .7 }], [1.24, 'guard']] },
-    ring: { hits: [.56], end: 1.12, keys: [[0, 'guard'], [.16, 'crouch'], [.21, 'crouch'], [.38, 'air', { up: 1.05 }], [.46, 'air', { up: 1.1 }], [.56, 'land', { hard: 1 }], [.8, 'land'], [1.12, 'guard']] }
+    slam: { hits: [.34], hold: .5, end: .86, keys: [[0, 'guard'], [.22, 'up', { go: -.12 }], [.27, 'up', { go: -.12 }], [.34, 'down', { go: .4, hard: 1 }], [.52, 'down', { go: .4 }], [.86, 'guard']] },
+    sweep: { hits: [.3], hold: .66, end: .92, trail: [.22, .58], keys: [[0, 'guard'], [.18, 'back', { yaw: -.75 }], [.22, 'whirl', { yaw: -.6 }], [.56, 'whirl', { yaw: 6.28, go: .15, lin: 1 }], [.66, 'swing', { yaw: 6.45, go: .15 }], [.92, 'guard', { yaw: 6.2832 }]] },
+    slam3: { hits: [.24, .52, .8], hold: .94, end: 1.24, keys: [[0, 'guard'], [.17, 'up'], [.24, 'down', { go: .2, hard: 1 }], [.3, 'down', { go: .2 }], [.44, 'xup', { go: .3 }], [.52, 'xdown', { go: .45, hard: 1 }], [.57, 'xdown', { go: .45 }], [.72, 'up', { go: .5, up: .28 }], [.8, 'down', { go: .7, hard: 1 }], [.94, 'down', { go: .7 }], [1.24, 'guard']] },
+    ring: { hits: [.56], hold: .8, end: 1.12, keys: [[0, 'guard'], [.16, 'crouch'], [.21, 'crouch'], [.38, 'air', { up: 1.05 }], [.46, 'air', { up: 1.1 }], [.56, 'land', { hard: 1 }], [.8, 'land'], [1.12, 'guard']] }
   };
   const seek = (mv, u) => { // place the whole body at time u of an attack
     const m = MOVES[mv], K = m.keys; let i = 0; while (i < K.length - 2 && u >= K[i + 1][0]) i++; const [t0, a, o = {}] = K[i], [t1, c, q = {}] = K[i + 1], x = cl((u - t0) / (t1 - t0)), e = q.hard ? x * x : q.lin ? x : x * x * (3 - 2 * x), l = k => (o[k] || 0) * (1 - e) + (q[k] || 0) * e;
@@ -76,6 +76,7 @@ function makeWarlord(THREE, DATA) {
   const api = { g, b, mats: [mat], heads: [], bones: B, axe, shield, sword, back, inkW, eye, ready, seat, axeQ, P,
     MOVES, blaze,
     attack(t, mv, u) { seek(mv, u); tail(t * 1.6, 2); const m = MOVES[mv]; blaze.value = mv === 'ring' ? Math.max(0, 1 - Math.abs(u - m.hits[0]) / .5) * 1.6 : 0; return u >= m.end; },
+    pant(t, k, bend = 1) { const s = Math.sin(t * 5.2); B.chest.scale.setScalar(1 + (.02 + s * .022) * k); B.spine.rotation.x += (.12 * bend + s * .05) * k; B.head.rotation.x += (.3 - s * .1) * k; B.jaw.rotation.x += (.12 + s * .1) * k; }, // heaving for breath, head hanging
     pose(n, t = 0) { b.position.set(0, 0, 0); b.rotation.y = 0; blaze.value = 0; put(P[n], P[n], 0); extras(t); },
     recover(t, mv, u) { put(mv === 'sweep' ? P.swing : P.down, P.guard, u * u * (3 - 2 * u)); extras(t); }, // back to the ready stance after a hit
     anim(t, w, mv, act = 0, strike = 0) { b.position.set(0, 0, 0); b.rotation.y = 0; blaze.value = 0; // w: walk 0..1, act: wind-up 0..1, strike: follow-through 0..1

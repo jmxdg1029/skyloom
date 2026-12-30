@@ -911,13 +911,14 @@ const makeOgre = B => {
 const makeRatWarlord = () => {
   const K = 1.95, m = makeWarlord(T, WARLORD_DATA), g = new T.Group(), b = group(g); b.add(m.g); m.g.scale.setScalar(K);
   const fx = makeWarlordFX(T, m, { scale: K, ground: (x, z) => height(x * K, z * K) / K, reach: [3 / K, 7 / K, 11 / K], spikes: .5 }), after = dt => { if (!fx.group.parent) scene.add(fx.group); fx.update(dt); };
-  g.addEventListener('removed', () => drop(fx.group)); let u = -1, mv = '', pt = 0;
+  g.addEventListener('removed', () => drop(fx.group)); let u = -1, mv = '', pt = 0, spent = 0;
   return { g, b, mats: m.mats, loaded: m.ready, prep() { if (!fx.group.parent) scene.add(fx.group); }, after, anim(t, w, walk) {
     const dt = clamp(t - pt, 0, .05), M = m.MOVES; pt = t;
     if (this.stag > 0) u = -1;
     else if (this.wind > 0) { mv = this.mv; const hit = M[mv].hits[0], s = .16; u = this.wind > s ? smooth(clamp(1 - (this.wind - s) / (this.w0 - s), 0, 1)) * (hit - s) : hit - this.wind; } // draw back slowly, then strike at full speed
-    else if (u >= 0) { u += dt; if (u >= M[mv].end) u = -1; }
-    if (u >= 0) { m.attack(t, mv, u); g.updateMatrixWorld(true); fx.play(mv, u, dt); } else { m.anim(t, walk); fx.idle(); }
+    else if (u >= 0) { const { hold, end } = M[mv]; u += dt; if (this.tired > end - hold) u = Math.min(u, Math.max(hold, u - dt)); if (u >= end) u = -1; } // spent: stays bent over the axe, and straightens up as the opening ends
+    spent = lerp(spent, u >= 0 && this.tired > .35 && this.wind <= 0 && u >= M[mv].hold ? 1 : 0, Math.min(1, dt * 7));
+    if (u >= 0) { m.attack(t, mv, u); if (spent > .01) m.pant(t, spent, mv === 'sweep' ? 3.4 : 1); g.updateMatrixWorld(true); fx.play(mv, u, dt); } else { m.anim(t, walk); fx.idle(); }
     after(dt); shake = Math.max(shake, fx.shake * .8);
   } };
 };
@@ -1236,7 +1237,7 @@ const rematch = async () => { // from the emptied chest: the guardian you have b
 const callFoes = (e, n) => { // regular enemies that join a guardian's fight and fall with it
   for (let k = 0; k < n; k++) { const was = foes.length; spawnFoe(true); if (foes.length === was) continue; const f = foes[was], a = Math.atan2(P.x - e.x, P.z - e.z) + (k % 2 ? 1 : -1) * (1.5 + (k >> 1) * .5); f.x = f.hx = ARENA.x + Math.sin(a) * 13; f.z = f.hz = ARENA.z + Math.cos(a) * 13; f.called = 1; f.aggro = 1; f.cd = 1.4 + k * .5; f.g.position.set(f.x, height(f.x, f.z), f.z); burst(f.x, height(f.x, f.z) + 1, f.z, 18, e.B.glow, 5); waveRing(f.x, f.z, 2.6, e.B.glow); }
 };
-BOSSES.init({ get P() { return P; }, hazard: h => hazard(h), clear: e => clearHaz(e), burst: (...a) => burst(...a), wave: (...a) => waveRing(...a), shake: v => { shake = Math.max(shake, v); }, cry: (e, k) => cry(e, k), heavy: () => sfx.heavy(), banner: (...a) => banner(...a), call: callFoes,
+BOSSES.init({ get P() { return P; }, hazard: h => hazard(h), clear: e => clearHaz(e), burst: (...a) => burst(...a), wave: (...a) => waveRing(...a), shake: v => { shake = Math.max(shake, v); }, cry: (e, k) => cry(e, k), heavy: () => sfx.heavy(), banner: (...a) => banner(...a), say: (t, s) => talk(t, s), call: callFoes,
   drop: () => { const id = SUPPLIES.prize(S, S.isle), q = SUPPLIES.get(id), c = Math.round(q.cost / 2), got = SUPPLIES.add(S, id); if (!got) S.coin += c; sfx.coin(); number(P.x, P.y + 2.3, P.z, got ? q.name + ' +1' : `+${c} coins`, 'good'); burst(P.x, P.y + 1, P.z, 14, 0x9fffc0, 3); } });
 const focus = e => { // who an enemy goes for: you, or now and then a companion standing close to it. Chosen again after every attack
   if (e.pick && e.wind <= 0 && !e.charge) { e.pick = 0; const near = duel ? [] : standing().filter(c => dist(c, e) < e.rad + 6); e.eye = near.length && Math.random() < .4 ? near[Math.random() * near.length | 0] : null; }
@@ -1252,7 +1253,7 @@ const bossMove = e => {
   if (mv === 'fan') e.then = () => { const n = rage ? 9 : 6; for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .24; hazard({ k: 'shot', x: e.x + Math.sin(b) * 2, z: e.z + Math.cos(b) * 2, vx: Math.sin(b) * 11, vz: Math.cos(b) * 11, src: e, dmg: e.dmg * .7, col: e.B.glow, s: .45 }); } };
   if (mv === 'ring') e.then = () => { for (let i = 0; i < (rage ? 2 : 1); i++) hazard({ k: 'ring', x: e.x, z: e.z, v: 11 - i * 4, max: 22, src: e, dmg: e.dmg * .8 }); sfx.heavy(); shake = .4; };
   e.yell = (mv === 'slam3' ? [0, .28, .56] : [0]).map(q => [w + q - .06, 'atk']); if (Math.random() < .55) e.yell.unshift([.05, 'growl']); // a snarl while winding up, a grunt with every blow
-  BOSSES.more(e, mv, a, w); e.wind = w; e.w0 = w; e.cd = w + BOSSES.rest(e);
+  BOSSES.more(e, mv, a, w); e.wind = w; e.w0 = w; e.cd = w + BOSSES.spend(e);
 };
 const flashTick = (e, dt) => {
   if (e.flash > 0 || e.lit) { e.flash -= dt; const on = e.flash > 0; if (on !== e.lit) { e.lit = on; e.mats.forEach(m => { if (m.userData.e === undefined) { m.userData.e = m.emissive.getHex(); m.userData.i = m.emissiveIntensity; } m.emissive.setHex(on ? 0xffffff : m.userData.e); m.emissiveIntensity = on ? (FX ? e.k === 'boar' ? .07 : .16 : .55) : m.userData.i; }); } }
@@ -1277,6 +1278,7 @@ const tickFoes = dt => {
     else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .15); } } }
     else if (e.hold > 0) e.hold -= dt; // the boar plants its feet and rips upward with its tusks
     else if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0 && e.k === 'boar' && BOAR) BOAR.slam(e); if (e.wind <= 0 && !e.charge) { e.rel = 1; if (!e.boss) sfx.swing(); } if (e.wind <= 0 && e.then) { const f = e.then; e.then = null; f(); } }
+    else if (e.tired > 0) BOSSES.tire(e, dt); // a guardian getting its breath back: it neither walks nor turns
     else if (state === 'play' || state === 'dead') {
       if (!e.boss && !duel && d < 12 && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); cry(e, 'alert'); } e.aggro = 1; } if (!e.boss && (d > 26 || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || state === 'dead')) e.aggro = 0;
       const reach = e.boss ? 6 : e.F.reach;
