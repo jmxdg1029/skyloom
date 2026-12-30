@@ -22,6 +22,7 @@ button:disabled{border-image:var(--btn);opacity:.5;cursor:default}
 [hidden]{display:none!important}
 .patch{border:1px solid transparent;border-image:var(--frame);text-shadow:0 1px 3px rgba(0,10,25,.9)}
 #hud{position:fixed;inset:0;pointer-events:none}
+#fps{position:fixed;right:9px;top:4px;z-index:60;pointer-events:none;font:600 13px/16px var(--font);font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 3px #04101f,0 1px 2px #04101f}
 .bar i{display:block;height:100%;width:100%}
 #map{position:absolute;right:18px;top:18px;width:146px;height:146px;border-radius:50%;border:2px solid var(--line);box-shadow:0 0 0 3px rgba(12,34,64,.6),0 0 0 4px rgba(215,238,255,.45);background:rgba(12,42,74,.82)}
 #north{position:absolute;right:82px;top:7px;width:19px;height:19px;font-size:14px;line-height:18px;text-align:center;background:#123258;border:1px solid var(--line);border-radius:4px 4px 7px 7px}
@@ -92,6 +93,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Skyloom game view"></canvas>
+<div id="fps" aria-hidden="true"></div>
 <div id="hud" hidden>
   <div id="hurt"></div><i id="fpX" aria-hidden="true"></i><div id="fpT" aria-hidden="true"></div><div id="nums"></div>
   <canvas id="map" width="264" height="264" aria-label="Isle map"></canvas>
