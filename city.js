@@ -79,35 +79,43 @@ const blots = () => blots.t || (blots.t = (() => { const d = new Uint8Array(N * 
 const LAY = { ashlar: ['ashlar', 3, 1.1, .6], rubble: ['rubble', 2.6, 1.15, .62], plaster: ['plaster', 3, .9, .68], wood: ['beam', 1.6, 1, .64], plank: ['plank', 2, 1.1, .64], tile: ['tile', 1.6, 1.2, .74], slate: ['slate', 1.8, 1.2, .74], smooth: ['boulder', 2.4, .7, .62], slab: ['slab', 2.4, 1, .6], sett: ['cobble', 1.7, 1.1, .6], flat: [null, 1, 0, .8] };
 const sk = { a: { value: null }, b: { value: null }, night: { value: 0 } }; // the sky's colours, for what shines
 // Light and shine for our own two materials, the same as in SURF.wear
-const LIT2 = `reflectedLight.indirectDiffuse *= sfS.ao; reflectedLight.directDiffuse *= mix(1., sfS.ao, .35);`, GLOSS = `{ vec3 vv = normalize(vViewPosition);
+const LIT2 = `reflectedLight.indirectDiffuse *= sfS.ao; reflectedLight.directDiffuse *= mix(1., sfS.ao, .35);`, GLOSS = `{
       #if NUM_DIR_LIGHTS > 0
-        float sl = dot(normal, directionalLights[0].direction); if (sl > 0.) outgoingLight += .04 * sfGGX(normal, vv, directionalLights[0].direction, clamp(sfS.rough, .06, 1.)) * (reflectedLight.directDiffuse / (max(diffuseColor.rgb, vec3(.004)) * max(sl, .02))) * mix(1., sfS.ao, .5);
+        float key = dot(normal, directionalLights[0].direction);
+        float day = smoothstep(.08,.19,key), high = smoothstep(.63,.74,key);
+        vec3 tint = mix(vec3(.86,.90,1.03),vec3(1.04,1.,.96),day);
+        outgoingLight = reflectedLight.indirectDiffuse*tint + reflectedLight.directDiffuse*(.84+.16*high)
+                      + totalEmissiveRadiance;
       #endif
-      float sr = pow(1. - max(dot(normal, vv), 0.), 5.); outgoingLight += reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.02)) * (.04 + .5 * sr) * (1. - sfS.rough) * (1. - sfS.rough) * sfS.ao; }
-      #include <output_fragment>`;
+    }
+    #include <output_fragment>`;
 /* One material for every wall, beam and roof in the city, so a whole block of houses is a single drawing.
    Each corner says what it is made of and what weather it gets:
      tn  colour (square root) and a random number
      ax  picture + 1, metres above the foot of the wall (x16), metres below whatever shelters it (x16), age: moss on roofs, crumbling on plaster */
 const mason = () => {
-  const m = new T.MeshLambertMaterial({ color: 0xffffff }), L = SURF.LAYERS, sz = new Float32Array(L.length).fill(1), bp = new Float32Array(L.length).fill(1); for (const k in LAY) { const [n, s, b] = LAY[k]; if (n) { sz[SURF.at(n)] = s; bp[SURF.at(n)] = b; } }
-  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, SURF.un, { tN: { value: blots() }, tZ: { value: sz }, tB: { value: bp } });
+  const m = new T.MeshLambertMaterial({ color: 0xffffff }), L = SURF.LAYERS, bp = new Float32Array(L.length).fill(1); for (const k in LAY) { const [n, , b] = LAY[k]; if (n) bp[SURF.at(n)] = b; }
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, SURF.un, { tB: { value: bp } });
     sh.vertexShader = 'attribute vec4 tn, ax; varying vec4 vT, vA; varying vec3 vSp, vSn; varying vec2 vSu;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSp = (modelMatrix * vec4(transformed, 1.)).xyz; vSn = mat3(modelMatrix) * objectNormal; vSu = uv; vT = tn; vA = ax;');
-    sh.fragmentShader = SURF.GLSL + SURF.SHINE + `varying vec4 vT, vA; varying vec3 vSp, vSn; varying vec2 vSu; uniform sampler2D tN; uniform float tZ[${L.length}], tB[${L.length}]; Surf sfS;\n` + sh.fragmentShader.replace('#include <color_fragment>', `
+    sh.fragmentShader = SURF.GLSL + SURF.SHINE + `varying vec4 vT, vA; varying vec3 vSp, vSn; varying vec2 vSu; uniform float tB[${L.length}]; Surf sfS;\n` + sh.fragmentShader.replace('#include <color_fragment>', `
       { vec3 wn = normalize(vSn), c = vT.rgb * vT.rgb; int li = int(vA.x + .5) - 1; bool bare = li < 0; li = max(li, 0); float fl = float(li);
-        sfS = surfUV(vSu, vSp, wn, fl, tB[li]); vec3 rel = sfS.col / sfMean[li]; if (bare) { sfS = Surf(vec3(1.), wn, .75, 1., .5); rel = vec3(1.); }
-        float wall = 1. - smoothstep(.5, .8, abs(wn.y)), foot = vA.y / 16., cap = vA.z / 16.; vec2 q = vec2(vSu.x * tZ[li], wall > .5 ? vSp.y : vSu.y * tZ[li]);
-        vec4 A = texture2D(tN, q / 13. + vT.a), B = texture2D(tN, q / 3.1); float str = texture2D(tN, vec2(q.x / 5.3, q.y / 60.)).b;
-        if (fl == ${SURF.at('plaster')}. && !bare && vA.w > 4.) { // old plaster comes off in sheets and shows the wall behind
-          float age = vA.w / 255., e = B.r * .5 + A.g * .7 + B.a * .12 - age * .62 + smoothstep(.2, 2.2, foot) * .16, off = smoothstep(.31, .295, e); if (e < .36) { Surf w2 = surfUV(vSu * ${(LAY.plaster[1] / LAY.rubble[1]).toFixed(3)}, vSp, wn, ${SURF.at('rubble')}., 1.2); rel *= mix(1., .72, smoothstep(.36, .31, e)); w2.col = w2.col * 1.15; vec3 own = c * rel; c = mix(own, w2.col * mix(.55, 1., smoothstep(.3, .25, e)), off); rel = vec3(1.); sfS = surfMix(sfS, w2, off); } }
-        c *= rel; c *= 1. + (A.r - .5) * .42 + (B.g - .5) * .2; c *= mix(vec3(1.05, 1., .93), vec3(.95, 1., 1.05), A.g); // no two square metres alike
-        float low = 1. - sfS.h, damp = wall * smoothstep(1.7, 0., foot + (A.g - .5) * 1.5 + (B.r - .5) * .7), run = wall * smoothstep(1.9, 0., cap + (.5 - str) * 2.4) * (.35 + .65 * str), dust = wall * smoothstep(.5, 0., foot + (B.g - .5) * .5);
-        float dirt = clamp(damp * .62 + run * .7 + low * low * .35, 0., 1.); c *= mix(vec3(1.), vec3(.40, .37, .31), dirt); c = mix(c, vec3(.17, .125, .08), dust * .5); sfS.rough = mix(sfS.rough, 1., dirt * .3);
-        float old = fl == ${SURF.at('plaster')}. || bare ? 0. : vA.w / 255., mo = old + wall * smoothstep(.1, -.7, wn.z) * smoothstep(3.4, 0., foot) * .55 + damp * .12, mk = mo > .02 ? smoothstep(.6, .8, mo * .8 + (B.r - .5) * .9 + (A.r - .5) * .7 + (low - .5) * .5 + (B.a - .5) * .25) : 0.;
-        if (mk > .01) { vec2 g = q * .8; vec4 ms = texture(sfA, vec3(g, ${SURF.at('moss')}.)); c = mix(c, ms.rgb * ms.rgb * mix(vec3(.62, .6, .5), vec3(1., .95, .7), A.b), mk * .88); sfS.rough = mix(sfS.rough, 1., mk); sfS.n = normalize(mix(sfS.n, wn, mk * .5)); }
+        sfS = surfUV(vSu, vSp, wn, fl, .32*tB[li]);
+        vec3 rel = clamp(sfS.col / max(sfMean[li],vec3(.01)),vec3(.25),vec3(1.95));
+        if (bare) { sfS = Surf(vec3(1.),wn,1.,1.,.5); rel = vec3(1.); }
+        // Keep mortar and tile edges distinct, with broad fields of paint between them.
+        float wood = float(li == ${SURF.at('beam')} || li == ${SURF.at('plank')});
+        float value = dot(rel,vec3(.25,.6,.15));
+        float paint = .81 + .16*smoothstep(.55,.75,value) + .13*smoothstep(1.12,1.33,value);
+        c *= 1.10*mix(vec3(paint),rel,.27+.10*wood);
+        float wall = 1.-smoothstep(.5,.85,abs(wn.y));
+        float foot = 1.-smoothstep(.0,.85,vA.y/16.);
+        float eave = 1.-smoothstep(.0,.65,vA.z/16.);
+        float contact = wall*max(.32*foot,.28*eave);
+        sfS.ao = mix(.48,1.,sfS.ao)*(1.-contact);
+        c *= mix(vec3(1.),vec3(.78,.82,.96),contact);
         diffuseColor.rgb = c; }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(sfS.n, 0.)).xyz);').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + LIT2).replace('#include <output_fragment>', GLOSS);
-  }; m.customProgramCacheKey = () => 'mason'; return m;
+  }; m.customProgramCacheKey = () => 'painted-masonry-v1'; return m;
 };
 /* Glass. One picture of four kinds of window: 0 leaded casement, 1 small panes, 2 pointed arch, 3 tall hall window.
    A second one says how it behaves: red glows at night, green and blue tilt each pane a little, alpha is glass and not lead or stone */
@@ -116,13 +124,16 @@ const atlas = () => atlas.t || (atlas.t = (() => {
   x.fillStyle = '#8d877c'; x.fillRect(0, 0, S * 4, S); e.fillStyle = '#008080'; e.fillRect(0, 0, S * 4, S); for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(${r() < .5 ? '40,36,30' : '235,228,214'},${r(.09)})`; x.fillRect(r(S * 4), r(S), r(9, 1), r(9, 1)); }
   const arch = (c, cx, cy, w, h) => { c.beginPath(); c.moveTo(cx - w / 2, cy + h / 2); c.lineTo(cx - w / 2, cy - h / 2 + w * .6); c.quadraticCurveTo(cx - w / 2, cy - h / 2 + w * .15, cx, cy - h / 2); c.quadraticCurveTo(cx + w / 2, cy - h / 2 + w * .15, cx + w / 2, cy - h / 2 + w * .6); c.lineTo(cx + w / 2, cy + h / 2); c.closePath(); };
   // pane: one piece of old glass, each a little different from the next
-  const pane = (p, warm) => { const t = r(), l = 26 + t * t * 34, g = r(14); [x, e].forEach((c, n) => { c.beginPath(); p.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](q[0], q[1])); c.closePath(); c.fillStyle = n ? `rgba(${150 + r(100) | 0},${128 + r(36, -36) | 0},${128 + r(36, -36) | 0},1)` : `rgb(${l * .82 + (warm ? 8 : 0) | 0},${l + g * .5 | 0},${l * 1.08 + g * .3 | 0})`; c.fill(); }); };
+  const pane = (p, warm) => { const t = r(), l = 48 + t * 36, g = r(14); [x, e].forEach((c, n) => { c.beginPath(); p.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](q[0], q[1])); c.closePath(); c.fillStyle = n ? `rgba(${150 + r(100) | 0},${128 + r(36, -36) | 0},${128 + r(36, -36) | 0},1)` : `rgb(${l * .6 + (warm ? 6 : 0) | 0},${l * 1.28 + g * .5 | 0},${l * 1.73 + g * .3 | 0})`; c.fill(); }); };
   const line = (w, c, ...p) => [x, e].forEach((q, n) => { q.lineWidth = w; q.strokeStyle = n ? 'rgb(0,128,128)' : c; q.beginPath(); p.forEach((v, i) => q[i ? 'lineTo' : 'moveTo'](v[0], v[1])); q.stroke(); if (!n) { q.lineWidth = w * .3; q.strokeStyle = 'rgba(190,190,180,.28)'; q.stroke(); } });
   const diamonds = (cx, cy, w, h, a, b) => { const x0 = cx - w / 2, y0 = cy - h / 2; for (let i = -1; i <= w / a + 1; i++) for (let j = -1; j <= 2 * h / b + 1; j++) { const X = x0 + (i + (j % 2 ? .5 : 0)) * a, Y = y0 + j * b / 2; pane([[X, Y - b / 2], [X + a / 2, Y], [X, Y + b / 2], [X - a / 2, Y]], 1); } for (let i = -20; i < 40; i++) { line(4, '#17181a', [x0 + i * a - h * a / b, y0], [x0 + i * a, y0 + h]); line(4, '#17181a', [x0 + i * a + h * a / b, y0], [x0 + i * a, y0 + h]); } };
   const squares = (cx, cy, w, h, n, m2, t, c) => { const x0 = cx - w / 2, y0 = cy - h / 2; for (let i = 0; i < n; i++) for (let j = 0; j < m2; j++) pane([[x0 + w * i / n, y0 + h * j / m2], [x0 + w * (i + 1) / n, y0 + h * j / m2], [x0 + w * (i + 1) / n, y0 + h * (j + 1) / m2], [x0 + w * i / n, y0 + h * (j + 1) / m2]], 1); for (let i = 0; i <= n; i++) line(t, c, [x0 + w * i / n, y0], [x0 + w * i / n, y0 + h]); for (let j = 0; j <= m2; j++) line(t, c, [x0, y0 + h * j / m2], [x0 + w, y0 + h * j / m2]); };
   const inside = (p, f) => { [x, e].forEach(c => { c.save(); p(c); c.clip(); }); f(); [x, e].forEach(c => c.restore()); }, cell = (i, f) => inside(c => { c.beginPath(); c.rect(i * S, 0, S, S); }, f), drape = (X, w) => { const g = x.createLinearGradient(X, 0, X + w, 0); g.addColorStop(0, 'rgba(196,178,146,.42)'); g.addColorStop(1, 'rgba(196,178,146,0)'); x.fillStyle = g; x.fillRect(Math.min(X, X + w), 0, Math.abs(w), S); };
   cell(0, () => { diamonds(256, 256, S, S, 74, 96); drape(0, 120); drape(S, -120); line(20, '#3a2a1c', [256, 0], [256, S]); });
-  cell(1, () => { squares(S + 256, 256, S, S, 4, 5, 9, '#33261b'); drape(S, 130); drape(S * 2, -130); line(20, '#33261b', [S + 256, 0], [S + 256, S]); });
+  cell(1, () => { squares(S + 256, 256, S, S, 4, 5, 9, '#33261b'); drape(S, 130); drape(S * 2, -130); line(20, '#382c3f', [S + 256, 0], [S + 256, S]);
+    x.fillStyle='rgba(181,238,255,.22)';
+    for(const [a,w] of [[54,82],[155,18]]){x.beginPath(); x.moveTo(S+a,0);x.lineTo(S+a+w,0);x.lineTo(S+a+w+238,S);x.lineTo(S+a+238,S);x.fill();}
+  });
   cell(2, () => { inside(c => arch(c, S * 2 + 256, 262, 400, 490), () => { diamonds(S * 2 + 256, 262, 400, 500, 62, 84); line(26, '#a59e90', [S * 2 + 256, 90], [S * 2 + 256, S]); line(12, '#26262a', [S * 2 + 40, 330], [S * 3 - 40, 330]); }); x.lineWidth = 20; x.strokeStyle = '#b3ab9c'; arch(x, S * 2 + 256, 262, 404, 494); x.stroke(); x.lineWidth = 5; x.strokeStyle = 'rgba(30,28,26,.8)'; arch(x, S * 2 + 256, 264, 384, 478); x.stroke(); });
   cell(3, () => { [138, 374].forEach(q => { inside(c => arch(c, S * 3 + q, 300, 196, 400), () => diamonds(S * 3 + q, 300, 196, 410, 49, 70)); x.lineWidth = 14; x.strokeStyle = '#b3ab9c'; arch(x, S * 3 + q, 300, 200, 404); x.stroke(); }); inside(c => { c.beginPath(); c.arc(S * 3 + 256, 84, 58, 0, 7); }, () => diamonds(S * 3 + 256, 84, 116, 116, 40, 40)); x.lineWidth = 14; x.strokeStyle = '#b3ab9c'; x.beginPath(); x.arc(S * 3 + 256, 84, 60, 0, 7); x.stroke(); });
   const t = (c, s) => { const q = new T.CanvasTexture(c); if (s) q.encoding = T.sRGBEncoding; q.anisotropy = 8; return q; }, d = e.getImageData(0, 0, S * 4, S), v = d.data; const g = dataT(new Uint8Array(v.buffer.slice(0)), S); g.image = { data: new Uint8Array(v.buffer), width: S * 4, height: S }; g.wrapS = g.wrapT = T.ClampToEdgeWrapping; g.flipY = true; g.needsUpdate = true; return { map: t(C, 1), glow: g };
@@ -130,10 +141,10 @@ const atlas = () => atlas.t || (atlas.t = (() => {
 const glassM = () => { // colour of a corner: red how brightly the room is lit at night, green random
   const A = atlas(), m = new T.MeshLambertMaterial({ map: A.map, emissive: 0xffffff, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, { tG: { value: A.glow }, skA: sk.a, skB: sk.b, tN: { value: blots() } });
     sh.vertexShader = 'varying vec3 vSp, vSn;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSp = (modelMatrix * vec4(transformed, 1.)).xyz; vSn = mat3(modelMatrix) * objectNormal;');
-    sh.fragmentShader = 'varying vec3 vSp, vSn; uniform sampler2D tG, tN; uniform vec3 skA, skB;\n' + sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'vec4 gl = texture2D(tG, vUv); float isG = smoothstep(.05, .5, gl.r); totalEmissiveRadiance *= gl.r * vColor.r * vec3(1., .56, .22);')
+    sh.fragmentShader = 'varying vec3 vSp, vSn; uniform sampler2D tG, tN; uniform vec3 skA, skB;\n' + sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'vec4 gl = texture2D(tG, vUv); float isG = smoothstep(.05, .5, gl.r); totalEmissiveRadiance *= gl.r * vColor.r * vec3(1., .46, .135);')
       .replace('#include <output_fragment>', `{ vec3 v = normalize(vSp - cameraPosition), n = normalize(vSn), tx = normalize(cross(vec3(0., 1., 0.), n) + 1e-4), r = reflect(v, normalize(n + tx * (gl.g - .5) * .3 + vec3(0., (gl.b - .5) * .22, 0.))); float up = r.y + (texture2D(tN, vec2(atan(r.x, r.z) * .32, .3)).g - .5) * .35; // the houses across the street show as a dark edge
-        vec3 s = mix(vec3(dot(skB, vec3(.3))) * vec3(.32, .29, .25), mix(skB, skA, smoothstep(.25, .9, up)), smoothstep(.12, .34, up)); float f = .06 + .7 * pow(1. - max(dot(-v, n), 0.), 4.); outgoingLight = mix(outgoingLight, s * .85 + totalEmissiveRadiance * .6, f * isG); }
-      #include <output_fragment>`); }; m.customProgramCacheKey = () => 'glass'; return m;
+        vec3 s = mix(vec3(dot(skB, vec3(.3))) * vec3(.32, .29, .25), mix(skB, skA, smoothstep(.25, .9, up)), smoothstep(.12, .34, up)); float f = .17 + .57 * pow(1. - max(dot(-v, n), 0.), 4.); outgoingLight = mix(outgoingLight, s * .85 + totalEmissiveRadiance * .6, f * isG); }
+      #include <output_fragment>`); }; m.customProgramCacheKey = () => 'painted-glass-v1'; return m;
 };
 // Leaves that hug the walls. 0 ivy, 1 trailing ivy, 2 climbing rose, 3 weeds at the foot of a wall
 const leafM = () => { const S = 256, c = document.createElement('canvas'); c.width = S * 4; c.height = S; const x = c.getContext('2d'); let s2 = 9; const r = (a = 1, b = 0) => { s2 = s2 * 16807 % 2147483647; return b + s2 / 2147483647 * (a - b); };
@@ -163,7 +174,7 @@ const poly = (m, pts, col = 0xffffff, o = {}) => {
   const [a, b, c] = pts, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nq = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nq) || 1; nx /= l; ny /= l; nq /= l;
   const B = here(m, col), s = SIZE[m], i0 = B.v, flat = Math.abs(ny) > .995, q = Math.hypot(nq, nx) || 1; let tx = flat ? 1 : nq / q, ty = 0, tz = flat ? 0 : -nx / q, bx = flat ? 0 : ny * tz, by = flat ? 0 : nq * tx - nx * tz, bz = flat ? 1 : -ny * tx, U = u0, V = 0; const cc = C(col);
   if (m === 'wood' || m === 'plank') { const e = pts[pts.length - 1], wx = e[0] - a[0], wy = e[1] - a[1], wz = e[2] - a[2], lu = Math.hypot(ux, uy, uz), lw = Math.hypot(wx, wy, wz), k = o.g ? o.g === 'h' : lu > lw; if (k ? lu > 1e-4 : lw > 1e-4) { if (k) { bx = ux / lu; by = uy / lu; bz = uz / lu; } else { bx = wx / lw; by = wy / lw; bz = wz / lw; } tx = by * nq - bz * ny; ty = bz * nx - bx * nq; tz = bx * ny - by * nx; } grainN = (grainN + .618) % 1; U = grainN; V = grainN * 7.3; }
-  for (let i = 0; i < pts.length; i++) { const p = pts[i], uv = o.uv ? o.uv[i] : null; put(B, p[0], p[1], p[2], nx, ny, nq, uv ? uv[0] : (p[0] * tx + p[1] * ty + p[2] * tz) / s + U, uv ? uv[1] : (p[0] * bx + p[1] * by + p[2] * bz) / s + V, cc, o.ao ? lerp(.74, 1, smooth(p[1] / 2.6)) : o.k || 1); }
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], uv = o.uv ? o.uv[i] : null; put(B, p[0], p[1], p[2], nx, ny, nq, uv ? uv[0] : (p[0] * tx + p[1] * ty + p[2] * tz) / s + U, uv ? uv[1] : (p[0] * bx + p[1] * by + p[2] * bz) / s + V, cc, o.occlusion ? o.occlusion[i] : o.ao ? lerp(.74, 1, smooth(p[1] / 2.6)) : o.k || 1); }
   for (let i = 2; i < pts.length; i++) B.i.push(i0, i0 + i - 1, i0 + i);
 };
 // Two faces in exactly the same place flicker, so every box is a few millimetres bigger than the one before it
@@ -185,7 +196,7 @@ const spin = (m, x, y, z, pf, seg, c, o = {}) => {
 };
 const pole = (m, x, y, z, r, h, c, r2 = r, seg = 10) => spin(m, x, y, z, [[r, 0], [r2, h], [.001, h]], seg, c);
 const CELLUV = i => { const a = i / 4 + .002, b = a + .246, v1 = .996, v0 = .004; return [[a, v0], [b, v0], [b, v1], [a, v1]]; };
-const lit = () => { const v = r2() < .58 ? r2(255, 110) | 0 : 3; return v << 16 | (r2(255) | 0) << 8; };
+const lit = () => { const v = r2() < .58 ? r2(255, 152) | 0 : 25; return v << 16 | (r2(255) | 0) << 8; };
 const card = (i, x, y, z, w, h, on) => i > 3 ? door(x, y, z, w, h, { d: 0, c: i === 6 ? 0x6a4630 : undefined }) : poly('atlas', [[x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z]], on ? 0xff8800 : lit(), { uv: CELLUV(i) }); // a pane of glass, faces +z
 // a wall with round arches, front on +z, from x0 to x1. Returns nothing; leaves the openings open
 const arcade = (m, x0, x1, y, h, z, d, n, aw, sp, c, o = {}) => {
@@ -213,17 +224,55 @@ const wallP = (m, x0, x1, y0, y1, z, holes, c, o = {}) => {
   const q = (a, b, u, v, k) => { if (b - a > .004 && v - u > .004) under(k, () => poly(m, [[a, u, z], [b, u, z], [b, v, z], [a, v, z]], c, o)); }, top = cap, by = spot(0, 0, 0)[1]; let x = x0;
   holes.slice().sort((a, b) => a.x - b.x).forEach(h => { const a = h.x - h.w / 2, b = h.x + h.w / 2; q(x, a, y0, y1, top); q(a, b, y0, h.y, by + h.y); q(a, b, h.y + h.h, y1, top); x = b; }); q(x, x1, y0, y1, top);
 };
-// the four sides of a cutout, going d deep into the wall
-const reveal = (m, x, y, w, h, z, d, c, noSill) => { const a = x - w / 2, b = x + w / 2, t = y + h, e = z - d, k = { k: .62 }; poly(m, [[a, y, z], [a, y, e], [a, t, e], [a, t, z]].reverse(), c, k); poly(m, [[b, y, e], [b, y, z], [b, t, z], [b, t, e]].reverse(), c, k); poly(m, [[a, t, z], [a, t, e], [b, t, e], [b, t, z]].reverse(), c, { k: .4 }); if (!noSill) poly(m, [[a, y, z], [b, y, z], [b, y, e], [a, y, e]], c, { k: .85 }); };
-const strap = (x, y, z, w, h = .05) => box('metal', x, y, z, w, h, .025, IRON, { skip: 'bklr' });
+// From Skyloom Facades.blend. Local x and y scale to each opening.
+// Socket depth is normalized. Door relief is in metres. Hidden faces stay in the .blend.
+const facade = {
+  "Socket": [["reveal",[[-0.5,0,0],[0.5,0,0],[0.5,0,-1],[-0.5,0,-1]]],["reveal",[[0.5,0,0],[0.5,1,0],[0.5,1,-1],[0.5,0,-1]]],["reveal",[[0.5,1,0],[-0.5,1,0],[-0.5,1,-1],[0.5,1,-1]]],["reveal",[[-0.5,1,0],[-0.5,0,0],[-0.5,0,-1],[-0.5,1,-1]]],["shadow",[[-0.5,0,-1],[0.5,0,-1],[0.5,1,-1],[-0.5,1,-1]]]],
+  "Leaf": [["paint",[[-0.516,-0.011,0.021],[0.516,-0.011,0.021],[0.516,1.011,0.021],[-0.516,1.011,0.021]]],["ink",[[-0.516,-0.011,-0.03],[0.516,-0.011,-0.03],[0.516,-0.011,0.021],[-0.516,-0.011,0.021]]],["ink",[[0.516,-0.011,-0.03],[0.516,1.011,-0.03],[0.516,1.011,0.021],[0.516,-0.011,0.021]]],["ink",[[0.516,1.011,-0.03],[-0.516,1.011,-0.03],[-0.516,1.011,0.021],[0.516,1.011,0.021]]],["ink",[[-0.516,1.011,-0.03],[-0.516,-0.011,-0.03],[-0.516,-0.011,0.021],[-0.516,1.011,0.021]]]],
+  "Stile-1": [["rim",[[-0.497,0,0.037],[-0.431,0,0.037],[-0.431,1,0.037],[-0.497,1,0.037]]],["ink",[[-0.497,0,0.018],[-0.431,0,0.018],[-0.431,0,0.037],[-0.497,0,0.037]]],["ink",[[-0.431,0,0.018],[-0.431,1,0.018],[-0.431,1,0.037],[-0.431,0,0.037]]],["ink",[[-0.431,1,0.018],[-0.497,1,0.018],[-0.497,1,0.037],[-0.431,1,0.037]]],["ink",[[-0.497,1,0.018],[-0.497,0,0.018],[-0.497,0,0.037],[-0.497,1,0.037]]]],
+  "Stile1": [["rim",[[0.431,0,0.037],[0.497,0,0.037],[0.497,1,0.037],[0.431,1,0.037]]],["ink",[[0.431,0,0.018],[0.497,0,0.018],[0.497,0,0.037],[0.431,0,0.037]]],["ink",[[0.497,0,0.018],[0.497,1,0.018],[0.497,1,0.037],[0.497,0,0.037]]],["ink",[[0.497,1,0.018],[0.431,1,0.018],[0.431,1,0.037],[0.497,1,0.037]]],["ink",[[0.431,1,0.018],[0.431,0,0.018],[0.431,0,0.037],[0.431,1,0.037]]]],
+  "Hinge0": [["ink",[[-0.494,0.177,0.052],[0.206,0.177,0.052],[0.206,0.213,0.052],[-0.494,0.213,0.052]]],["ink",[[-0.494,0.177,0.02],[0.206,0.177,0.02],[0.206,0.177,0.052],[-0.494,0.177,0.052]]],["ink",[[0.206,0.177,0.02],[0.206,0.213,0.02],[0.206,0.213,0.052],[0.206,0.177,0.052]]],["ink",[[0.206,0.213,0.02],[-0.494,0.213,0.02],[-0.494,0.213,0.052],[0.206,0.213,0.052]]],["ink",[[-0.494,0.213,0.02],[-0.494,0.177,0.02],[-0.494,0.177,0.052],[-0.494,0.213,0.052]]]],
+  "Pin0": [["iron",[[-0.494,0.162,0.069],[-0.452,0.162,0.069],[-0.452,0.228,0.069],[-0.494,0.228,0.069]]],["ink",[[-0.494,0.162,0.025],[-0.452,0.162,0.025],[-0.452,0.162,0.069],[-0.494,0.162,0.069]]],["ink",[[-0.452,0.162,0.025],[-0.452,0.228,0.025],[-0.452,0.228,0.069],[-0.452,0.162,0.069]]],["ink",[[-0.452,0.228,0.025],[-0.494,0.228,0.025],[-0.494,0.228,0.069],[-0.452,0.228,0.069]]],["ink",[[-0.494,0.228,0.025],[-0.494,0.162,0.025],[-0.494,0.162,0.069],[-0.494,0.228,0.069]]]],
+  "Hinge1": [["ink",[[-0.494,0.787,0.052],[0.206,0.787,0.052],[0.206,0.823,0.052],[-0.494,0.823,0.052]]],["ink",[[-0.494,0.787,0.02],[0.206,0.787,0.02],[0.206,0.787,0.052],[-0.494,0.787,0.052]]],["ink",[[0.206,0.787,0.02],[0.206,0.823,0.02],[0.206,0.823,0.052],[0.206,0.787,0.052]]],["ink",[[0.206,0.823,0.02],[-0.494,0.823,0.02],[-0.494,0.823,0.052],[0.206,0.823,0.052]]],["ink",[[-0.494,0.823,0.02],[-0.494,0.787,0.02],[-0.494,0.787,0.052],[-0.494,0.823,0.052]]]],
+  "Pin1": [["iron",[[-0.494,0.772,0.069],[-0.452,0.772,0.069],[-0.452,0.838,0.069],[-0.494,0.838,0.069]]],["ink",[[-0.494,0.772,0.025],[-0.452,0.772,0.025],[-0.452,0.772,0.069],[-0.494,0.772,0.069]]],["ink",[[-0.452,0.772,0.025],[-0.452,0.838,0.025],[-0.452,0.838,0.069],[-0.452,0.772,0.069]]],["ink",[[-0.452,0.838,0.025],[-0.494,0.838,0.025],[-0.494,0.838,0.069],[-0.452,0.838,0.069]]],["ink",[[-0.494,0.838,0.025],[-0.494,0.772,0.025],[-0.494,0.772,0.069],[-0.494,0.838,0.069]]]],
+  "Latch": [["ink",[[0.31,0.43,0.047],[0.388,0.43,0.047],[0.388,0.52,0.047],[0.31,0.52,0.047]]],["ink",[[0.31,0.43,0.02],[0.388,0.43,0.02],[0.388,0.43,0.047],[0.31,0.43,0.047]]],["ink",[[0.388,0.43,0.02],[0.388,0.52,0.02],[0.388,0.52,0.047],[0.388,0.43,0.047]]],["ink",[[0.388,0.52,0.02],[0.31,0.52,0.02],[0.31,0.52,0.047],[0.388,0.52,0.047]]],["ink",[[0.31,0.52,0.02],[0.31,0.43,0.02],[0.31,0.43,0.047],[0.31,0.52,0.047]]]],
+  "Grip": [["iron",[[0.227,0.468,0.105],[0.379,0.468,0.105],[0.379,0.492,0.105],[0.227,0.492,0.105]]],["ink",[[0.227,0.468,0.046],[0.379,0.468,0.046],[0.379,0.468,0.105],[0.227,0.468,0.105]]],["ink",[[0.379,0.468,0.046],[0.379,0.492,0.046],[0.379,0.492,0.105],[0.379,0.468,0.105]]],["ink",[[0.379,0.492,0.046],[0.227,0.492,0.046],[0.227,0.492,0.105],[0.379,0.492,0.105]]],["ink",[[0.227,0.492,0.046],[0.227,0.468,0.046],[0.227,0.468,0.105],[0.227,0.492,0.105]]]],
+  "Window": [["glass",[[-0.52,-0.01,0.012],[0.52,-0.01,0.012],[0.52,1.01,0.012],[-0.52,1.01,0.012]]]]
+};
+const inlay = { ink:0x343439, iron:0x575654, rim:0x704329 };
+const relief = Object.entries(facade).filter(([k])=>k!=='Window' && k!=='Socket' && k!=='Leaf');
+const fit = (face,x,y,z,w,h,d=1) => face.map(([a,b,t])=>[x+a*w,y+b*h,z+t*d]);
+const reveal = (m,x,y,w,h,z,d,c) => {
+  // Face the room of the recess. Shade its corners into the solid back stop.
+  for(const [role,face] of facade.Socket) {
+    const stop=role==='shadow', head=face.every(v=>v[1]===1), sill=face.every(v=>v[1]===0);
+    const light = head ? .64 : sill ? 1 : .86;
+    poly(stop?'flat':m,fit(face,x,y,z,w,h,d),stop?0x353044:c,
+      {occlusion:face.map(v=>light*(v[2] < 0 ? .54 : 1))});
+  }
+};
 const shutter = (x, y, z, w, h, s, c, open) => at(x, y, z, s * open, () => { const X = s * w / 2; box('plank', X, 0, .03, w, h, .04, c, { skip: '', g: 'v' }); [.16, .74].forEach(t => { const q = (a, b, u, v, z, m, k) => poly(m, [[a, u, z], [b, u, z], [b, v, z], [a, v, z]], k); q(X - w * .45, X + w * .45, h * t, h * t + .1, .064, 'wood', shade(c, .75)); q(X - s * w * .2 - w * .25, X - s * w * .2 + w * .25, h * t + .03, h * t + .07, .072, 'flat', 0x2b2c31); }); });
 /* A window at x, y (sill), in a wall facing +z at z. o.d: how deep it sits in the wall (the wall needs a hole), 0 for one on top of it
    o.stone: stone frame, else timber. o.shut: shutter colour. o.box: flowers */
 const win = (kind, x, y, z, w, h, o = {}) => {
-  const st = o.stone, c = o.c || (st ? TRIM : 0x6b4a32), m = st ? 'smooth' : 'wood', D = o.d || 0, t = st ? .15 : .11, zg = D ? z - D : z + .03; if (D) reveal(o.in || m, x, y, w, h, z, D, o.inc || c); card(kind, x, y, zg + (D ? .012 : 0), w, h);
+  const st = o.stone, c = o.c || (st ? TRIM : 0x6b4a32), m = st ? 'smooth' : 'wood', D = o.d || 0, t = st ? .15 : .11, zg = D ? z - D : z + .03; if (D) reveal(o.in || m, x, y, w, h, z, D, o.inc || c); if (D) poly('atlas',fit(facade.Window[0][1],x,y,zg,w,h),lit(),{uv:CELLUV(kind)});
+  else card(kind,x,y,zg,w,h);
   thin(() => { const f = o.sash || pick2([0x4a3524, 0x5a4230, 0xb8b0a0, 0x3d4a48]); if (!D) return; const O = [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]], q = (p, k, e) => [x + p[0] * (1 - k * .15 / w), y + h / 2 + (p[1] - h / 2) * (1 - k * .15 / h), e]; for (let i = 0; i < 4; i++) { const a = O[i], b = O[(i + 1) % 4]; poly('wood', [q(a, 0, zg + .07), q(b, 0, zg + .07), q(b, 1, zg + .055), q(a, 1, zg + .055)], f); } });
   under(spot(0, y + h + .3, 0)[1], () => { [-1, 1].forEach(s => box(m, x + s * (w / 2 + t / 2), y, z + .03, t, h, .1, c, { skip: 'btk' })); }); box(m, x, y - .13, z + .07, w + .36, .13, .24, o.sill || (st ? c : 0x7a5638), { skip: 'k' });
-  if (o.arch) { const r = w / 2 + .02, S = 5; for (let i = 0; i < S; i++) { const a = -1 + 2 * i / S, b = -1 + 2 * (i + 1) / S, q = (v, e) => [x + v * (w / 2 + .1 + e * .1), y + h + (1 - v * v) * .12 + e * .26, z + .09]; poly(m, [q(a, 0), q(b, 0), q(b, 1), q(a, 1)], shade(c, .9 + (i % 2) * .16)); } poly(m, [[x - w / 2 - .1, y + h, z + .09], [x + w / 2 + .1, y + h, z + .09], [x + w / 2 + .1, y + h, z], [x - w / 2 - .1, y + h, z]].reverse(), c, { k: .5 }); poly(m, [[x - w / 2 - .2, y + h + .26, z + .09], [x, y + h + .385, z + .09], [x + w / 2 + .2, y + h + .26, z + .09], [x + w / 2 + .2, y + h + .26, z], [x, y + h + .385, z], [x - w / 2 - .2, y + h + .26, z]], c); } else box(m, x, y + h, z + .05, w + .3, st ? .2 : .15, .17, c, { skip: 'k' });
+  if (o.arch) {
+    // Each stone shares both edges of its curved profile with its neighbours.
+    const point=(v,top,depth)=>[x+v*(w/2+.1+top*.1),y+h+(1-v*v)*.12+top*.26,z+depth];
+    for(let i=0;i<5;i++){
+      const a=-1+2*i/5,b=-1+2*(i+1)/5,A=point(a,0,.09),B=point(b,0,.09),E=point(b,1,.09),F=point(a,1,.09);
+      poly(m,[A,B,E,F],shade(c,.9+(i%2)*.16));
+      poly(m,[F,E,point(b,1,-.012),point(a,1,-.012)],c);
+      poly(m,[B,A,point(a,0,-.012),point(b,0,-.012)],c,{k:.6});
+    }
+    for (const s of [-1,1]){
+      const side=[point(s,0,.09),point(s,0,-.012),point(s,1,-.012),point(s,1,.09)];
+      poly(m,s>0?side:side.reverse(),c);
+    }
+  } else box(m, x, y + h, z + .05, w + .3, st ? .2 : .15, .17, c, { skip: 'k' });
   if (o.shut) [-1, 1].forEach(s => { if (r2() < .08) return; shutter(x + s * (w / 2 + t), y - .02, z + .05, w * .5, h + .04, s, o.shut, -(r2() < .8 ? r2(.34, .06) : r2(1.5, .7))); });
   if (o.box) { box('plank', x, y - .4, z + .32, w + .16, .26, .3, 0x6f4b30, { g: 'h' }); thin(() => [-.35, .35].forEach(q => box('wood', x + q * w, y - .56, z + .22, .07, .17, .34, 0x4a3426, { skip: 'k' }))); const n = Math.ceil(w / .4); for (let i = 0; i < n; i++) { const p = spot(x - w / 2 + (i + .5) * w / n, y - .2, z + .3); blooms.push([p[0], p[1] - .14, p[2], .34, .3, .34, i, pick2([0xff5a4a, 0xffc4d0, 0xffffff, 0xffd04a])]); } leaf(1, x, y - .5, z + .49, w + .1, .5, 0, .7); } };
 // a leaf picture against a wall. a: turn, k: brightness
@@ -233,12 +282,39 @@ const ivy = (x, z, w, h, rose) => { const n = Math.round(w * h * 1.5) + 4; for (
 const weeds = (x, z, w = .6, h = .4) => leaf(3, x, 0, z, w, h, 0, .9, .12);
 const beam = (x0, y0, x1, y1, z, t, c, d = .09) => { const l = Math.hypot(x1 - x0, y1 - y0), j = () => r2(.02, -.02), nx = -(y1 - y0) / l * t / 2, ny = (x1 - x0) / l * t / 2, f = z + d + r2(.012), P = [[x0 - nx + j(), y0 - ny], [x1 - nx + j(), y1 - ny], [x1 + nx + j(), y1 + ny], [x0 + nx + j(), y0 + ny]], k = r2(1.12, .82), s = SIZE.wood, a = r2(), b = r2(), q = t / s, L = l / s; poly('wood', P.map(p => [p[0], p[1], f]), c, { uv: [[a, b], [a, b + L], [a + q, b + L], [a + q, b]], k }); for (let i = 0; i < 4; i += 1) { const A = P[i], B = P[(i + 1) % 4], long = !(i % 2); if (!long) continue; poly('wood', [[A[0], A[1], z], [B[0], B[1], z], [B[0], B[1], f], [A[0], A[1], f]], c, { uv: [[a, b], [a, b + L], [a + d / s, b + L], [a + d / s, b]], k: k * .72 }); } };
 const chimney = (x, y, z, h, o = {}) => { const w = r2(.95, .75), d = r2(.9, .7), m = o.m || pick2(['rubble', 'rubble', 'ashlar']), c = pick2([0xb9a48e, 0xa8988a, 0xc2a08a]); age = .5; box(m, x, y, z, w, h, d, c); box('smooth', x, y + h - .5, z, w + .12, .1, d + .12, 0xbfb09a, { skip: '' }); box('smooth', x, y + h, z, w + .2, .16, d + .2, 0xcdbfa8, { skip: '' }); age = 0; const n = w > .85 ? 2 : 1; for (let i = 0; i < n; i++) { const X = x + (n > 1 ? (i - .5) * .42 : 0), H = r2(.55, .32); spin('flat', X, y + h + .16, z, [[.15, 0], [.12, H * .85], [.15, H], [.09, H * .8]], 6, pick2([0xa8583a, 0xb8603c, 0x96503a])); if (i === 0 && r2() < .34) smokes.push(spot(X, y + h + H + .1, z)); } };
-const lantern = (x, y, z) => { thin(() => { pole('metal', x, y + .5, z, .03, .12, IRON); hip('metal', .3, .3, y + .4, .14, IRON, .05); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b]) => box('metal', x + a * .125, y + .05, z + b * .125, .025, .36, .025, IRON, { skip: 'tb' })); box('metal', x, y, z, .28, .06, .28, IRON, { skip: '' }); }); box('glow', x, y + .08, z, .2, .32, .2, 0xffd98a, { skip: '' }); };
+// Six-sided lantern from Meadow and Lantern.blend. Uses existing batches.
+const lanternMesh = [["Hood",[[-0.16974,0.43,0.098],[-0.16974,0.43,-0.098],[0.0,0.43,-0.196],[0.16974,0.43,-0.098],[0.16974,0.43,0.098],[0.0,0.43,0.196]]],["Hood",[[0.0,0.43,0.196],[0.16974,0.43,0.098],[0.16974,0.469,0.098],[0.0,0.469,0.196]]],["Hood",[[0.16974,0.43,0.098],[0.16974,0.43,-0.098],[0.16974,0.469,-0.098],[0.16974,0.469,0.098]]],["Hood",[[0.16974,0.43,-0.098],[0.0,0.43,-0.196],[0.0,0.469,-0.196],[0.16974,0.469,-0.098]]],["Hood",[[0.0,0.43,-0.196],[-0.16974,0.43,-0.098],[-0.16974,0.469,-0.098],[0.0,0.469,-0.196]]],["Hood",[[-0.16974,0.43,-0.098],[-0.16974,0.43,0.098],[-0.16974,0.469,0.098],[-0.16974,0.469,-0.098]]],["Hood",[[-0.16974,0.43,0.098],[0.0,0.43,0.196],[0.0,0.469,0.196],[-0.16974,0.469,0.098]]],["Hood",[[0.0,0.469,0.196],[0.16974,0.469,0.098],[0.05802,0.56,0.0335],[0.0,0.56,0.067]]],["Hood",[[0.16974,0.469,0.098],[0.16974,0.469,-0.098],[0.05802,0.56,-0.0335],[0.05802,0.56,0.0335]]],["Hood",[[0.16974,0.469,-0.098],[0.0,0.469,-0.196],[0.0,0.56,-0.067],[0.05802,0.56,-0.0335]]],["Hood",[[0.0,0.469,-0.196],[-0.16974,0.469,-0.098],[-0.05802,0.56,-0.0335],[0.0,0.56,-0.067]]],["Hood",[[-0.16974,0.469,-0.098],[-0.16974,0.469,0.098],[-0.05802,0.56,0.0335],[-0.05802,0.56,-0.0335]]],["Hood",[[-0.16974,0.469,0.098],[0.0,0.469,0.196],[0.0,0.56,0.067],[-0.05802,0.56,0.0335]]],["Hood",[[0.0,0.56,0.067],[0.05802,0.56,0.0335],[0.02165,0.605,0.0125],[0.0,0.605,0.025]]],["Hood",[[0.05802,0.56,0.0335],[0.05802,0.56,-0.0335],[0.02165,0.605,-0.0125],[0.02165,0.605,0.0125]]],["Hood",[[0.05802,0.56,-0.0335],[0.0,0.56,-0.067],[0.0,0.605,-0.025],[0.02165,0.605,-0.0125]]],["Hood",[[0.0,0.56,-0.067],[-0.05802,0.56,-0.0335],[-0.02165,0.605,-0.0125],[0.0,0.605,-0.025]]],["Hood",[[-0.05802,0.56,-0.0335],[-0.05802,0.56,0.0335],[-0.02165,0.605,0.0125],[-0.02165,0.605,-0.0125]]],["Hood",[[-0.05802,0.56,0.0335],[0.0,0.56,0.067],[0.0,0.605,0.025],[-0.02165,0.605,0.0125]]],["Hood",[[0.0,0.605,0.025],[0.02165,0.605,0.0125],[0.02165,0.605,-0.0125],[0.0,0.605,-0.025],[-0.02165,0.605,-0.0125],[-0.02165,0.605,0.0125]]],["Glass",[[-0.09353,0.065,0.054],[-0.09353,0.065,-0.054],[0.0,0.065,-0.108],[0.09353,0.065,-0.054],[0.09353,0.065,0.054],[0.0,0.065,0.108]]],["Glass",[[0.0,0.065,0.108],[0.09353,0.065,0.054],[0.12644,0.409,0.073],[0.0,0.409,0.146]]],["Glass",[[0.09353,0.065,0.054],[0.09353,0.065,-0.054],[0.12644,0.409,-0.073],[0.12644,0.409,0.073]]],["Glass",[[0.09353,0.065,-0.054],[0.0,0.065,-0.108],[0.0,0.409,-0.146],[0.12644,0.409,-0.073]]],["Glass",[[0.0,0.065,-0.108],[-0.09353,0.065,-0.054],[-0.12644,0.409,-0.073],[0.0,0.409,-0.146]]],["Glass",[[-0.09353,0.065,-0.054],[-0.09353,0.065,0.054],[-0.12644,0.409,0.073],[-0.12644,0.409,-0.073]]],["Glass",[[-0.09353,0.065,0.054],[0.0,0.065,0.108],[0.0,0.409,0.146],[-0.12644,0.409,0.073]]],["Glass",[[0.0,0.409,0.146],[0.12644,0.409,0.073],[0.11778,0.444,0.068],[0.0,0.444,0.136]]],["Glass",[[0.12644,0.409,0.073],[0.12644,0.409,-0.073],[0.11778,0.444,-0.068],[0.11778,0.444,0.068]]],["Glass",[[0.12644,0.409,-0.073],[0.0,0.409,-0.146],[0.0,0.444,-0.136],[0.11778,0.444,-0.068]]],["Glass",[[0.0,0.409,-0.146],[-0.12644,0.409,-0.073],[-0.11778,0.444,-0.068],[0.0,0.444,-0.136]]],["Glass",[[-0.12644,0.409,-0.073],[-0.12644,0.409,0.073],[-0.11778,0.444,0.068],[-0.11778,0.444,-0.068]]],["Glass",[[-0.12644,0.409,0.073],[0.0,0.409,0.146],[0.0,0.444,0.136],[-0.11778,0.444,0.068]]],["Glass",[[0.0,0.444,0.136],[0.11778,0.444,0.068],[0.11778,0.444,-0.068],[0.0,0.444,-0.136],[-0.11778,0.444,-0.068],[-0.11778,0.444,0.068]]],["Foot",[[-0.0433,0.0,0.025],[-0.0433,0.0,-0.025],[0.0,0.0,-0.05],[0.0433,0.0,-0.025],[0.0433,0.0,0.025],[0.0,0.0,0.05]]],["Foot",[[0.0,0.0,0.05],[0.0433,0.0,0.025],[0.12557,0.046,0.0725],[0.0,0.046,0.145]]],["Foot",[[0.0433,0.0,0.025],[0.0433,0.0,-0.025],[0.12557,0.046,-0.0725],[0.12557,0.046,0.0725]]],["Foot",[[0.0433,0.0,-0.025],[0.0,0.0,-0.05],[0.0,0.046,-0.145],[0.12557,0.046,-0.0725]]],["Foot",[[0.0,0.0,-0.05],[-0.0433,0.0,-0.025],[-0.12557,0.046,-0.0725],[0.0,0.046,-0.145]]],["Foot",[[-0.0433,0.0,-0.025],[-0.0433,0.0,0.025],[-0.12557,0.046,0.0725],[-0.12557,0.046,-0.0725]]],["Foot",[[-0.0433,0.0,0.025],[0.0,0.0,0.05],[0.0,0.046,0.145],[-0.12557,0.046,0.0725]]],["Foot",[[0.0,0.046,0.145],[0.12557,0.046,0.0725],[0.12557,0.082,0.0725],[0.0,0.082,0.145]]],["Foot",[[0.12557,0.046,0.0725],[0.12557,0.046,-0.0725],[0.12557,0.082,-0.0725],[0.12557,0.082,0.0725]]],["Foot",[[0.12557,0.046,-0.0725],[0.0,0.046,-0.145],[0.0,0.082,-0.145],[0.12557,0.082,-0.0725]]],["Foot",[[0.0,0.046,-0.145],[-0.12557,0.046,-0.0725],[-0.12557,0.082,-0.0725],[0.0,0.082,-0.145]]],["Foot",[[-0.12557,0.046,-0.0725],[-0.12557,0.046,0.0725],[-0.12557,0.082,0.0725],[-0.12557,0.082,-0.0725]]],["Foot",[[-0.12557,0.046,0.0725],[0.0,0.046,0.145],[0.0,0.082,0.145],[-0.12557,0.082,0.0725]]],["Foot",[[0.0,0.082,0.145],[0.12557,0.082,0.0725],[0.12557,0.082,-0.0725],[0.0,0.082,-0.145],[-0.12557,0.082,-0.0725],[-0.12557,0.082,0.0725]]]];
+const lantern = (x,y,z) => {
+  for(const [name,face] of lanternMesh){
+    const lit=name==='Glass';
+    poly(lit?'glow':'metal',face.map(([a,b,c])=>[x+a,y+b,z+c]),lit?0xffcc74:0x593c30);
+  }
+  thin(()=>{ for(let j=0;j<6;j++){
+    const a=j*TAU/6, q=(w,h,r)=>[x+Math.sin(a)*r+Math.cos(a)*w,y+h,z+Math.cos(a)*r-Math.sin(a)*w];
+    poly('flat',[q(-.011,.07,.112),q(.011,.07,.112),q(.012,.44,.151),q(-.012,.44,.151)],0x513529);
+  }});
+};
 /* A plank door sunk into the wall: x centre, sill at y, wall face at z. o.d depth, o.c colour, o.arch: round head */
-const door = (x, y, z, w, h, o = {}) => { const D = o.d === undefined ? .2 : o.d, c = o.c || pick2([0x6d4a30, 0x5a4030, 0x4f6660, 0x7a3c30, 0x47586c, 0x66603a]), zz = z - D; if (D) reveal('smooth', x, y, w, h, z, D, o.stone || 0xcfc4b0);
+const door = (x, y, z, w, h, o = {}) => { const D = o.d === undefined ? .2 : o.d, c = o.c || pick2([0x6d4a30, 0x5a4030, 0x915b37, 0x8e5132, 0x764625, 0x955b36]), zz = z - D; if (D) reveal('smooth', x, y, w, h, z, D, o.stone || 0xcfc4b0);
+  if (D && w < 1.6) {
+    // The leaf overlaps all four returns. Only small fittings skip the shadow map.
+    poly('plank',fit(facade.Leaf[0][1],x,y,zz,w,h),c,{g:'v',occlusion:[.76,.76,.94,.94]});
+    thin(()=>{for (const [,faces] of relief) {
+      for(const [role,face] of faces) poly(role==='rim'?'wood':'flat',fit(face,x,y,zz,w,h),inlay[role],{g:'v'});
+    }});
+    return;
+  }
   poly('plank', [[x - w / 2, y, zz + .02], [x + w / 2, y, zz + .02], [x + w / 2, y + h, zz + .02], [x - w / 2, y + h, zz + .02]], c, { g: 'v' }); thin(() => { const two = w > 1.6; [.14, .5, .82].forEach(t => two ? [-1, 1].forEach(s => strap(x + s * w * .27, y + h * t, zz + .035, w * .4, .05 + w * .012)) : strap(x - w * .08, y + h * t, zz + .035, w * .78, .06)); if (two) box('wood', x, y, zz + .04, .09, h, .05, shade(c, .7), { skip: 'btk' }); (two ? [-.1, .1] : [w * .34]).forEach(q => { spin('gold', x + q * (two ? w * .8 : 1), y + h * .47, zz + .06, [[.055, 0], [.055, .04], [.02, .06]], 6, 0xb98a3a); }); }); };
+const strap = (x,y,z,w,h=.05) => box('metal',x,y,z,w,h,.025,IRON,{skip:'bklr'});
 // raised stone frame for a door, with a keystone or a round arch
-const frame = (x, z, w, h, c, o = {}) => { [-1, 1].forEach(s => { let y = 0, i = 0; while (y < h - .05) { const b = Math.min(h - y, i % 2 ? .34 : .5), e = i % 2 ? .3 : .2; box('smooth', x + s * (w / 2 + e / 2), y, z + .03, e, b, .12 + (i % 2) * .02, shade(c, .88 + (i * 7 % 3) * .08), { skip: 'bk' }); y += b; i++; } }); if (o.arch) { const S = 7, q = (t, r) => [x - Math.cos(t) * r, h + Math.sin(t) * r * .5]; for (let i = 0; i < S; i++) { const a = Math.PI * i / S, b = Math.PI * (i + 1) / S, e = i === 3 ? .36 : .27, A = q(a, w / 2), B = q(b, w / 2), E = q(b, w / 2 + e), F = q(a, w / 2 + e), f = z + (i === 3 ? .15 : .1), k = shade(c, .86 + (i % 2) * .14); poly('smooth', [A, B, E, F].map(p => [p[0], p[1], f]).reverse(), k); poly('smooth', [[...F, f], [...E, f], [...E, z], [...F, z]].reverse(), k); poly('smooth', [[...A, f], [...B, f], [...B, z - .1], [...A, z - .1]], k, { k: .5 }); poly('plank', [[...A, z + .015], [A[0], h, z + .015], [B[0], h, z + .015], [...B, z + .015]], 0x4a3a2c, { k: .7, g: 'v' }); } } else { box('smooth', x, h, z + .06, w + .56, .3, .2, c, { skip: 'k' }); box('smooth', x, h - .03, z + .1, .26, .38, .18, shade(c, 1.1), { skip: 'k' }); } };
+const frame = (x, z, w, h, c, o = {}) => { [-1, 1].forEach(s => { let y = 0, i = 0; while (y < h - .05) { const b = Math.min(h - y, i % 2 ? .34 : .5), e = i % 2 ? .3 : .2; box('smooth', x + s * (w / 2 + e / 2), y, z + .03, e, b, .12 + (i % 2) * .02, shade(c, .88 + (i * 7 % 3) * .08), { skip: 'bk' }); y += b; i++; } }); if (o.arch) {
+    poly('wood',[[x-w/2,h-.02,z+.009],[x+w/2,h-.02,z+.009],[x+w/2,h+w*.25,z+.009],[x-w/2,h+w*.25,z+.009]],0x57321f);
+    const S = 7, q = (t, r) => [x - Math.cos(t) * r, h + Math.sin(t) * r * .5]; for (let i = 0; i < S; i++) { const a = Math.PI * i / S, b = Math.PI * (i + 1) / S, e = i === 3 ? .36 : .27, A = q(a, w / 2), B = q(b, w / 2), E = q(b, w / 2 + e), F = q(a, w / 2 + e), f = z + (i === 3 ? .15 : .1), k = shade(c, .86 + (i % 2) * .14); poly('smooth', [A, B, E, F].map(p => [p[0], p[1], f]), k); poly('smooth', [[...F, f], [...E, f], [...E, z], [...F, z]], k);
+      if(i===3) {
+        poly('smooth',[[...A,f],[...F,f],[...F,z],[...A,z]],k);
+        poly('smooth',[[...E,f],[...B,f],[...B,z],[...E,z]],k);
+      }
+       poly('smooth', [[...A, f], [...B, f], [...B, z - .1], [...A, z - .1]].reverse(), k, { k: .5 }); poly('plank', [[...A, z + .015], [A[0], h, z + .015], [B[0], h, z + .015], [...B, z + .015]], 0x4a3a2c, { k: .7, g: 'v' }); } } else { box('smooth', x, h, z + .06, w + .56, .3, .2, c, { skip: 'k' }); box('smooth', x, h - .03, z + .1, .26, .38, .18, shade(c, 1.1), { skip: 'k' }); } };
 /* A pitched roof with its ridge along x. The ridge sags a little, the slopes kick out at the eaves, ridge tiles and rafters show.
    w, d: walls below. y: top of the walls, h: height of the ridge above. g: gable wall [material, colour] */
 const roof = (w, d, y, h, c, g, ov = .5, x = 0, z = 0, o = {}) => {
@@ -246,18 +322,42 @@ const roof = (w, d, y, h, c, g, ov = .5, x = 0, z = 0, o = {}) => {
   const P = (s, i, q) => { const X = i / NX * 2 - 1, r = Math.cos(X * Math.PI / 2); return [x + W * X, y - e + (h + e) * q - (big ? sag * r * q + (q > 0 && q < 1 ? .1 : 0) + off[i] * (.4 + q * .6) : 0), z + s * (Dp + (q ? 0 : wob[i])) * (1 - q)]; }, wasAge = age; age = o.age === undefined ? clamp(r2(.95, .1), 0, 1) : o.age;
   [1, -1].forEach(s => { for (let r = 1; r < rows.length; r++) for (let i = 0; i < NX; i++) { const v = [P(s, i, rows[r - 1]), P(s, i + 1, rows[r - 1]), P(s, i + 1, rows[r]), P(s, i, rows[r])]; poly('tile', s > 0 ? v : v.reverse(), c); } });
   age = 0; [1, -1].forEach(s => { const a = [x - W * s, y - e, z + Dp * s], b = [x + W * s, y - e, z + Dp * s], r = [x + W * s, y + h, z], l = [x - W * s, y + h, z], dn = (p, q) => [p[0], p[1] - q, p[2]]; poly('plank', [a, b, r, l].map(p => dn(p, t + sag)).reverse(), tb, { k: .5, g: 'v' });
-    for (let i = 0; i < NX; i++) { const A = P(s, s > 0 ? i : NX - i, 0), B = P(s, s > 0 ? i + 1 : NX - i - 1, 0); poly('tile', [dn(A, .07), dn(B, .07), B, A], c, { k: .62 }); poly('wood', [dn(a, t + sag), dn(b, t + sag), dn(b, .03), dn(a, .03)].map((p, j) => [i === 0 ? p[0] : p[0], p[1], p[2] - s * .05]), tb, { k: .75 }); break; }
-    for (let i = 1; i < NX; i++) { const A = P(s, s > 0 ? i : NX - i, 0), B = P(s, s > 0 ? i + 1 : NX - i - 1, 0); poly('tile', [dn(A, .07), dn(B, .07), B, A], c, { k: .62 }); }
+    // Join the wavy tile edge to the straight soffit, including both end corners.
+    const edge=i=>P(s,s>0?i:NX-i,0), bottom=i=>dn([lerp(a[0],b[0],i/NX),y-e,a[2]],t+sag);
+    for(let i=0;i<NX;i++){
+      const A=edge(i), B=edge(i+1);
+      poly('tile',[dn(A,.07),dn(B,.07),B,A],c,{k:.72});
+      poly('wood',[bottom(i),bottom(i+1),dn(B,.07),dn(A,.07)],tb,{k:.68});
+    }
+    for(const f of [-1,1]){
+      const i=s>0?NX:0, edgeX=x+s*W;
+      const soffit=q=>[edgeX,y-e+(h+e)*q-t-sag,z+f*Dp*(1-q)];
+
+      // Match each change in pitch to its point on the soffit.
+      for(let j=1;j<rows.length;j++){
+        const u=rows[j-1],v=rows[j],pts=[soffit(u),soffit(v),P(f,i,v),P(f,i,u)];
+
+        poly('wood',s*f>0?pts:pts.reverse(),tb,{k:.65});
+      }
+    }
     // boards along the gable, with a tile edge above them
     const X = x + W * s; [[1, 1], [-1, -1]].forEach(([f]) => { const E = [X, y - e, z + Dp * f], R = [X, y + h, z], q = (p, k, n = 0) => [p[0] + s * n, p[1] + k, p[2]], v = [q(E, -.24 - sag * .4, .03), q(R, -.24, .03), q(R, -.02, .03), q(E, -.02, .03)], u = [q(E, -.02, .05), q(R, -.02, .05), q(R, .07, .05), q(E, .07, .05)], k = [q(E, -.24 - sag * .4, .03), q(E, -.24 - sag * .4, -.05), q(R, -.24, -.05), q(R, -.24, .03)], fl = f * s > 0; poly('wood', fl ? v : v.reverse(), tb); poly('tile', fl ? u : u.reverse(), c, { k: .8 }); poly('wood', fl ? k.reverse() : k, tb, { k: .5 }); }); });
   if (big) { const n = Math.max(4, Math.round(2 * W / .78)); for (let i = 0; i < n; i++) { const X0 = x - W + 2 * W * i / n - .03, X1 = x - W + 2 * W * (i + 1) / n, X = i / n * 2 - 1, r = Math.cos(X * Math.PI / 2), yy = y + h - sag * r + .02 + (i % 2) * .015, k = r2(1.05, .72); [1, -1].forEach(s => { const v = [[X0, yy - .15, z + s * .17], [X1, yy - .17, z + s * .16], [X1, yy + .05, z + s * .05], [X0, yy + .08, z + s * .05]]; poly('flat', s > 0 ? v : v.reverse(), shade(c, .62), { k }); }); poly('flat', [[X0, yy + .08, z + .05], [X1, yy + .05, z + .05], [X1, yy + .05, z - .05], [X0, yy + .08, z - .05]], shade(c, .7), { k }); }
     thin(() => { const m = Math.round(w / 1.05), sl = h / (d / 2); [1, -1].forEach(s => { for (let i = 0; i <= m; i++) { const X = x - w / 2 + w * i / m, a = [X, y - .27 - sag * .5 + .06, z + s * (d / 2 - .02)], b = [X, y - e - .2 - sag * .3, z + s * (Dp - .09)], q = .055, v = [[a[0] - q, a[1], a[2]], [b[0] - q, b[1], b[2]], [b[0] + q, b[1], b[2]], [a[0] + q, a[1], a[2]]], H = .13; poly('wood', s > 0 ? v : v.reverse(), tb, { k: .55 }); [-1, 1].forEach(u => { const X2 = X + u * q, z1 = [X2, a[1], a[2]], z2 = [X2, b[1], b[2]], l = [z1, z2, [X2, b[1] + H, b[2]], [X2, a[1] + H, a[2]]]; poly('wood', u * s > 0 ? l.reverse() : l, tb, { k: .7 }); }); poly('wood', (s > 0 ? [[X - q, b[1], b[2]], [X + q, b[1], b[2]], [X + q, b[1] + H, b[2]], [X - q, b[1] + H, b[2]]] : [[X + q, b[1], b[2]], [X - q, b[1], b[2]], [X - q, b[1] + H, b[2]], [X + q, b[1] + H, b[2]]]), tb); } }); }); }
+  if(g) {
+    const X=w/2-.01,Z=d/2-.01,Y=y-.06;
+    poly('wood',[[x-X,Y,z+Z],[x+X,Y,z+Z],[x+X,Y,z-Z],[x-X,Y,z-Z]],tb,{k:.54});
+  }
   age = wasAge; if (g) [1, -1].forEach(s => { const X = x + s * w / 2, v = [[X, y, z + d / 2], [X, y, z - d / 2], [X, y + h, z]]; under(spot(0, y + h * .8, 0)[1], () => poly(g[0], s > 0 ? v : v.reverse(), g[1])); });
 };
 const hip = (m, w, d, y, h, c, ov = .4, rx = 0) => { const W = w / 2 + ov, Q = d / 2 + ov, r = Math.max(0, rx); [[[-W, Q], [W, Q], [r, 0], [-r, 0]], [[W, -Q], [-W, -Q], [-r, 0], [r, 0]]].forEach(v => poly(m, v.map((p, i) => [p[0], i < 2 ? y : y + h, p[1]]), c)); [[[W, Q], [W, -Q], [r, 0]], [[-W, -Q], [-W, Q], [-r, 0]]].forEach(v => poly(m, v.map((p, i) => [p[0], i < 2 ? y : y + h, p[1]]), c)); };
 // blocks of dressed stone at a corner: sx, sz which corner, x, z where it is. Long and short in turn
 const quoins = (x, z, sx, sz, y0, y1, c) => { let y = y0, i = 0; while (y < y1 - .12) { const h = Math.min(y1 - y, r2(.56, .4)), a = i % 2 ? .58 : .34, b = i % 2 ? .34 : .58; box('smooth', x - sx * (a / 2 - .035), y, z - sz * (b / 2 - .035), a, h - .015, b, shade(c, r2(1.08, .82)), { skip: (sx > 0 ? 'l' : 'r') + (sz > 0 ? 'k' : 'f') }); y += h; i++; } };
-const TIMBER = [0x4c3626, 0x5c4330, 0x3c2e24, 0x6a523c, 0x54483c], LIME = [0xe9dfc8, 0xe4cfa0, 0xefe9dc, 0xdcb98e, 0xd8c2b0, 0xcfd2c4, 0xe0a987, 0xd9cdb8, 0xc9c4b6, 0xe6d6b0], DOORS = [0x6d4a30, 0x4f6660, 0x7a3c30, 0x47586c, 0x66603a, 0x5a4030], CLAY = [0xb85a38, 0xa84e32, 0xc46844, 0x96503a, 0x8c5c48, 0xb0664a], SLATE = [0x6c6a70, 0x5f6670, 0x74706c, 0x66706a];
+const TIMBER = [0x593724,0x674029,0x482d24,0x774528,0x503226],
+ LIME = [0xffecc7,0xffdc98,0xfff5dc,0xf5b485,0xffd0af,0xc8e1dc,0xfca487,0xffe6bc,0xd4def0,0xffdbab],
+ DOORS = [0x9a6037,0xac7245,0x945330,0x815032,0xb87c48,0x865431],
+ CLAY = [0xc55232,0xab4232,0xdf7540,0xad473a,0xac5640,0xd1713e],
+ SLATE = [0x465875,0x387275,0x55577b,0x456566];
 let hN = 0, lastL = [], lastR = [];
 /* A town house. Front is +z. The plan (sizes, windows, doors) is thrown with the city's dice, the looks with r2, and no house takes the colours of the one before it. */
 const house = (w, d, o = {}) => {
@@ -267,18 +367,33 @@ const house = (w, d, o = {}) => {
   const gable = o.gable === undefined ? rnd() < .45 && w < 8.4 : o.gable, dorm = !gable && rnd() < .75, chS = rnd() < .5 ? -1 : 1, s0 = (seed ^ 0x5f3759) % 2147483646 + 1, M = mtx.clone(), e = M.elements;
   // built only once every house has its place, so that no work goes into walls that a neighbour hides
   later.push(() => { const was = mtx; mtx = M; sd2 = s0; for (let i = 0; i < 3; i++) r2(); u0 = uu; const hid = s => [-.3, .3].every(q => { const X = s * (w / 2 + .7), Z = q * d, x = e[0] * X + e[8] * Z + e[12], z = e[2] * X + e[10] * Z + e[14]; return used.some(u => { const a = x - u.x, b = z - u.z; return Math.abs(a * u.c - b * u.s) < u.hw && Math.abs(a * u.s + b * u.c) < u.hd; }); }), hide = [0, side && !hid(1) ? 0 : 1, 0, side && !hid(-1) ? 0 : 1];
-  const other = (l, last, n) => { let c = pick2(l); for (let k = 0; k < 6 && last.includes(c); k++) c = pick2(l); last.push(c); if (last.length > n) last.shift(); return c; }, wc = o.wall || other(LIME, lastL, 3), rc = o.roof || other(r2() < .74 ? CLAY : SLATE, lastR, 2), tb = pick2(TIMBER), j = st ? 0 : .32, sh = r2() < .62 ? pick2([0x5f7a68, 0x7a3a2e, 0x47607a, 0x7a6a42, 0x5a4634, 0x8a8478]) : 0;
-  const face = st ? pick2(['ashlar', 'rubble', 'plaster', 'rubble']) : 'plaster', low = o.shop ? 'ashlar' : st ? face : pick2(['rubble', 'rubble', 'ashlar', 'plaster']), stone = pick2([0xcfc3ae, 0xbfb5a4, 0xd4c8b2, 0xb8b4aa, 0xc9b392]), trim = pick2([0xe0d6c2, 0xd2c8b6, 0xc8c2b6]), col = m => m === 'plaster' ? wc : stone, rot = clamp(r2(1.1, -.35), 0, .75), pat = Math.floor(r2(4)), quo = face !== 'ashlar' || low !== 'ashlar', deep = .24, sashC = pick2([0x4a3524, 0x5a4230, 0xb0a898, 0x3d4a48]);
+  const other = (l, last, n) => { let c = pick2(l); for (let k = 0; k < 6 && last.includes(c); k++) c = pick2(l); last.push(c); if (last.length > n) last.shift(); return c; }, wc = o.wall || other(LIME, lastL, 3), rc = o.roof || other(r2() < .74 ? CLAY : SLATE, lastR, 2), tb = pick2(TIMBER), j = st ? 0 : .32, sh = r2() < .62 ? pick2([0x308d83, 0xb84d49, 0x386398, 0xae6439, 0x693e54, 0x498695]) : 0;
+  const face = st ? pick2(['ashlar', 'rubble', 'plaster', 'rubble']) : 'plaster', low = o.shop ? 'ashlar' : st ? face : pick2(['rubble', 'rubble', 'ashlar', 'plaster']), stone = pick2([0xe4c197, 0xd1ae94, 0xefd2ad, 0xc2b7a9, 0xdeb18d]), trim = pick2([0xffedcd, 0xffdbad, 0xf7e2c6]), col = m => m === 'plaster' ? wc : stone, rot = clamp(r2(1.1, -.35), 0, .75), pat = Math.floor(r2(4)), quo = face !== 'ashlar' || low !== 'ashlar', deep = .24, sashC = pick2([0x4a3524, 0x5a4230, 0xb0a898, 0x3d4a48]);
   const wall = (m, W, y0, y1, holes, k, z = 0) => { age = m === 'plaster' ? rot : 0; wallP(m, -W / 2, W / 2, y0, y1, z, holes, col(m), k); age = 0; }, sides = (W, Q, f) => { for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, off = k % 2 ? W / 2 : Q / 2; at(Math.sin(a) * off, 0, Math.cos(a) * off, a, () => f(k, k % 2 ? Q : W)); } };
   // foot of the wall: a plinth that leans out
-  box('rubble', 0, -.4, 0, w + .2, .95, d + .2, 0xa79c8c, { skip: 'b', in: .06 });
+
   let y = g; const p = w / n, H = []; cap = spot(0, y - .1, 0)[1];
   const arched = r2() < .42, dw = r2(1.16, 1), dh = arched ? 1.95 : 2.1; for (let i = 0; i < n; i++) if (!o.shop) H.push(i === dn ? { x: -w / 2 + p * (i + .5), y: 0, w: dw, h: dh, door: 1 } : { x: -w / 2 + p * (i + .5), y: 1, w: 1.05, h: 1.25 });
   if (o.shop) H.push({ x: w * .34, y: 0, w: 1.25, h: 2.4, door: 1 });
+  const entry = H.find(q=>q.door);
+  // The plinth wraps three walls, with two short lengths either side of the threshold.
+  sides(w,d,(k,L)=>{
+    const spans=k?[[-L/2-.09,L/2+.09]]:[[-L/2-.09,entry.x-entry.w/2],[entry.x+entry.w/2,L/2+.09]];
+    for(const [a,b] of spans){
+      const A=a< -L/2?a+.05:a,B=b>L/2?b-.05:b;
+      poly('rubble',[[a,-.4,.09],[b,-.4,.09],[B,.55,.04],[A,.55,.04]],0xb9a498,{ao:1});
+      poly('smooth',[[A,.55,.04],[B,.55,.04],[B,.55,-.02],[A,.55,-.02]],trim);
+      if(!k){
+        const right=a> -L/2, u=right?a:b;
+        const v=[[u,-.4,.09],[u,-.4,0],[u,.55,0],[u,.55,.04]];
+        poly('smooth',right?v.reverse():v,trim);
+      }
+    }
+  });
   sides(w, d, (k, W) => { const hs = k === 0 ? H : k % 2 && !hide[k] && sw[k === 3 ? 0 : 1] !== null ? [{ x: sw[k === 3 ? 0 : 1], y: 1.05, w: .9, h: 1.1 }] : []; wall(low, W, 0, g, hs, { ao: 1 }); if (k) hs.forEach(h => win(1, h.x, h.y, 0, h.w, h.h, { d: deep, stone: low !== 'plaster' || st, c: trim, in: low, inc: col(low), sash: sashC, arch: low === 'rubble' })); });
   at(0, 0, d / 2, 0, () => {
     if (o.shop) { // open shop front: a wide counter window and a door, between timber posts under a carved board
-      const X = -w * .12, ww = w * .56, dk = shade(tb, .9); door(w * .34, .05, 0, 1.25, 2.35, { d: .22, c: pick2(DOORS) }); frame(w * .34, 0, 1.25, 2.4, trim); card(1, X - ww / 4, 1.05, .03, ww / 2 - .06, 1.45, 1); card(1, X + ww / 4, 1.05, .03, ww / 2 - .06, 1.45, 1); [-1, 0, 1].forEach(s => box('wood', X + s * (ww / 2 - .02), 0, .06, .16, 2.55, .16, dk, { skip: 'bk' })); box('wood', X, 2.5, .1, ww + .5, .34, .26, dk, { skip: 'k' }); box('wood', X, 2.82, .14, ww + .62, .08, .36, dk, { skip: 'k' });
+      const X = -w * .12, ww = w * .56, dk = shade(tb, .9); door(w * .34, 0, 0, 1.25, 2.4, { d: .22, c: pick2(DOORS) }); frame(w * .34, 0, 1.25, 2.4, trim); card(1, X - ww / 4, 1.05, .03, ww / 2 - .06, 1.45, 1); card(1, X + ww / 4, 1.05, .03, ww / 2 - .06, 1.45, 1); [-1, 0, 1].forEach(s => box('wood', X + s * (ww / 2 - .02), 0, .06, .16, 2.55, .16, dk, { skip: 'bk' })); box('wood', X, 2.5, .1, ww + .5, .34, .26, dk, { skip: 'k' }); box('wood', X, 2.82, .14, ww + .62, .08, .36, dk, { skip: 'k' });
       box('plank', X, 0, .25, ww, .9, .5, 0x74502f, { g: 'v' }); box('wood', X, 0, .27, ww + .06, .14, .54, dk); box('plank', X, .9, .3, ww + .06, .1, .74, 0x8a5f3e, { skip: '', g: 'h' }); box('smooth', w * .34, 0, .35, 1.7, .14, .7, 0xbfb5a4); }
     else H.forEach(h => { if (!h.door) return win(1, h.x, h.y, 0, h.w, h.h, { d: deep, stone: low !== 'plaster' || st, c: trim, in: low, inc: col(low), sash: sashC, arch: low === 'rubble', shut: st || low === 'plaster' ? sh : 0 }); const x = h.x; door(x, 0, 0, h.w, h.h, { d: .2, c: pick2(DOORS), stone: trim }); frame(x, 0, h.w, h.h, trim, { arch: arched }); box('smooth', x, 0, .32, h.w + .5, .15, .64, 0xbdb3a2, { skip: 'bk' }); if (r2() < .3) box('smooth', x, 0, .2, h.w + .2, .29, .4, 0xc7bdab, { skip: 'bk' });
       if (!arched && r2() < .3) { box('plank', x, h.h + .42, .42, h.w + .7, .06, .84, tb, { skip: '', in: 0 }); [-1, 1].forEach(s => thin(() => beam3([x + s * (h.w / 2 + .22), h.h - .1, .02], [x + s * (h.w / 2 + .22), h.h + .42, .6], .09, 'wood', tb))); }
@@ -298,7 +413,9 @@ const house = (w, d, o = {}) => {
     y += fh; }
   const Q = d + j * 2 * (fl - 1), W = w + (st ? 0 : j), rh = gable ? W * r2(.68, .5) : Q * r2(.56, .43), gw = [face, col(face)]; cap = 1e3;
   if (gable) at(0, 0, 0, Math.PI / 2, () => { roof(Q, W, y, rh, rc, gw, .55, 0, 0, { tb }); [1, -1].forEach(s => at(s * Q / 2, 0, 0, s * Math.PI / 2, () => { if (!st) { beam(-W / 2 + .1, y + .1, W / 2 - .1, y + .1, 0, .22, tb, .12); beam(0, y + (s > 0 ? 1.8 : .1), 0, y + rh - .35, 0, .18, tb); const q = r2() < .5; [-1, 1].forEach(e => { beam(e * W / 4, y + .1, q ? e * W / 4 : e * .3, y + (q ? rh * .48 : rh * .62), 0, .15, tb); beam(e * W * .38, y + .12, e * W * .27, y + rh * .4, 0, .12, tb, .07); }); beam(-W * .23, y + rh * .5, W * .23, y + rh * .5, 0, .14, tb, .07); } if (s > 0) win(st ? 1 : 0, 0, y + .5, 0, .95, 1.15, { stone: st, c: st ? trim : tb, sash: sashC }); })); if (r2() < .3) at(Q / 2 + .5, y + rh - .5, 0, Math.PI / 2, () => { box('wood', 0, 0, 0, .14, .16, 1.1, tb, { skip: '' }); }); });
-  else { roof(W, Q, y, rh, rc, gw, .55, 0, 0, { tb }); const k = w > 7 ? 2 : 1; if (dorm) { const zD = Q / 2 - .75, one = r2() < .5; for (let i = 0; i < k; i++) { const x = k === 1 ? 0 : (i ? 1 : -1) * W * .24, dz = Q * .3, by = y + rh * .18; at(x, by, dz, 0, () => { wallP(face, -.75, .75, -.4, 1.3, .75, [{ x: 0, y: .1, w: .8, h: .95 }], col(face)); [-1, 1].forEach(s => at(s * .75, 0, 0, s * Math.PI / 2, () => wallP(face, -.75, .75, -.4, 1.3, 0, [], col(face)))); win(0, 0, .1, .75, .8, .95, { d: .1, c: tb, sash: sashC }); [-1, 1].forEach(s => box('wood', s * .68, -.2, .76, .13, 1.5, .1, tb, { skip: 'bk' })); at(0, 0, -.5, Math.PI / 2, () => roof(2.6, 1.5, 1.25, one ? .95 : .7, rc, [face, col(face)], .22, 0, 0, { plain: 1, tb })); }); } } }
+  else { roof(W, Q, y, rh, rc, gw, .55, 0, 0, { tb }); const k = w > 7 ? 2 : 1; if (dorm) { const zD = Q / 2 - .75, one = r2() < .5; for (let i = 0; i < k; i++) { const x = k === 1 ? 0 : (i ? 1 : -1) * W * .24, dz = Q * .3, by = y + rh * .18; at(x, by, dz, 0, () => { wallP(face, -.75, .75, -.4, 1.3, .75, [{ x: 0, y: .1, w: .8, h: .95 }], col(face)); [-1, 1].forEach(s => at(s * .75, 0, 0, s * Math.PI / 2, () => wallP(face, -.75, .75, -.4, 1.3, 0, [], col(face)))); at(0,0,-.75,Math.PI,()=>wallP(face,-.75,.75,-.4,1.3,0,[],col(face)));
+    poly('wood',[[-.75,-.4,-.75],[.75,-.4,-.75],[.75,-.4,.75],[-.75,-.4,.75]],tb);
+    win(0, 0, .1, .75, .8, .95, { d: .1, c: tb, sash: sashC }); [-1, 1].forEach(s => box('wood', s * .68, -.2, .76, .13, 1.5, .1, tb, { skip: 'bk' })); at(0, 0, -.5, Math.PI / 2, () => roof(2.6, 1.5, 1.25, one ? .95 : .7, rc, [face, col(face)], .22, 0, 0, { plain: 1, tb })); }); } } }
   chimney(chS * W * .3, y + rh * .3, -Q * .16, rh * .7 + r2(1.3, .7)); if (r2() < .25) chimney(W * r2(.1, -.1), y + rh * .3, -Q * .2, rh * .7 + r2(1, .5)); solid(0, 0, w + .1, d + .1, y + rh * .6);
   if (st && r2() < .5) thin(() => { const s = r2() < .5 ? 1 : -1; pole('metal', s * (w / 2 - .12), .2, d / 2 + .1, .05, y - .4, 0x4c5250, .05, 6); });
   if (!o.shop) yard(w, d, H, y, st); fronts.push(spot(0, y, d / 2 + j).concat(mtx.elements[8], mtx.elements[10], w)); u0 = 0; mtx = was; });
@@ -309,7 +426,10 @@ const cone = (x, y, z, r, h, c, seg = 16) => { spin('tile', x, y, z, [[r * 1.14,
 // battlements: every merlon has a sloped cap stone, and here and there one has lost its top
 const merlon = (m, x, y, z, w, h, t, c) => { if (m === 'ashlar' && r2() < .15) { const k = r2(.7, .3); box(m, x, y, z, w, h * k, t, c, { in: .05 }); box(m, x + r2(.12, -.12), y + h * k, z, w * .5, h * r2(.22, .1), t * .8, c, { in: .08 }); return; } box(m, x, y, z, w, h - .14, t, c); box('smooth', x, y + h - .14, z, w + .12, .17, t + .14, shade(c, 1.1), { in: .07 }); };
 const crenel = (x0, x1, y, z, c, w = .9, h = .85, t = .55, m = 'ashlar') => { const n = Math.max(1, Math.round((x1 - x0) / (w * 1.9))), p = (x1 - x0) / n; for (let i = 0; i < n; i++) merlon(m, x0 + p * (i + .5), y, z, p * .54, h, t, c); };
-const crown = (x, y, z, r, n, c, h = .9, m = 'ashlar') => { for (let i = 0; i < n; i++) at(x, y, z, i / n * TAU, () => merlon(m, 0, 0, r - .25, TAU * r / n * .54, h, .5, c)); };
+const crown = (x, y, z, r, n, c, h = .9, m = 'ashlar', segments = 14) => {
+  const lid=Array.from({length:segments},(_,i)=>[x+r*Math.sin(i*TAU/segments),y,z+r*Math.cos(i*TAU/segments)]);
+  poly(m,lid,c,{k:.68});
+  for (let i = 0; i < n; i++) at(x, y, z, i / n * TAU, () => merlon(m, 0, 0, r - .25, TAU * r / n * .54, h, .5, c)); };
 // arrow slit: a splayed stone frame around a dark gap, on a wall facing +z at z
 const slit = (x, y, z, h = 1.5, c = 0xc4b498) => { const O = [[-.34, -.12], [.34, -.12], [.34, h + .12], [-.34, h + .12]], I = [[-.07, .1], [.07, .1], [.07, h - .1], [-.07, h - .1]], F = z + .12, B = z + .015, p = (q, e) => [x + q[0], y + q[1], e]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, k = i === 2 ? .45 : i === 0 ? 1 : .7; poly('smooth', [p(O[i], F), p(O[j], F), p(I[j], B), p(I[i], B)], c, { k }); poly('smooth', [p(O[j], F), p(O[i], F), p(O[i], z - .02), p(O[j], z - .02)], c); } poly('flat', I.map(q => p(q, B)), 0x0c0b0b); };
 const flag = (x, y, z, w, h, c = BANNER) => { const v = (a, b, e = 0) => [x + a, y + b, z + e]; poly('cloth', [v(-w / 2, -h), v(0, -h - w * .5), v(w / 2, -h), v(w / 2, 0), v(-w / 2, 0)], c); poly('cloth', [v(-w * .4, -h * .1, .02), v(-w * .4, -h * .97, .02), v(-w * .33, -h * .97, .02), v(-w * .33, -h * .1, .02)], 0xe8c06a); poly('cloth', [v(w * .33, -h * .1, .02), v(w * .33, -h * .97, .02), v(w * .4, -h * .97, .02), v(w * .4, -h * .1, .02)], 0xe8c06a);
@@ -408,7 +528,7 @@ const greatSpire = () => at(0, 0, -170, 0, () => { // the pillar that holds up t
 
 /* ---------- Walls, towers, gates ---------- */
 const TAN = 0xd2c3a8;
-const wallTower = (r, h, o = {}) => { const w0 = cap, g0 = age; cap = h - 2; age = .16; spin('ashlar', 0, 0, 0, [[r * 1.16, 0], [r * 1.05, 2.4], [r, 2.8], [r, h - 2.4], [r * 1.2, h - 1], [r * 1.2, h]], 22, TAN, { ao: 1 }); spin('smooth', 0, h * .52, 0, [[r, 0], [r + .16, .1], [r + .16, .4], [r, .5]], 22, TRIM); for (let i = 0; i < 14; i++) at(0, h - 2.3, 0, i / 14 * TAU, () => box('smooth', 0, 0, r * 1.05, .34, 1.2, .5, TRIM, { skip: '' })); crown(0, h, 0, r * 1.2, 14, TAN, 1); [.2, .8].forEach(q => spin('smooth', 0, h * q, 0, [[r, 0], [r + .1, .06], [r + .1, .2], [r, .28]], 22, 0xc9b896)); for (let i = 0; i < 6; i++) at(0, 0, 0, (i + .5) / 6 * TAU, () => [h * .3, h * .64].forEach(y => slit(0, y, r * .985, 1.7))); cap = w0; age = g0; if (o.cone !== 0) { spin('ashlar', 0, h, 0, [[r * .82, 0], [r * .82, 2.6]], 18, TAN); for (let i = 0; i < 6; i++) at(0, h, 0, i / 6 * TAU, () => card(2, 0, .7, r * .82 + .04, .8, 1.5)); cone(0, h + 2.7, 0, r * .92, r * 2.3, RED, 20); } pillar(0, 0, r * 1.12, h); };
+const wallTower = (r, h, o = {}) => { const w0 = cap, g0 = age; cap = h - 2; age = .16; spin('ashlar', 0, 0, 0, [[r * 1.16, 0], [r * 1.05, 2.4], [r, 2.8], [r, h - 2.4], [r * 1.2, h - 1], [r * 1.2, h]], 22, TAN, { ao: 1 }); spin('smooth', 0, h * .52, 0, [[r, 0], [r + .16, .1], [r + .16, .4], [r, .5]], 22, TRIM); for (let i = 0; i < 14; i++) at(0, h - 2.3, 0, i / 14 * TAU, () => box('smooth', 0, 0, r * 1.05, .34, 1.2, .5, TRIM, { skip: '' })); crown(0, h, 0, r * 1.2, 14, TAN, 1, 'ashlar', 22); [.2, .8].forEach(q => spin('smooth', 0, h * q, 0, [[r, 0], [r + .1, .06], [r + .1, .2], [r, .28]], 22, 0xc9b896)); for (let i = 0; i < 6; i++) at(0, 0, 0, (i + .5) / 6 * TAU, () => [h * .3, h * .64].forEach(y => slit(0, y, r * .985, 1.7))); cap = w0; age = g0; if (o.cone !== 0) { spin('ashlar', 0, h, 0, [[r * .82, 0], [r * .82, 2.6]], 18, TAN); for (let i = 0; i < 6; i++) at(0, h, 0, i / 6 * TAU, () => card(2, 0, .7, r * .82 + .04, .8, 1.5)); cone(0, h + 2.7, 0, r * .92, r * 2.3, RED, 20); } pillar(0, 0, r * 1.12, h); };
 const cityWall = () => {
   const n = 48, H = 13, R0 = WALL, step = TAU / n, L = 2 * (R0 + 2) * Math.tan(step / 2) + .1; for (let i = 0; i < n; i++) { const a = i * step; if (i === 0) continue; const gate = i % 12 === 0;
     at(Math.sin(a) * R0, 0, Math.cos(a) * R0, a, () => { u0 = i * .37; cap = H - .5; age = .22; box('ashlar', 0, 0, 0, L, H, 4, TAN, { skip: 'b', ao: 1 }); [1, -1].forEach(s => at(0, 0, 0, s > 0 ? 0 : Math.PI, () => { if (gate && s < 0) return; box('smooth', 0, H * .56, 2.02, L, .26, .16, 0xc9b896, { skip: 'klr', in: .04 }); [-L / 2 + 1.1, 0, L / 2 - 1.1].forEach(x => slit(x, 4.2, 2, 1.6)); if (r2() < .3) ivy(r2(L * .3, -L * .3), s > 0 ? 2.76 : 2.02, r2(4, 2.2), r2(8, 3.5)); for (let k = 0; k < 7; k++) weeds(r2(L / 2, -L / 2), s > 0 ? 2.85 : 2.1, r2(.9, .5), r2(.6, .25)); })); box('ashlar', 0, -3, 2.3, L, 4.6, .9, 0xc4b498, { in: .1 }); box('smooth', 0, 1.6, 2.24, L, .16, .84, 0xcdbd9e, { skip: 'klrb', in: .1 }); box('ashlar', 0, 0, -2.06, L, .9, .3, 0xb9a98c, { in: .05, skip: 'bf' }); box('smooth', 0, H - .5, 0, L, .5, 4.5, TRIM, { skip: 'b' }); crenel(-L / 2, L / 2, H, 2, TAN, 1.05, 1.15, .5); crenel(-L / 2, L / 2, H, -2, TAN, 1.05, .8, .4); solid(0, 0, L, 4.4, H + 1);
@@ -428,7 +548,11 @@ const gateEnd = 0, gateFace = () => { at(0, 0, -2.05, Math.PI, () => { box('ashl
 /* ---------- Market ---------- */
 const FRUIT = [0xd8432f, 0xe8902e, 0x8fb53a, 0xe8c83a, 0x9a4a78];
 const crate = (x, y, z, s, c, ry = 0) => at(x, y, z, ry, () => { box('plank', 0, 0, 0, s, s * .55, s, 0x94683f, { g: 'h' }); if (c) for (let i = 0; i < 9; i++) spin('flat', (i % 3 - 1) * s * .27, s * .5, (Math.floor(i / 3) - 1) * s * .27, [[.07 * s, 0], [.13 * s, .05 * s], [.14 * s, .12 * s], [.1 * s, .21 * s], [.03 * s, .25 * s], [.001, .25 * s]], 8, c, { soft: 1 }); });
-const barrel = (x, y, z, s = 1) => { spin('plank', x, y, z, [[.28 * s, 0], [.355 * s, .32 * s], [.355 * s, .58 * s], [.28 * s, .9 * s], [.25 * s, .86 * s], [.001, .86 * s]], 11, 0x8a5f3a, {}); [.16, .68].forEach(q => spin('metal', x, y + q * s, z, [[.335 * s, 0], [.345 * s, .08 * s]], 12, IRON)); };
+const barrel = (x, y, z, s = 1) => {
+  spin('plank',x,y,z,[[.28*s,0],[.355*s,.34*s],[.354*s,.56*s],[.28*s,.9*s],[.25*s,.86*s],[0,.86*s]],10,0xb46a38);
+  for(const [h,r0,r1] of [[.16,.326,.345],[.66,.345,.326]])
+    spin('flat',x,y+h*s,z,[[r0*s,0],[r1*s,.08*s]],10,0x434042);
+};
 const sack = (x, y, z, c = 0xcdb68c) => spin('cloth', x, y, z, [[.26, 0], [.36, .2], [.3, .5], [.14, .66], [.18, .74]], 10, c, { soft: 1 });
 const sword = (x, y, z, rx, c = 0xcfd8e2) => at(x, y, z, rx, () => { poly('metal', [[-.05, .32, 0], [.05, .32, 0], [.04, 1.2, 0], [0, 1.34, 0], [-.04, 1.2, 0]], c); poly('metal', [[.05, .32, -.01], [-.05, .32, -.01], [-.04, 1.2, -.01], [0, 1.34, -.01], [.04, 1.2, -.01]], c); box('gold', 0, .26, 0, .3, .06, .07, GOLD, { skip: '' }); box('wood', 0, .04, 0, .05, .22, .05, 0x5a2f22, { skip: '' }); });
 const shield = (x, y, z, c) => { const o = [[0, -.42], [.3, -.1], [.32, .34], [0, .42], [-.32, .34], [-.3, -.1]]; poly('metal', o.map(p => [x + p[0] * 1.12, y + p[1] * 1.12, z]), 0xb9c2cc); poly('cloth', o.map(p => [x + p[0], y + p[1], z + .03]), c); poly('gold', [[x - .05, y - .3, z + .05], [x + .05, y - .3, z + .05], [x + .05, y + .32, z + .05], [x - .05, y + .32, z + .05]], GOLD); };
@@ -641,25 +765,37 @@ const live = (dt, P) => {
 };
 
 /* ---------- Day and night ---------- */
-let tod = .37, DAY = 900, night = 0, lights = [], glowM = null, pools = null, stars = null, hands = [], cloudM = null, waterM = null, jetM = null, clockM = null, roseM = null; const dir = { x: .5, y: .45, z: .35 };
+let tod = .68, DAY = 900, night = 0, lights = [], glowM = null, pools = null, stars = null, hands = [], cloudM = null, waterM = null, jetM = null, clockM = null, roseM = null; const dir = { x: .5, y: .45, z: .35 };
 const KEYS = [ // time, sky top, sky low, fog, sun colour, sun strength, sky light, sky light strength
-  [0, 0x081336, 0x24386c, 0x15213f, 0x9fbcff, .34, 0x7f97d8, .34], [.2, 0x0a1740, 0x2a407a, 0x18264a, 0x9fbcff, .34, 0x7f97d8, .34], [.26, 0x4a76b8, 0xffc39a, 0xd8b8b0, 0xffc090, .7, 0xc8cbe8, .36], [.34, 0x2f7fd6, 0xcfe9f6, 0xbfdcec, 0xffeed2, .98, 0xe6ecf4, .62], [.66, 0x2f7fd6, 0xcfe6f2, 0xbfd8ea, 0xfff0d2, .98, 0xe6ecf4, .62], [.76, 0x4a6ab0, 0xffb07a, 0xe0ac98, 0xffb070, .85, 0xd0c0d8, .36], [.82, 0x1d2c66, 0xb8708a, 0x6a5a86, 0xc09ac0, .4, 0x9a90c8, .34], [.87, 0x081336, 0x24386c, 0x15213f, 0x9fbcff, .34, 0x7f97d8, .34], [1, 0x081336, 0x24386c, 0x15213f, 0x9fbcff, .34, 0x7f97d8, .34]];
+  [0, 0x081336, 0x24386c, 0x15213f, 0x9fbcff, .34, 0x7f97d8, .34], [.2, 0x0a1740, 0x2a407a, 0x18264a, 0x9fbcff, .34, 0x7f97d8, .34], [.26, 0x4a76b8, 0xffc39a, 0xd8b8b0, 0xffc090, .7, 0xc8cbe8, .36], [.34, 0x2f7fd6, 0xcfe9f6, 0xbfdcec, 0xffeed2, .98, 0xe6ecf4, .62], [.66, 0x538dcc, 0xffe3be, 0xdcc6ae, 0xffd89d, .98, 0xe6ecf4, .62], [.76, 0x785784, 0xffa55f, 0xd99e86, 0xffa357, .85, 0xd0c0d8, .36], [.82, 0x1d2c66, 0xb8708a, 0x6a5a86, 0xc09ac0, .4, 0x9a90c8, .34], [.87, 0x081336, 0x24386c, 0x15213f, 0x9fbcff, .34, 0x7f97d8, .34], [1, 0x081336, 0x24386c, 0x15213f, 0x9fbcff, .34, 0x7f97d8, .34]];
 const KEYS2 = [ // the same hours for the deeper light of atmos.js
-  [0, 0x070d26, 0x1a2a54, 0x15213f, 0x9fbcff, .36, 0x6078cc, .24], [.2, 0x0a1230, 0x22325e, 0x18264a, 0x9fbcff, .36, 0x6078cc, .24], [.245, 0x2c4a86, 0xe09a80, 0xd8b8b0, 0xff9c6a, .75, 0x98a0d4, .34], [.29, 0x2e62ae, 0xf0c8a4, 0xd8b8b0, 0xffbe84, 1.7, 0xa4b4e4, .40], [.38, 0x2460b8, 0xaed0ea, 0xbfdcec, 0xffeace, 2.0, 0xa4c4f4, .46], [.62, 0x2460b8, 0xb2d0e8, 0xbfd8ea, 0xffeace, 2.0, 0xa4c4f4, .46], [.72, 0x34609e, 0xf0be90, 0xe0ac98, 0xffb878, 1.85, 0xa6b0dc, .42], [.77, 0x2c3f80, 0xe88a62, 0xe0ac98, 0xff8a50, 1.1, 0x9a94cc, .38], [.82, 0x141e4c, 0x7c5480, 0x6a5a86, 0xa890c8, .40, 0x7c80c4, .32], [.87, 0x070d26, 0x1a2a54, 0x15213f, 0x9fbcff, .36, 0x6078cc, .24], [1, 0x070d26, 0x1a2a54, 0x15213f, 0x9fbcff, .36, 0x6078cc, .24]];
+  [0, 0x101732, 0x3a405b, 0x27253d, 0xbccfff, .38, 0x8692cc, .285], [.2, 0x0a1230, 0x22325e, 0x18264a, 0x9fbcff, .36, 0x6078cc, .24], [.245, 0x2c4a86, 0xe09a80, 0xd8b8b0, 0xff9c6a, .75, 0x98a0d4, .34], [.29, 0x2e62ae, 0xf0c8a4, 0xd8b8b0, 0xffbe84, 1.7, 0xa4b4e4, .40], [.38, 0x548ccc, 0xffe2b6, 0xecd7c0, 0xffdb9c, 1.98, 0xb9d0f2, .53], [.62, 0x467fc6, 0xffdfb2, 0xecd9c6, 0xffdcaa, 2.05, 0xb2cef0, .54], [.72, 0x745a84, 0xffb36f, 0xe9a478, 0xffb15c, 2.15, 0xc5afc2, .51], [.77, 0x573d6b, 0xff834d, 0xdb8674, 0xff8d44, 1.38, 0xac97bd, .43], [.82, 0x141e4c, 0x7c5480, 0x6a5a86, 0xa890c8, .40, 0x7c80c4, .32], [.87, 0x101732, 0x3a405b, 0x27253d, 0xbccfff, .38, 0x8692cc, .285], [1, 0x101732, 0x3a405b, 0x27253d, 0xbccfff, .38, 0x8692cc, .285]];
 const c1 = () => new T.Color(), mixC = (a, b, t, o) => o.copy(C(a)).lerp(C(b), t);
 const shine = P => {
   const KY = window.ATMOS && ATMOS.on ? KEYS2 : KEYS; let i = 0; while (i < KY.length - 2 && KY[i + 1][0] < tod) i++; const a = KY[i], b = KY[i + 1], t = smooth((tod - a[0]) / (b[0] - a[0])), E = K.env(); night = 1 - smooth((tod - .24) / .07) * (1 - smooth((tod - .73) / .07));
   mixC(a[1], b[1], t, E.sky.a.value); mixC(a[2], b[2], t, E.sky.b.value); mixC(a[3], b[3], t, E.fog.color); mixC(a[4], b[4], t, E.sun.color); E.sun.intensity = lerp(a[5], b[5], t); mixC(a[6], b[6], t, E.hemi.color); E.hemi.intensity = lerp(a[7], b[7], t); E.hemi.groundColor.set(0x9a8a78).multiplyScalar(lerp(1, .5, night)); E.fog.near = 80; E.fog.far = 860;
   if (KY === KEYS2) E.hemi.groundColor.set(0xa08e6c).multiplyScalar(lerp(.8, .3, night));
-  const h = clamp((tod - .25) / .52, 0, 1), dayl = night < .5, az = dayl ? lerp(1.5, -1.1, h) : .5, el = dayl ? .42 + Math.sin(h * Math.PI) * .42 : .8; dir.x = Math.sin(az) * Math.cos(el); dir.y = Math.sin(el); dir.z = Math.cos(az) * Math.cos(el); E.dir(dir, dayl ? 1 - night : night * .25);
-  sk.a.value = E.sky.a.value; sk.b.value = E.sky.b.value; MAT.atlas.emissiveIntensity = night * 2.3; MAT.glow.color.setScalar(lerp(.95, 3.2, night)); clockM.emissiveIntensity = lerp(.12, .9, night); roseM.emissiveIntensity = lerp(.15, 1.3, night); MAT.gold.envMapIntensity = lerp(1.15, .4, night); MAT.metal.envMapIntensity = lerp(.8, .3, night); waterM.envMapIntensity = lerp(.9, .25, night); pools.visible = night > .02; pools.material.opacity = night * .3; if (threads) threads.opacity = lerp(.4, .12, night); stars.material.opacity = night; stars.visible = night > .05 && !(window.ATMOS && ATMOS.on); cloudM.color.set(0xffffff).lerp(E.fog.color, night * .92); cloudM.opacity = lerp(.92, .35, night); cloudM.visible = !(window.ATMOS && ATMOS.on); jetM.opacity = lerp(.42, .2, night);
+  const h = clamp((tod - .25) / .52, 0, 1), dayl = night < .5, az = dayl ? lerp(1.5, -1.1, h) : .5, el = dayl ? .205 + Math.sin(h * Math.PI) * .62 : .8; dir.x = Math.sin(az) * Math.cos(el); dir.y = Math.sin(el); dir.z = Math.cos(az) * Math.cos(el); E.dir(dir, dayl ? 1 - night : night * .25);
+  sk.a.value = E.sky.a.value; sk.b.value = E.sky.b.value; const lampsOn = Math.max(night,.52*smooth((tod-.64)/.095)*(1-smooth((tod-.8)/.1)));
+  MAT.atlas.emissiveIntensity = lampsOn * 2.72; MAT.glow.color.setScalar(lerp(.81, 3.95, lampsOn)); clockM.emissiveIntensity = lerp(.12, .9, night); roseM.emissiveIntensity = lerp(.15, 1.3, night); MAT.gold.envMapIntensity = lerp(1.15, .4, night); MAT.metal.envMapIntensity = lerp(.8, .3, night); waterM.envMapIntensity = lerp(.9, .25, night); pools.visible = night > .02; pools.material.opacity = night * .3; if (threads) threads.opacity = lerp(.4, .12, night); stars.material.opacity = night; stars.visible = night > .05 && !(window.ATMOS && ATMOS.on); cloudM.color.set(0xffffff).lerp(E.fog.color, night * .92); cloudM.opacity = lerp(.92, .35, night); cloudM.visible = !(window.ATMOS && ATMOS.on); jetM.opacity = lerp(.42, .2, night);
 };
 let threads = null, lampT = 0, near4 = [];
+// Only small trim and metalwork are allowed to disappear at a distance.
+const detailTiles = [];
+const detailRange = P => {
+  for (const tile of detailTiles) {
+    const {min,max}=tile.geometry.boundingBox;
+    const dx=Math.max(0,min.x-P.x,P.x-max.x), dz=Math.max(0,min.z-P.z,P.z-max.z);
+    const range=(few?40:62)+(tile.visible?6:0);
+    tile.visible=dx*dx+dz*dz<range*range;
+  }
+};
 const tick = (dt, P, sfx) => {
+  detailRange(P);
   time += dt; tod = (tod + dt / DAY) % 1; shine(P); if (Math.hypot(P.x, P.z) < 235) { live(dt, P); spray(dt, P); if (window.CHATTER && !(window.INDOORS && INDOORS.on)) CHATTER.tick(dt, P, folk, night); } people.visible = Math.hypot(P.x, P.z) < 235; smokeT.value = time; waterM.normalMap.offset.set(time * .02, time * .013); jetM.map.offset.y = time * 1.6; if (backdrop) backdrop.position.set(P.x * .6, 0, 95 + (P.z - 95) * .6);
   const hr = tod * 24; hands.forEach(h => { h[0].rotation.z = -(hr % 12) / 12 * TAU; h[1].rotation.z = -(hr % 1) * TAU; }); { const H = Math.floor(hr); if (lastH >= 0 && H !== lastH && Math.hypot(P.x, P.z) < 130) K.bell(clamp(1.2 - Math.hypot(P.x, P.z) / 130, .1, 1) * (window.INDOORS && INDOORS.on ? .35 : 1), H % 6 === 0 ? 3 : 1); lastH = H; }
   if ((lampT -= dt) < 0) { lampT = .4; const l = lamps.map(q => [q[0], q[1], q[2], 1]).concat(glowSpots).filter(q => Math.hypot(q[0] - P.x, q[2] - P.z) < 34).sort((a, b) => Math.hypot(a[0] - P.x, a[2] - P.z) - Math.hypot(b[0] - P.x, b[2] - P.z)); near4 = l.slice(0, lights.length); }
-  lights.forEach((l, i) => { const q = near4[i], want = q ? night * 1.5 * q[3] * clamp(1.6 - Math.hypot(q[0] - P.x, q[2] - P.z) / 20, 0, 1) : 0; if (q && l.userData.q !== q[0] + q[2]) { if (l.intensity > .02) { l.intensity = Math.max(0, l.intensity - dt * 6); return; } l.position.set(q[0], q[1], q[2]); l.userData.q = q[0] + q[2]; } l.intensity += (want - l.intensity) * Math.min(1, dt * 4); });
+  lights.forEach((l, i) => { const q = near4[i], want = q ? night * 1.8 * q[3] * clamp(1.6 - Math.hypot(q[0] - P.x, q[2] - P.z) / 20, 0, 1) : 0; if (q && l.userData.q !== q[0] + q[2]) { if (l.intensity > .02) { l.intensity = Math.max(0, l.intensity - dt * 6); return; } l.position.set(q[0], q[1], q[2]); l.userData.q = q[0] + q[2]; } l.intensity += (want - l.intensity) * Math.min(1, dt * 4); });
 };
 let lastH = -1, backdrop = null; // backdrop: hills, clouds and stars, which move along with you a little
 
@@ -677,8 +813,8 @@ const materials = () => {
   Object.values(MAT).forEach(m => { m.shadowSide = T.FrontSide === undefined ? null : m.shadowSide; });
 };
 const build = w => {
-  world = w; const t0 = performance.now(); materials(); keepers = []; layout(); const tris = { n: 0 };
-  Object.values(buf).forEach(b => { if (!b.i.length) return; const g = new T.BufferGeometry(), A = (k, a, n, z) => g.setAttribute(k, new T.BufferAttribute(a.slice(0, b.v * n), n, !!z)); A('position', b.p, 3); A('uv', b.u, 2); if (b.a) { A('normal', b.n, 4, 1); A('tn', b.c, 4, 1); A('ax', b.a, 4); } else { A('normal', b.n, 3); A('color', b.c, 3); } g.setIndex(b.v > 65535 ? new T.BufferAttribute(new Uint32Array(b.i), 1) : new T.BufferAttribute(new Uint16Array(b.i), 1)); const m = new T.Mesh(g, MAT[b.m]); m.castShadow = !/glow|atlas|fine|leaf/.test(b.m); m.receiveShadow = b.m !== 'glow'; m.matrixAutoUpdate = false; w.add(m); tris.n += b.i.length / 3; }); buf = {};
+  world = w; detailTiles.length=0; const t0 = performance.now(); materials(); keepers = []; layout(); const tris = { n: 0 };
+  Object.values(buf).forEach(b => { if (!b.i.length) return; const g = new T.BufferGeometry(), A = (k, a, n, z) => g.setAttribute(k, new T.BufferAttribute(a.slice(0, b.v * n), n, !!z)); A('position', b.p, 3); A('uv', b.u, 2); if (b.a) { A('normal', b.n, 4, 1); A('tn', b.c, 4, 1); A('ax', b.a, 4); } else { A('normal', b.n, 3); A('color', b.c, 3); } g.setIndex(b.v > 65535 ? new T.BufferAttribute(new Uint32Array(b.i), 1) : new T.BufferAttribute(new Uint16Array(b.i), 1)); const m = new T.Mesh(g, MAT[b.m]); m.castShadow = !/glow|atlas|fine|leaf/.test(b.m); m.receiveShadow = b.m !== 'glow'; m.matrixAutoUpdate = false; if(b.m==='fine'){g.computeBoundingBox();detailTiles.push(m);} w.add(m); tris.n += b.i.length / 3; }); buf = {};
   // ground, river bed, terrace
   const mask = paint(), gm = groundMat(mask), put3 = (g, m, y = 0) => { const o = new T.Mesh(g, m); o.position.y = y; o.receiveShadow = true; w.add(o); return o; }; put3(new T.CircleGeometry(147, 96).rotateX(-Math.PI / 2), gm); { const g = new T.PlaneGeometry(HALL.x * 2, HALL.z1 - HALL.z0).rotateX(-Math.PI / 2); g.translate(0, HALL.h, (HALL.z0 + HALL.z1) / 2); put3(g, gm); }
   { const SG = 220, rs = [146.5, 148, 149, 150, 151, 152, 157, 162, 163, 164, 165, 166, 168]; const p = [], ix = []; rs.forEach((r, j) => { for (let i = 0; i <= SG; i++) { const a = i / SG * TAU, R = r, x = Math.sin(a) * R, z = Math.cos(a) * R; p.push(x, Math.abs(x) < 5.2 && z > 0 && r > 146 && r < 170 ? -3 * Math.min(smooth((r - 148) / 3), smooth((166 - r) / 3)) : height(x, z), z); if (j < rs.length - 1 && i < SG) { const q = j * (SG + 1) + i; ix.push(q, q + SG + 1, q + 1, q + 1, q + SG + 1, q + SG + 2); } } }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); put3(g, gm);

@@ -84,7 +84,7 @@ const mat = (o = {}) => wear(new T.MeshLambertMaterial(Object.assign({ color: o.
      more     changes to the floor's look, see LAND
    A floor's look: six places [surface, metres, relief, colour] in this order: grass, second grass, bare, second bare, path, shore, cliff. puddle, frost 0..1. bright: all of it */
 const LAND = [
-  { set: [['turf', 2.1, .8, 0xffffff], ['meadow', 2.7, .8, 0xd2dccc], ['litter', 2.3, .9, 0xd4dccc], ['soil', 2.2, 1, 0xe4ecdc], ['path', 2.6, 1.1, 0xf0f2e4], ['gravel', 1.9, 1, 0xf0f0f0], ['cliff', 4.6, 1.1, 0xffffff]], puddle: .5, frost: 0 },
+  { set: [['turf', 2.1, .48, 0xfff9dc], ['meadow', 2.7, .45, 0xf6fac6], ['litter', 2.3, .9, 0xd4dccc], ['soil', 2.2, 1, 0xe4ecdc], ['path', 2.6, 1.1, 0xf0f2e4], ['gravel', 1.9, 1, 0xf0f0f0], ['cliff', 4.6, 1.1, 0xffffff]], puddle: .5, frost: 0 },
   { set: [['meadow', 2.7, .8, 0xffe0a8], ['autumn', 2.4, .9, 0xe8e0d8], ['autumn', 2.4, .9, 0xffffff], ['litter', 2.3, .9, 0xf0e0d0], ['path', 2.6, 1.1, 0xffeedd], ['gravel', 1.9, 1, 0xfff0e0], ['cliff', 4.6, 1.1, 0xffe8d0]], puddle: .35, frost: 0 },
   { set: [['snow', 3.4, 1, 0xffffff], ['snow', 5.3, 1.2, 0xf4f8ff], ['soil', 2.2, 1, 0xd8dce4], ['gravel', 2.2, 1, 0xd8dee8], ['path', 2.6, 1.1, 0xccd0dc], ['gravel', 1.9, 1, 0xc8d0dc], ['cliff', 5.2, 1.1, 0xd8e0ee]], puddle: 0, frost: 1 },
   { set: [['moss', 2., .9, 0xb4d4e8], ['turf', 2.1, .8, 0xa8c4e8], ['litter', 2.3, .9, 0x8c90dc], ['soil', 2.2, 1, 0x9c9ce0], ['path', 2.6, 1.1, 0x9c9ce0], ['gravel', 1.9, 1, 0xb8c0f0], ['cliff', 4.6, 1.1, 0xb8bcf0]], puddle: .55, frost: 0, bright: 1.25 },
@@ -106,6 +106,10 @@ const GROUNDED = `#include <color_fragment>
   int ia = 0, ib = 1; float wa = -1., wb = -1., wc = -1.; for (int i = 0; i < 6; i++) { if (w[i] > wa) { wc = wb; wb = wa; ib = ia; wa = w[i]; ia = i; } else if (w[i] > wb) { wc = wb; wb = w[i]; ib = i; } else if (w[i] > wc) wc = w[i]; } wa -= wc; wb -= wc; // the two strongest, and nothing jumps where the third takes over
   float fa = smoothstep(16., 44., dist) * rich; Surf G = Surf(vec3(.1), wn, .9, 1., .5); if (cl < .995) { G = gdTap(ia, p, dx, dy, wn, fa); float t = wb / max(wa + wb, 1e-4); if (t > .04) { Surf q = gdTap(ib, p + 3.7, dx, dy, wn, step(.5, fa)); G = surfMix(G, q, surfOver(G.h, q.h, smoothstep(.04, .96, t))); } }
   float col0 = mix(.78, 1.22, n1.b * .55 + n0.r * .45) * mix(.9, 1.1, n2.a); vec3 hue = mix(vec3(1.1, 1., .84), vec3(.9, 1.01, 1.08), n0.g * .6 + n1.a * .4), tint = clamp(vColor / gdM, .35, 1.7); tint = mix(vec3(1.), tint, gdP.w * (1. - path * .55)); G.col *= col0 * hue * tint;
+  // The meadow continues underneath the blades at the far fade.
+  float meadow = rest*(1.-bare)*(1.-cl)*(1.-gdP.y);
+  G.col = mix(G.col,vColor*col0*1.14,.42*meadow);
+  G.n = normalize(mix(G.n,wn,.28*meadow));
   float snow = gdP.y * smoothstep(.34, .62, G.h * .55 + n2.b * .5 + n1.r * .25 - path * .24 - shore * .5) * smoothstep(.45, .8, G.n.y); G.col = mix(G.col, vec3(.8, .84, .9) * col0, snow * .92 * (1. - rest * (1. - bare)));
   gdWet = smoothstep(.12, .6, c.b + (n2.a - .5) * .25); float level = smoothstep(.985, .995, wn.y) * path * gdP.x * smoothstep(.56, .74, n1.b * .5 + n2.g * .5 + .08), pool = smoothstep(.0, .1, level * .62 - G.h * .6 + .02) * smoothstep(0., .1, level); gdWet = max(gdWet, smoothstep(0., .5, level) * .7);
   if (cl > .005) { Surf r = gdSide(vSp, wn, fa); r.col *= mix(1., col0, .7) * mix(vec3(1.), hue, .5); float led = smoothstep(.5, .85, r.n.y + (n2.b - .5) * .2); r.col = mix(r.col, vec3(.8, .84, .9), led * gdP.y * .95); float t = surfOver(G.h, r.h, cl * (1. - led * .35 * (1. - gdP.y))); if (cl >= .995) t = 1.; G = surfMix(G, r, t); gdWet *= 1. - t * .5; pool *= 1. - t; }

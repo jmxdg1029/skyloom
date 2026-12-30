@@ -19,20 +19,20 @@ const ORDER = ['high', 'medium', 'low'], KEY = 'skyloom-graphics'; let pick = 'a
 /* ---------- The mood of each place ---------- */
 // cover: how much of the sky is cloud. mist: how thick the air is. low: metres the mist reaches up. shaft: strength of the light beams. glow: bloom. from: brightness where bloom starts
 const MOOD = [
-  { cover: .50, mist: .0016, low: 7, shaft: .85, glow: .55, from: 1.7, tint: 0xffffff },
+  { cover: .42, mist: .0021, low: 9, shaft: .96, glow: .64, from: 1.52, tint: 0xfff2e3 },
   { cover: .46, mist: .0024, low: 6, shaft: .6, glow: .62, from: 1.6, tint: 0xffffff },
   { cover: .52, mist: .0016, low: 6, shaft: .8, glow: .45, from: 1.9, tint: 0xffffff },
   { cover: .48, mist: .0034, low: 5, shaft: .8, glow: .85, from: 1.1, tint: 0xffffff },
-], TOWN = { cover: .50, mist: .0010, low: 12, shaft: .7, glow: .55, from: 1.6, tint: 0xffffff }, CAVE = { cover: 0, mist: .024, low: 1.5, shaft: 0, glow: .7, from: .9, tint: 0xffffff }, ROOM = { cover: 0, mist: .02, low: 6, shaft: .55, glow: .6, from: .85, tint: 0xffffff };
+], TOWN = { cover: .43, mist: .00135, low: 11, shaft: .82, glow: .68, from: 1.42, tint: 0xfff1dc }, CAVE = { cover: 0, mist: .024, low: 1.5, shaft: 0, glow: .7, from: .9, tint: 0xffffff }, ROOM = { cover: 0, mist: .02, low: 6, shaft: .55, glow: .6, from: .85, tint: 0xffffff };
 /* The light of each floor. sun: [colour, strength, height in degrees, direction in degrees]. sky: overhead and at the horizon. ring: the glow around the sun. sky2: light from the sky, its strength. ground: light thrown back by the sunny ground
    air: [how much the distance fills in per metre, metres of height over which the air thins out, colour that gets lost on the way: red, green, blue]. grade: [exposure, contrast, saturation, white balance, tint of the shadows, tint of the light parts] */
 const LIGHT = [
-  { sun: [0xffecd0, 2.0, 36, 55], sky: [0x2460b8, 0xaed0ea], ring: [0xffe6c0, .55], sky2: [0xa4c4f4, .66], ground: [0x8a8450, .8], air: [.00030, 420, .62, .95, 1.5], grade: [.90, 1.08, 1.05, [1.02, 1, .97], 0x10243c, 0xfff2dc], stars: 0 },
+  { sun: [0xffd39a, 2.08, 29, 55], sky: [0x5789c6, 0xffdfb3], ring: [0xffcb86, .72], sky2: [0xa4c4f4, .66], ground: [0x8a8450, .8], air: [.00042, 355, .73, .93, 1.26], grade: [.96, 1.03, 1.08, [1.055, 1, .948], 0x28334e, 0xffefd3], stars: 0 },
   { sun: [0xffb066, 2.1, 19, 38], sky: [0x3c629c, 0xf6c698], ring: [0xffa860, 1.1], sky2: [0xb4b4dc, .68], ground: [0xa87a48, .8], air: [.00042, 380, .8, 1.0, 1.3], grade: [.96, 1.08, 1.03, [1.04, 1, .95], 0x1c1c40, 0xffe6c4], stars: 0 },
   { sun: [0xfff0da, 1.35, 27, 62], sky: [0x2a62b0, 0xc4dcf0], ring: [0xfff2e0, .55], sky2: [0x9cc0f8, .54], ground: [0xa8bcd4, .72], air: [.00034, 460, .62, .95, 1.5], grade: [.90, 1.12, 1.06, [1.0, 1, 1.02], 0x10244c, 0xfff6ec], stars: 0 },
   { sun: [0xff9a80, 1.5, 14, 48], sky: [0x101a50, 0x94588e], ring: [0xff7c62, 1.25], sky2: [0x8a98e4, .80], ground: [0x5a5a8c, .8], air: [.00060, 260, .9, 1.05, 1.2], grade: [1.12, 1.06, 1.06, [1.02, .98, 1.04], 0x1a1450, 0xffe0e4], stars: 1.7 },
 ];
-const TOWNL = { ring: [0xffe6c0, .55], air: [.00026, 420, .62, .95, 1.5], grade: [.90, 1.08, 1.05, [1.01, 1, .98], 0x10243c, 0xfff2dc], stars: 0 };
+const TOWNL = { ring: [0xffcb86, .72], air: [.00032, 375, .74, .95, 1.24], grade: [.95, 1.035, 1.05, [1.045, 1, .953], 0x302a43, 0xffebcc], stars: 0 };
 const mood = {}; let where = '';
 
 /* ---------- Shader parts ---------- */
@@ -342,6 +342,10 @@ let look = null; const sight = (p, cam) => {
   airU.airG.value.set(L.ring[0]).lerp(c.set(N.ring[0]), k); if (!p.isle) airU.airG.value.lerp(K.sun.color, .6); airU.airG.value.multiplyScalar(lerp(L.ring[1], N.ring[1], k) * lerp(.10, 1, day)); const low = p.isle ? 0 : clamp((.62 - K.sunDir.y) / .25) * day; airU.airG.value.multiplyScalar(1 + low * .9);
   airU.airK.value.set(lerp(L.air[0], N.air[0], k) * (1 + low * .5), 1 / lerp(L.air[1], N.air[1], k), 0, airU.airK.value.w); airU.airX.value.set(lerp(L.air[2], N.air[2], k), lerp(L.air[3], N.air[3], k), lerp(L.air[4], N.air[4], k));
   const g = L.grade, h = N.grade; look.exp = lerp(g[0], h[0], k) * lerp(1, 1.05, n); look.con = lerp(g[1], h[1], k); look.sat = lerp(g[2], h[2], k); look.wb.set(lerp(g[3][0], h[3][0], k), lerp(g[3][1], h[3][1], k), lerp(g[3][2], h[3][2], k)); look.lo.set(g[4]).lerp(c.set(h[4]), k); look.hi.set(g[5]).lerp(c.set(h[5]), k);
+  // Low sun warms lit surfaces while the shadows retain a cool violet bounce.
+  look.wb.x += .07*low; look.wb.z -= .07*low;
+  look.lo.lerp(c.set(0x513147),.52*low); look.hi.lerp(c.set(0xffcd95),.45*low);
+  look.con -= .04*low;
   const s = skyM.uniforms; s.stars.value = p.isle ? L.stars : n * 1.1; s.tw.value = K.time(); s.sunk.value.copy(K.sun.color).multiplyScalar(K.sun.intensity * .55);
 };
 
@@ -365,7 +369,7 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   if (out) { const e = eyeP.uniforms, c = cam.position, far = !M.e || M.e.distanceTo(c) > 9 || Math.abs(w - M.t) > 3; e.t.value = main.texture; e.was.value = tones[evN].texture; e.k.value = far ? 1 : 1 - Math.exp(-Math.min(.1, Math.max(0, w - M.t)) / .9); M.e = (M.e || new T.Vector3()).copy(c); M.t = w; e.top.value = lerp(1.4, 1, p.night); draw(eyeP, tones[1 - evN]); evN = 1 - evN; }
   first.uniforms.t.value = main.texture; first.uniforms.v.value = a.texture; first.uniforms.d.value.set(1 / W, 1 / H); first.uniforms.from.value = view ? 1.1 : mood.from; draw(first, mips[0]); for (let i = 1; i < 6; i++) { down.uniforms.t.value = mips[i - 1].texture; down.uniforms.d.value.set(1 / mips[i - 1].width, 1 / mips[i - 1].height); draw(down, mips[i]); }
   const was = ren.autoClear; ren.autoClear = false; for (let i = 5; i > 0; i--) { up.uniforms.t.value = mips[i].texture; up.uniforms.d.value.set(1 / mips[i].width, 1 / mips[i].height); up.uniforms.k.value = .82; draw(up, mips[i - 1]); } ren.autoClear = was;
-  const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.crisp.value = view ? 0 : q.many > .5 ? .13 : .09;
+  const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.crisp.value = view ? 0 : q.many > .5 ? .064 : .04;
   if (out) { f.gr.value.set(look.exp, look.con, look.sat * (1 - .45 * o.haze)); f.wb.value.copy(look.wb); f.lo.value.copy(look.lo); f.hi.value.copy(look.hi); } else { f.lo.value.set(g[0]); f.hi.value.set(g[1]); }
   f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .34 : .5) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; draw(final, null); return info;
 };
