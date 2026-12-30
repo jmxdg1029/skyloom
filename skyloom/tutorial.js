@@ -12,7 +12,7 @@ window.TUTOR = (() => {
     ['welcome', 'Welcome to Skyloom', () => 'One hundred floors float above this meadow, and a boss guards the way to each one.<br>Fight, grow stronger, and climb from floor to floor.<br>Your journey begins now.'],
     ['mobs', 'Fight the mobs', () => 'Leave the town through the south gate. Every mob you beat gives you experience and coins.'],
     ['level', 'Level up', t => `Each level raises your health, attack and stamina, and earns you a skill point. ${t ? 'Spend it on the Skills page.' : `Press ${key('KeyK')} to spend it.`}`],
-    ['gear', 'Buy gear', () => 'Spend your coins in the town shops. Better swords hit harder, and better armor keeps you standing.'],
+    ['gear', 'Buy gear', () => 'Spend your coins in the town shops. Better swords hit harder, and better armor keeps you standing. Every shopkeeper also buys what you no longer need.'],
     ['forge', 'Enhance your weapon', () => 'Dorn can hone your sword at his forge. Each step adds attack, up to +6.'],
     ['boss', 'Fight the floor boss', () => 'Every floor hides a cave. Find it, reach the level its chamber asks for, and defeat the boss inside.'],
     ['tower', 'Reach floor 100', () => 'Beating a boss opens the way to the next floor. Get stronger, keep climbing, and make it to the top.'],

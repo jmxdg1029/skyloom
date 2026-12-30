@@ -58,6 +58,7 @@ const SCALE = [1.15, 2.6, 4.6, 7], HURT = [1.1, 1.9, 2.9, 4];
 // it has. gap is added for every level an enemy or guardian is above yours, up to most. Companions, duels and the city guards are left out.
 const MOBLVL = [2, 5, 8, 12], BITE = { base: .2, step: .06, gap: .06, most: .6 };
 const SPREAD = { field: 26, den: 9, fight: 1.5 }; // metres between the homes of two enemies outside, and in a cave; and the room they leave each other while they chase you
+const PAY = [3, 6, 10, 15]; // coins for one ordinary enemy on each floor, give or take 30%. Lower means more fights for everything in the shops
 const EXP = { foe: 4.6, boss: 55 }; // experience for one enemy and for a guardian, multiplied by SCALE. Lower means a longer climb
 // Stamina. base at level 1, plus lvl for each level after it. Every sword swing takes its cost, and so do dodges and skills (a skill's cost is in ARTS).
 // It fills at fill (plus grow for each level) a second, once you have gone wait seconds without spending any. Run out and nothing comes back for dry seconds.
@@ -1225,7 +1226,7 @@ let fellT = -99; const kill = e => {
   if (!e.boss) cry(e, 'death'); clearHaz(e); e.wind = 0; e.deadT = e.dead0 = e.boss ? 3 : 1.15; e.fall = Math.random() < .5 ? -1 : 1; if (e.boss || !FX) burst(e.x, e.y + e.tall * .5, e.z, e.boss ? 90 : 22, e.col, e.boss ? 13 : 7, e.boss ? .3 : .17, 4); if (airy() && (e.boss || !FX)) { const y = e.y + e.tall * .5; AIR.shards(e.x, y, e.z, e.boss ? 150 : 34, 0x8fe0ff, e.boss ? 9 : 4.5, e.boss ? .24 : .12); if (e.boss) { AIR.pillar(e.x, e.y, e.z, 3.4, 26, e.B.glow, 2.6, 1.5); AIR.ring(e.x, e.y, e.z, 13, e.B.glow, 3, 1.1); } } if (target === e) { target = null; locked = false; }
   const i = S.isle;
   if (e.boss) { foes.forEach(o => { if (o.called && o.hp > 0) { o.hp = 0; kill(o); } }); sfx.level(); shake = .8; cry(e, 'death'); const again = S.open > i, last = again && e.rerun && !S.hard[i] && S.chests.includes(i); /* each guardian fills your chest twice: the first time, and in the harder fight */ if (last) { S.hard[i] = 1; if (CHESTS) CHESTS.refill(i); store(); } else if (again) part = .25; if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(EXP.boss * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); part = 1; banner(e.name + ' defeated', last ? 'Its treasure chest is full one last time' : again ? S.hard[i] ? 'You already have both of its treasures' : 'You helped bring it down' : i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
-  else if (!online() || dist(e, P) < 70) { S.kills[i]++; gain(Math.round(EXP.foe * SCALE[i]), Math.round(rand(12, 7) * SCALE[i] * .8)); }
+  else if (!online() || dist(e, P) < 70) { S.kills[i]++; gain(Math.round(EXP.foe * SCALE[i]), Math.round(PAY[i] * rand(1.3, .7))); }
 };
 const die = () => { const caught = WATCH.hot; SUPPLIES.reset(); state = 'dead'; if (boss && boss.awake) { boss.yell = null; cry(boss, 'roar'); } P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (window.FPV) FPV.whole(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel(caught ? 'The guards stopped you' : 'Thread snapped', `<p>${caught ? 'You wake up inside the south gate, with a warning to behave.' : party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
 
@@ -1736,9 +1737,10 @@ const mapPhoto = (half, N, cx = 0, cz = 0) => { // the map's picture is the real
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), lut = Array.from({ length: 256 }, (_, i) => { const v = i / 255; return (v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055) * 255; });
   for (let r = 0; r < N; r++) for (let q = 0, a = (N - 1 - r) * N * 4, b = r * N * 4; q < N * 4; q += 4) { im.data[b + q] = lut[px[a + q]]; im.data[b + q + 1] = lut[px[a + q + 1]]; im.data[b + q + 2] = lut[px[a + q + 2]]; im.data[b + q + 3] = 255; } x.putImageData(im, 0, 0); return cv;
 };
+const selling = again => ({ goods: TRADE.goods(S), sell: (id, n) => { if (!TRADE.sell(S, id, n)) return sfx.no(); sfx.coin(); store(); again(); } }); // the shop screen's Sell side, the same with every shopkeeper (trade.js)
 const SHOP = window.SKYSHOP, tamGoods = () => { // what Tam sells: items only. Rest, travel and parting ways are on his own card, honing is Dorn's work
   $('panel').hidden = true; SHOP.show({ name: "Tam's stall", coins: S.coin, items: SUPPLIES.LIST.filter(q => q.kind === 'potion' || q.tam).map(q => SUPPLIES.ware(S, q.id, q.id)).sort((a, b) => a.lock - b.lock || a.lvl - b.lvl),
-  act: (id, n) => { if (!SUPPLIES.buy(S, id, n)) return sfx.no(); sfx.coin(); store(); tamGoods(); } });
+  act: (id, n) => { if (!SUPPLIES.buy(S, id, n)) return sfx.no(); sfx.coin(); store(); tamGoods(); }, ...selling(tamGoods) });
 };
 const shop = () => {
   state = 'pause'; unlock(); P.hp = maxHp(); P.en = maxEn(); standing().forEach(c => { c.hp = maxHp(); });
@@ -1761,7 +1763,7 @@ const soulAct = a => { // something you said to a person in the city, a companio
   if (tam) return tamTalk(mid); if (c.d) return dialog(c, null, mid); const [h, b] = CITY.talk(c, X, mid); showPanel(h, b); };
 const tamTalk = mid => { state = 'pause'; unlock(); showPanel('Tam the trader', mid + SOUL.choices('tam') + '<div class="row"><button class="go" data-a="shop">Trade or travel</button><button data-a="s-bye">Goodbye</button></div>'); };
 const parting = () => { const c = talking, tam = !c, id = tam ? 'tam' : c.d ? c.d.id : c.npc.id, t = SOUL.bye(id), n = tam ? 'Tam' : c.d ? c.name : c.npc.name, who = tam ? 'tam' : c.d ? id : folkVoice(c); resume(); if (t) say(n + ': ' + t, 3, who, t); }; // a last word as you leave
-const townAct = a => { if (a.startsWith('t-rest') && indoors()) return sleepTill(a); if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const p = CITY.act(a, X); if (!p) return resume(); if (p.items) { talking = null; bars(false); $('panel').hidden = true; document.body.classList.toggle('cine', !!cine); return SHOP.show(Object.assign(p, { coins: S.coin, act: (id, n) => townAct(n > 1 ? id + '-' + n : id) })); } talking = null; showPanel(p[0], p[1]); };
+const townAct = a => { if (a.startsWith('t-rest') && indoors()) return sleepTill(a); if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const p = CITY.act(a, X); if (!p) return resume(); if (p.items) { talking = null; bars(false); $('panel').hidden = true; document.body.classList.toggle('cine', !!cine); return SHOP.show(Object.assign(p, { coins: S.coin, act: (id, n) => townAct(n > 1 ? id + '-' + n : id) }, selling(() => townAct('t-shop-' + shopOpen)))); } talking = null; showPanel(p[0], p[1]); };
 const enter = (i, town = false) => { P.sit = null; if (indoors()) { INDOORS.leave(); if (townWorld) townWorld.visible = true; }
   S.isle = i; VX.hush(); VX.quiet(); S.town = town && joined(); cave = false; setFloor(i);
   if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; if (buildIsle()) makeMotes(); raiseStones(); thin(); WATCH.reset();
