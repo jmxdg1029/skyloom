@@ -87,8 +87,10 @@ const MOVES = {
 // base: stamina to begin charging, drain: stamina a second while you hold. lo, hi: damage of the blow, from no charge to full
 const HEAVY = { start: .22, full: 1.2, base: 8, drain: 16, lo: 2.4, hi: 4.8 };
 MOVES.heavy = { dur: .66, hits: [[.27, 3.5, 2, HEAVY.lo]], lunge: 5, a: MOVES.s3.a, b: MOVES.s3.b, heavy: 1 };
+// Sprinting: hold the sprint key while you move. mult: how much faster you run. drain: stamina a second
+const SPRINT = { mult: 1.5, drain: 9 };
 const KL = k => CTRL.label(k); // the name of the key that does this now. Codes are the original keys, see controls.js
-const keysHTML = () => [[['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(KL).join(' '), 'move'], ['Mouse', 'look'], ['Left click', 'slash, hold for a heavy attack'], ['Right click or ' + KL('KeyF'), 'hold to block'], [KL('Space'), 'jump'], [KL('ShiftLeft'), 'dodge'], [HOTBAR.KEYS.map(KL).join(' '), 'hotbar: skills, potions and food'], [KL('KeyK'), 'skill tree'], [KL('KeyC'), 'character'], [KL('KeyI'), 'bag'], [KL('Tab'), 'lock target'], [KL('KeyE'), 'interact'], [KL('KeyV'), 'fight view or walking view'], [KL('KeyZ'), 'sit down or stand up'], [KL('KeyX'), 'put away or draw sword'], [KL('KeyM'), 'full map'], [KL('KeyN'), 'sound'], ['Esc', 'pause']].map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
+const keysHTML = () => [[['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(KL).join(' '), 'move'], ['Mouse', 'look'], ['Left click', 'slash, hold for a heavy attack'], ['Right click or ' + KL('KeyF'), 'hold to block'], [KL('Space'), 'jump'], [KL('KeyG'), 'dodge'], [KL('ShiftLeft'), 'hold to sprint'], [HOTBAR.KEYS.map(KL).join(' '), 'hotbar: skills, potions and food'], [KL('KeyK'), 'skill tree'], [KL('KeyC'), 'character'], [KL('KeyI'), 'bag'], [KL('Tab'), 'lock target'], [KL('KeyE'), 'interact'], [KL('KeyV'), 'fight view or walking view'], [KL('KeyZ'), 'sit down or stand up'], [KL('KeyX'), 'put away or draw sword'], [KL('KeyM'), 'full map'], [KL('KeyN'), 'sound'], ['Esc', 'pause']].map(k => `<span><b>${k[0]}</b> ${k[1]}</span>`).join('');
 
 /* ---------- Save ---------- */
 const SAVE_KEY = 'skyloom-save-1';
@@ -1034,7 +1036,7 @@ const tickHaz = dt => {
 const P = { x: 0, z: 40, y: 0, face: Math.PI, hp: 100, en: 100, link: 0, spd: 0, mv: null, mt: 0, inv: 0, dodge: 0, guard: 0, cds: [0, 0, 0, 0, 0], queue: 0, hop: 0, seen: 0 };
 let healT = 0, hero, foes = [], boss = null, target = null, locked = false, state = 'title', yaw = 0, pitch = .2, near = null, respawn = 0;
 const keys = {}, stick = { x: 0, y: 0 };
-const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : [...foes.filter(e => e.hp > 0 && (!e.boss || e.awake)), ...WATCH.foes()], inReach = () => WILDS.aloft() ? [] : [...alive(), ...WATCH.marks()]; // inReach: also the people of the city, see guards.js
+const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : [...foes.filter(e => e.hp > 0 && (!e.boss || e.awake)), ...WATCH.foes()], inReach = () => WILDS.aloft() && !P.jump ? [] : [...alive(), ...WATCH.marks()].filter(e => !P.jump || P.y - height(e.x, e.z) < 2.6); // inReach: also the people of the city, see guards.js
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const nearest = (r, from = P) => { let b = null, bd = r; for (const e of alive()) { const d = dist(e, from) - e.rad; if (d < bd) { bd = d; b = e; } } return b; };
 const collide = (o, rad) => {
@@ -1084,6 +1086,7 @@ const landed = (h, n, met) => { if (!EDGE || !fp()) return; EDGE.strike(P.key, n
   if (!cave && !indoors() && !inTown() && /^(s\d|heavy|art0)$/.test(P.key)) EDGE.mow(P.look, t); };
 const slash = () => { if (noFight()) return; riseUp(); if (HIT.hold('slash')) return; if (state !== 'play' || P.dodge > 0) return; if (P.mv || time < (P.busy || 0)) { P.queue = 1; return; } startMove(P.combo > 0 && P.nextK ? P.nextK : 's1'); };
 const art = i => { if (noFight()) return; riseUp();
+  if (P.jump) { say('Skills only work on the ground.', 1.6); return sfx.no(); }
   if (S.skills[i] && HIT.hold(i)) return;
   if (state !== 'play' || P.dodge > 0 || (P.mv && P.mt < P.mv.dur * .45)) return; const A = ARTS[i];
   if (!S.skills[i]) { say(`You haven't learned ${A.name} yet. ${points() > 0 ? 'You have a skill point to spend' + (touch ? '.' : `, press ${KL('KeyK')}.`) : 'Level up to earn skill points.'}`, 2.5); return sfx.no(); }
@@ -1100,7 +1103,7 @@ const atkDown = src => { if (state !== 'play' || cine || P.hold || noFight()) re
 const atkUp = src => { const h = P.hold; if (!h || h.src !== src) return; P.hold = null; if (h.c < 0) slash(); else heavy(h.c); };
 const heavy = c => { const k = P.power = clamp(c / HEAVY.full, 0, 1); startMove('heavy'); if (P.key !== 'heavy' || !P.mv) return; P.mv = Object.assign({}, MOVES.heavy, { hits: [[.27, 3.5, 2, lerp(HEAVY.lo, HEAVY.hi, k)]], wave: k >= 1 ? 3.5 : 0 }); P.mt = .12; };
 const charge = dt => { const h = P.hold; if (!h) return; h.t += dt;
-  if (P.want || P.dodge > 0 || P.jump || HIT.out > 0 || (P.mv && h.c >= 0)) { if (h.c >= 0) P.hold = null; return; } // blocking, dodging, jumping, a skill or a hit breaks the charge
+  if (P.want || P.dodge > 0 || HIT.out > 0 || (P.mv && h.c >= 0)) { if (h.c >= 0) P.hold = null; return; } // blocking, dodging, a skill or a hit breaks the charge
   if (h.c < 0) { if (h.t < HEAVY.start || P.mv || P.guard || time < (P.busy || 0)) return; if (P.en < HEAVY.base) { P.hold = null; return winded(); }
     P.en -= HEAVY.base; h.c = 0; P.queue = 0; if (window.FPV) FPV.sheathe(false, true); bared(); sfx.raise(); return; }
   const was = h.c; h.c += dt; P.en = Math.max(0, P.en - HEAVY.drain * dt); if (was < HEAVY.full && h.c >= HEAVY.full) tone(1250, .18, 'triangle', .09, 1900);
@@ -1336,7 +1339,7 @@ const tickAlly = (c, i, dt) => {
   const jd = Math.hypot(gx - c.x, gz - c.z), f0 = c.face;
   if (c.roll > 0) { const v = 11 * clamp(c.roll / .42 + .2, 0, 1); c.x += Math.sin(c.ra) * v * dt; c.z += Math.cos(c.ra) * v * dt; c.face += angDiff(c.ra, c.face) * Math.min(1, dt * 20); c.spd = 0; act = { roll: 1 - c.roll / .42 }; }
   else {
-    const want = c.at > 0 ? 0 : jd > stopAt ? Math.min(8.6, 2 + jd * 1.7) : 0; c.spd = lerp(c.spd, want, Math.min(1, dt * 9));
+    const want = c.at > 0 ? 0 : jd > stopAt ? Math.min(P.sprint ? 12 : 8.6, 2 + jd * 1.7) : 0; c.spd = lerp(c.spd, want, Math.min(1, dt * 9));
     if (c.spd > .3) { const a = Math.atan2(gx - c.x, gz - c.z); c.x += Math.sin(a) * c.spd * dt; c.z += Math.cos(a) * c.spd * dt; if (!jt || jd > 2) c.face += angDiff(a, c.face) * Math.min(1, dt * 10); }
     const see = duel || jt; if (see && jd <= 2.4) c.face += angDiff(Math.atan2(see.x - c.x, see.z - c.z), c.face) * Math.min(1, dt * 11);
     if (jt && jd <= 1.6 && c.cd <= 0 && c.at <= 0) { const l = SWINGS[c.d.weapon]; c.key = l[(c.n = (c.n || 0) + 1) % l.length]; c.dur = c.at = c.d.weapon === 'hammer' ? .72 : .52; c.cd = rand(2, 1.4) + (c.d.weapon === 'hammer' ? .5 : 0); c.hit = jt; }
@@ -1422,15 +1425,17 @@ const tick = dt => {
     else if (P.mv) {
       const m = P.mv, t0 = P.mt, fast = dt * HIT.rate() * (P.bite > 0 ? .3 : 1); P.bite = Math.max(0, (P.bite || 0) - dt); P.mt += fast; // the blade catches in what it hit, then tears free
       const t = P.mt, first = m.hits.length ? m.hits[m.hits.length - 1][0] : m.dur * .6;
-      const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * fast; P.z += Math.cos(P.face) * vv * fast;
+      const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.jump ? 0 : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * fast; P.z += Math.cos(P.face) * vv * fast;
       for (const h of m.hits) if (t0 < h[0] && t >= h[0]) { let met = 0; for (const e of inReach()) if (dist(e, P) - (e.rad || .4) < h[1] && (dist(e, P) < (e.rad || .4) + .8 || Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), P.face)) < h[2] / 2)) { met = 1; damage(e, h[3], P, m.heavy); } landed(h, m.hits.indexOf(h), met); if (m.wave) { waveRing(P.x, P.z, h[1], EDGE ? EDGE.look(P.key).hue : 0xffe08a); shake = Math.max(shake, .2); } if (m.hits.length > 1) sfx.swing(); }
       if (m.dash) for (const e of inReach()) if (!P.tagged.has(e) && dist(e, P) - (e.rad || .4) < 1.5) { P.tagged.add(e); damage(e, m.dash, P, 1); }
       const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash, key: P.key, t: P.mt, spin: m.spin || 0 };
       P.hop = m.leap ? Math.sin(clamp(t / first, 0, 1) * Math.PI) * m.leap : 0; if (m.spin) vis = k * Math.PI * 2 * m.spin;
       if (m.next && P.queue && t > m.dur * .72) startMove(m.next); else if (t >= m.dur) { P.nextK = m.next; P.combo = .5; P.mv = null; P.hop = 0; if (P.queue) startMove('s1'); }
-      P.spd = 0;
+      if (!P.jump) P.spd = 0; else { const top = (keys.ShiftLeft || P.padRun) && !P.gassed ? 7.2 * SPRINT.mult : 7.2; P.spd = lerp(P.spd, d ? top * d.l : 0, Math.min(1, dt * 12)); if (d) { P.x += Math.sin(d.a) * P.spd * dt; P.z += Math.cos(d.a) * P.spd * dt; } }
     } else {
-      const run = (P.guard || (P.hold && P.hold.c >= 0) ? 3.4 : 7.2) * WILDS.drag(), want = d ? run * d.l : 0; P.spd = lerp(P.spd, want, Math.min(1, dt * 12));
+      const asked = keys.ShiftLeft || P.padRun, slow = P.guard || (P.hold && P.hold.c >= 0 && !P.jump); if (!asked) P.gassed = 0; // run dry and you have to press sprint again
+      P.sprint = !!(asked && d && d.l > .5 && !slow && !indoors() && !P.gassed && P.en > 0); if (P.sprint) { P.en = Math.max(0, P.en - SPRINT.drain * dt); if (P.en <= 0) { P.gassed = 1; winded(); } }
+      const run = (slow ? 3.4 : P.sprint ? 7.2 * SPRINT.mult : 7.2) * WILDS.drag(), want = d ? run * d.l : 0; P.spd = lerp(P.spd, want, Math.min(1, dt * 12));
       if (fp()) P.face = ahead(); else if (d) P.face += angDiff(d.a, P.face) * Math.min(1, dt * 13); else if (P.guard && target) P.face += angDiff(Math.atan2(target.x - P.x, target.z - P.z), P.face) * Math.min(1, dt * 12);
       if (d) P.ma = d.a; const a = d ? d.a : fp() && P.ma !== undefined ? P.ma : P.face; P.x += Math.sin(a) * P.spd * dt; P.z += Math.cos(a) * P.spd * dt; act = P.guard ? { guard: 1 } : null;
     }
@@ -1584,7 +1589,7 @@ const fpCam = dt => {
   const e = locked && target ? target : null;
   if (e) { const d = dist(e, P), k = Math.min(1, dt * 9); yaw += angDiff(Math.atan2(P.x - e.x, P.z - e.z), yaw) * k; if (locked) pitch += (clamp(-Math.atan2(height(e.x, e.z) + (e.tall || 2) * .55 - P.y - 1.6, Math.max(d, 1.2)), -.5, .45) - pitch) * k * .6; }
   pitch = clamp(pitch, -1.3, 1.3); shake = Math.max(0, shake - dt * 1.3); $('fpX').className = inView(2.9) ? 'hot' : '';
-  FPV.frame(dt, { P, yaw, pitch: pitch + HIT.pitch, roll: HIT.roll, shake, calm, time, combat: target && target.hp > 0 && dist(target, P) < 11, fov: (vw < vh ? 82 : 68) + (calm ? 0 : (P.mv && P.mv.dash ? 12 : P.dodge > 0 ? 4 : P.hold && P.hold.c >= 0 ? -6 * clamp(P.hold.c / HEAVY.full, 0, 1) : 0) + (EDGE ? EDGE.zoom : 0)) });
+  FPV.frame(dt, { P, yaw, pitch: pitch + HIT.pitch, roll: HIT.roll, shake, calm, time, combat: target && target.hp > 0 && dist(target, P) < 11, fov: (vw < vh ? 82 : 68) + (calm ? 0 : P.sprint && P.spd > 8 ? 7 : 0) + (calm ? 0 : (P.mv && P.mv.dash ? 12 : P.dodge > 0 ? 4 : P.hold && P.hold.c >= 0 ? -6 * clamp(P.hold.c / HEAVY.full, 0, 1) : 0) + (EDGE ? EDGE.zoom : 0)) });
   FPV.threats(alive().filter(q => q.wind > 0 && dist(q, P) - q.rad < 12), yaw, P, vw, vh); sky.position.copy(cam.position);
 };
 const bared = () => { if (window.SOULS && inTown()) SOULS.swing(P, CITY.folk); }; // people mind a drawn blade inside the walls
@@ -1721,10 +1726,10 @@ const bindInput = () => {
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP') && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return;
     if (HOTBAR.slot(k) >= 0) return useSlot(HOTBAR.slot(k));
-    const f = { Space: jump, ShiftLeft: dodge, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyZ: sitOrStand, KeyJ: () => atkDown('key'), KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
+    const f = { Space: jump, KeyG: dodge, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyZ: sitOrStand, KeyJ: () => atkDown('key'), KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') block(false); if (e.code === 'KeyJ') atkUp('key'); });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; P.hold = null; block(false); });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; P.padRun = 0; P.hold = null; block(false); });
   let held = false; document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === view; if (held && !on) pause(); held = on; });
   addEventListener('contextmenu', e => e.preventDefault());
   let drag = null; const turn = (x, y, s) => { [x, y] = CTRL.turn(x, y); if (!locked) yaw -= x * s; pitch += y * s; };
@@ -1745,7 +1750,7 @@ const bindInput = () => {
   const st = $('stick'), nub = st.firstElementChild; let sid = null; const mv = e => { const b = st.getBoundingClientRect(); let x = (e.clientX - b.left - 62) / 48, y = (e.clientY - b.top - 62) / 48; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; nub.style.transform = `translate(${stick.x * 37}px,${stick.y * 37}px)`; };
   st.onpointerdown = e => { sid = e.pointerId; st.setPointerCapture(sid); mv(e); }; st.onpointermove = e => { if (e.pointerId === sid) mv(e); }; st.onpointerup = st.onpointercancel = () => { sid = null; stick.x = stick.y = 0; nub.style.transform = ''; };
   const on = (id, f, up) => { $(id).onpointerdown = e => { e.preventDefault(); f(); }; if (up) $(id).onpointerup = $(id).onpointercancel = $(id).onpointerleave = up; };
-  on('pA', () => atkDown('touch'), () => atkUp('touch')); on('pD', dodge); on('pJ', jump); on('pG', () => block(true), () => block(false)); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(!FPV.on); view.focus(); }; $('sitH').onclick = () => { sitOrStand(); view.focus(); }; on('pS', sitOrStand); $('prompt').onclick = interact;
+  on('pA', () => atkDown('touch'), () => atkUp('touch')); on('pD', dodge); on('pJ', jump); on('pR', () => { P.padRun = 1; }, () => { P.padRun = 0; }); on('pG', () => block(true), () => block(false)); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(!FPV.on); view.focus(); }; $('sitH').onclick = () => { sitOrStand(); view.focus(); }; on('pS', sitOrStand); $('prompt').onclick = interact;
   addEventListener('resize', size); CTRL.playing = () => state === 'play'; CTRL.onChange(() => { if (state !== 'title') drawArts(); });
   const quiet = () => { if (MUSIC) MUSIC.want(null); };
   TITLE.init({ begin, sound: SOUND, hush: quiet, wake: () => { initAudio(); if (MUSIC) MUSIC.want('menu'); }, tick: () => tone(1900, .05, 'sine', .035), no: () => sfx.no(), ok: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); },

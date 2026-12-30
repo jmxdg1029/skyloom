@@ -4,7 +4,7 @@
    so a new action only needs a line in ACTS. Anything on screen that names a key uses CTRL.label('KeyE'), or data-k="KeyE" to stay current. */
 window.CTRL = (() => {
   const KEY = 'skyloom-controls';
-  const ACTS = [['Moving', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump'], ['ShiftLeft', 'Dodge'], ['KeyZ', 'Sit or stand']]],
+  const ACTS = [['Moving', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump'], ['KeyG', 'Dodge'], ['ShiftLeft', 'Sprint'], ['KeyZ', 'Sit or stand']]],
     ['Fighting', [['KeyJ', 'Slash'], ['KeyF', 'Block'], ['Tab', 'Lock target'], ['KeyX', 'Draw or put away sword'], ['Digit1', 'Hotbar slot 1'], ['Digit2', 'Hotbar slot 2'], ['Digit3', 'Hotbar slot 3'], ['Digit4', 'Hotbar slot 4'], ['Digit5', 'Hotbar slot 5'], ['KeyQ', 'Hotbar slot 6'], ['KeyR', 'Hotbar slot 7']]],
     ['Everything else', [['KeyE', 'Interact'], ['KeyV', 'Change view'], ['KeyM', 'Map'], ['KeyC', 'Character'], ['KeyI', 'Bag'], ['KeyK', 'Skill tree'], ['KeyN', 'Sound on or off']]]];
   const ALL = ACTS.flatMap(g => g[1]), NAME = Object.fromEntries(ALL), BAD = /^(Escape|Enter|NumpadEnter|CapsLock|F\d+|Control.*|Alt.*|Meta.*|ContextMenu|PrintScreen|Unidentified|)$/;
@@ -32,7 +32,7 @@ window.CTRL = (() => {
   const html = () => `<div class="ctl"><div class="ctlR"><span id="ctl-look">Look speed<small>Mouse, or your finger on a phone</small></span><input type="range" min="20" max="200" step="10" aria-labelledby="ctl-look"><output></output></div>
     <div class="ctlR"><span id="ctl-flip">Flip up and down<small>Moving up looks down</small></span><button data-flip aria-labelledby="ctl-flip"></button></div>
     <div class="ctlK">${ACTS.map(([h, l]) => `<h3>${h}</h3><div>${l.map(([k, t]) => `<span>${t}<button data-bind="${k}" aria-label="${t}, change key"></button></span>`).join('')}</div>`).join('')}<p>Left click also slashes and holding right click also blocks. Hold the slash button for a heavy attack: the longer you hold, the more stamina it takes. Esc always pauses, and the arrow keys look around.</p></div>
-    <p class="ctlT">Left circle: move. Drag anywhere else: look around. The round buttons on the right slash, block, dodge, jump and lock a target. Tap a hotbar slot to use the skill, potion or food on it.</p><p class="ctlM" role="status"></p></div>`;
+    <p class="ctlT">Left circle: move. Drag anywhere else: look around. The round buttons on the right slash, block, dodge, jump and lock a target. Hold Sprint to run faster. Tap a hotbar slot to use the skill, potion or food on it.</p><p class="ctlM" role="status"></p></div>`;
   const wire = (el, ok = () => {}) => {
     const box = el.querySelector('.ctl'), i = box.querySelector('input'), f = box.querySelector('[data-flip]'), msg = t => { box.querySelector('.ctlM').textContent = t; };
     const show = () => { i.value = look; i.style.setProperty('--v', (look - 20) / 180); box.querySelector('output').textContent = look; f.textContent = flip ? 'On' : 'Off'; f.setAttribute('aria-pressed', flip); box.querySelectorAll('[data-bind]').forEach(b => { b.textContent = label(b.dataset.bind); b.classList.toggle('mine', map[b.dataset.bind] !== b.dataset.bind); }); };
