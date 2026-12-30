@@ -1,3 +1,4 @@
 node_modules/
 boar-model/boar-review.html
 boar-model/src/reference.webp
+__pycache__/

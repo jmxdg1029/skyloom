@@ -20,6 +20,11 @@ const GLYPH = {
   boss: svg('M0-8.500Q8-8.500 8-1.500 8 2 5 3.500V7.500H-5V3.500Q-8 2-8-1.500-8-8.500 0-8.500ZM-5-1.500A2 2 0 1 0-1-1.500 2 2 0 1 0-5-1.500ZM1-1.500A2 2 0 1 0 5-1.500 2 2 0 1 0 1-1.500Z'),
   clock: svg('M0-9 4-4.500V8.500H-4V-4.500ZM-1.700-2A1.700 1.700 0 1 0 1.700-2 1.700 1.700 0 1 0-1.700-2Z'),
   church: svg('M-1-9H1V-7H3V-5H1V-3L4 0H8V8H2V4H-2V8H-8V0H-4L-1-3V-5H-3V-7H-1Z'),
+  tower: svg('M-6-9H-3.500V-7H-1.200V-9H1.200V-7H3.500V-9H6V-3.500L4.500-2V8.500H1.800V4.500Q1.800 2.600 0 2.600-1.800 2.600-1.800 4.500V8.500H-4.500V-2L-6-3.500Z'),
+  ruin: svg('M-8.500 8.500V-3H-6.500V-6H-4V-8.500H-1.500V8.500ZM1.500 8.500V2H4V-1H6.500V-3.500H8.500V8.500Z'),
+  house: svg('M0-8.500 9-.5H6.500V8H2V2.500H-2V8H-6.500V-.5H-9Z'),
+  circle: svg('M-8.500 8V-1L-7-3-4.500-2V8ZM-2.500 6V-6L0-8.500 2.500-6V6ZM4.500 8V-3L6.500-4 8.500-1V8Z'),
+  boat: svg('M-1-9H1V1H8.500L6 6.500H-6L-8.500 1H-1Z'),
   tree: svg('M0-9 6-1H3.500L7.500 5H1.500V8.500H-1.500V5H-7.500L-3.500-1H-6Z'),
   help: svg('M-1.800-8H1.800V-4.400H-1.800ZM-3-2H1.800V5H3.500V8H-3.500V5H-1.800V1H-3Z'),
 };
@@ -46,7 +51,7 @@ const isle = () => {
   K.npcs.forEach((n, i) => l.push({ id: 'npc' + i, icon: 'duel', tone: 'duel', group: 'Fighters', name: n.name, sub: 'Win a duel and they can join you', x: n.x, z: n.z })); return l;
 };
 const exit = () => ({ id: 'exit', icon: 'gate', tone: 'gate', group: 'Exits', name: 'Way out', sub: 'Back to ' + K.ISLES[K.S.isle].name, x: 0, z: K.CAVES.CAVE_Z + 4 });
-const marks = () => { if (K.cave) return isle().filter(m => m.id === 'boss').concat(exit()); const l = K.joined() ? K.CITY.marks(K.S).concat(isle()) : isle(); K.stones.forEach(w => l.push({ id: 'way' + w.id, icon: 'way', tone: 'way', group: 'Waystones', name: (w.id === 'town' ? K.CITY.NAME : K.ISLES[w.id].name) + ' waystone', sub: w.lit ? 'Unlocked. Teleport to others from here' : 'Click it to unlock', x: w.x, z: w.z })); return l; };
+const marks = () => { if (K.cave) return isle().filter(m => m.id === 'boss').concat(exit()); const l = K.joined() ? K.CITY.marks(K.S).concat(isle()) : isle(); WILDS.sights(K.S).forEach(q => l.push(q)); K.stones.forEach(w => l.push({ id: 'way' + w.id, icon: 'way', tone: 'way', group: 'Waystones', name: (w.id === 'town' ? K.CITY.NAME : w.id >= 10 ? 'Far ' + K.ISLES[w.id - 10].name : K.ISLES[w.id].name) + ' waystone', sub: w.lit ? 'Unlocked. Teleport to others from here' : 'Click it to unlock', x: w.x, z: w.z })); return l; };
 const arrow = (c, x, y, face, r) => { c.save(); c.translate(x, y); c.rotate(-face + Math.PI); c.fillStyle = '#fff'; c.strokeStyle = '#17383d'; c.lineWidth = r * .22; c.lineJoin = 'round'; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .68, r * .75); c.lineTo(0, r * .4); c.lineTo(-r * .68, r * .75); c.closePath(); c.stroke(); c.fill(); c.restore(); };
 
 /* ---------- Corner map: icons inside its circle; quests beyond it wait on the rim ---------- */
@@ -70,12 +75,12 @@ let open = false, list = [], sel = null, view = { x: 0, z: 0, k: 1 }, fit = 1, h
 let mid = { x: 0, z: 0 };
 const photo = () => {
   if (K.cave) { half = K.CAVES.SPAN / 2; mid = { x: 0, z: K.CAVES.CAVE_Z - 58 }; return K.CAVES.picture(); }
-  const J = K.joined(), id = 'floor' + K.S.isle, was = pics[id], seen = K.found(); half = J ? 385 : 212; mid = { x: K.F.x, z: J ? 168 : K.F.z }; if (was && was.world === K.world && was.seen === seen) return was;
+  const J = K.joined(), id = 'floor' + K.S.isle, was = pics[id], seen = K.found(); half = J ? 500 : 346; mid = { x: K.F.x, z: J ? 292 : K.F.z }; if (was && was.world === K.world && was.seen === seen) return was;
   const cv = pics[id] = K.photo(half, J ? K.small() ? 1536 : 2560 : K.small() ? 1024 : 1536, mid.x, mid.z), n = cv.width, c = cv.getContext('2d'), m = document.createElement('canvas'); m.width = m.height = n; const x = m.getContext('2d'); // only the land is kept, with a soft rim of cloud
   x.scale(n / half / 2, n / half / 2); x.translate(half - mid.x, half - mid.z); x.lineJoin = 'round'; [[18, .12], [13, .16], [8, .25], [4, .4], [0, 1]].forEach(([w, a]) => { x.globalAlpha = a; [() => landPath(x), J && (() => { x.beginPath(); x.arc(0, 0, 197, 0, TAU); })].forEach(f => { if (!f) return; f(); x.fill(); if (w) { x.lineWidth = w; x.stroke(); } }); });
   c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0); cv.world = K.world; cv.seen = seen; return cv;
 };
-const limit = () => { view.k = Math.max(fit, Math.min(fit * (half > 300 ? 18 : 10), view.k)); const mx = Math.max(0, half - w / 2 / view.k), mz = Math.max(0, half - h / 2 / view.k); view.x = Math.max(mid.x - mx, Math.min(mid.x + mx, view.x)); view.z = Math.max(mid.z - mz, Math.min(mid.z + mz, view.z)); };
+const limit = () => { view.k = Math.max(fit, Math.min(fit * (half > 400 ? 22 : 16), view.k)); const mx = Math.max(0, half - w / 2 / view.k), mz = Math.max(0, half - h / 2 / view.k); view.x = Math.max(mid.x - mx, Math.min(mid.x + mx, view.x)); view.z = Math.max(mid.z - mz, Math.min(mid.z + mz, view.z)); };
 const draw = () => {
   if (!open) return; const cv = $('wmC'), c = cv.getContext('2d'), k = view.k, X = x => (x - view.x) * k + w / 2, Y = z => (z - view.z) * k + h / 2, r = Math.min(w, h) < 420 ? 10.5 : 15;
   c.setTransform(pr, 0, 0, pr, 0, 0); c.fillStyle = '#0c2440'; c.fillRect(0, 0, w, h); c.imageSmoothingQuality = 'high'; c.drawImage(pic, X(mid.x - half), Y(mid.z - half), half * 2 * k, half * 2 * k);
@@ -90,11 +95,11 @@ const draw = () => {
   const on = hits.find(q => q.m === sel); if (on) { icon(c, on.m, on.px, on.py, r * 1.3, true); name(on, true); } [...hits].sort((a, b) => !!b.m.quest - !!a.m.quest).forEach(q => q !== on && name(q)); arrow(c, X(K.P.x), Y(K.P.z), K.P.face, r * 1.05);
 };
 const pick = (m, go) => { sel = m; $('wmL').querySelectorAll('button').forEach(b => { const on = list[+b.dataset.i] === m; b.setAttribute('aria-pressed', on); if (on && !go) b.scrollIntoView({ block: 'nearest' }); }); if (m && go && m.x !== undefined) { view.k = Math.max(view.k, fit * 2.2); view.x = m.x; view.z = m.z; limit(); } draw(); };
-const zoom = (f, x = w / 2, y = h / 2) => { const a = view.x + (x - w / 2) / view.k, b = view.z + (y - h / 2) / view.k; view.k *= f; view.k = Math.max(fit, Math.min(fit * (half > 300 ? 18 : 10), view.k)); view.x = a - (x - w / 2) / view.k; view.z = b - (y - h / 2) / view.k; limit(); draw(); };
+const zoom = (f, x = w / 2, y = h / 2) => { const a = view.x + (x - w / 2) / view.k, b = view.z + (y - h / 2) / view.k; view.k *= f; view.k = Math.max(fit, Math.min(fit * (half > 400 ? 22 : 16), view.k)); view.x = a - (x - w / 2) / view.k; view.z = b - (y - h / 2) / view.k; limit(); draw(); };
 const measure = first => { const cv = $('wmC'), b = cv.parentElement.getBoundingClientRect(), z = view.k / fit; w = b.width; h = b.height; pr = Math.min(devicePixelRatio || 1, 2); cv.width = w * pr; cv.height = h * pr; fit = Math.min(w, h) / (half * 2); view.k = first ? fit : fit * z; limit(); draw(); };
 const listing = () => { const box = $('wmL'); box.textContent = ''; ['Quests', 'Waystones', 'Shops', 'Fighters', 'Exits', 'Places'].forEach(g => { const l = list.filter(m => m.group === g || (g === 'Quests' && m.quest && m.group !== 'Quests')); if (!l.length) return; const t = document.createElement('h3'); t.textContent = g; box.append(t);
   l.forEach(m => { const b = document.createElement('button'), cv = document.createElement('canvas'), d = document.createElement('div'), s = document.createElement('small'), q = g === 'Quests' && m.quest; b.dataset.i = list.indexOf(m); cv.width = cv.height = 60; const c = cv.getContext('2d'); icon(c, q ? { quest: m.quest } : Object.assign({}, m, { quest: 0 }), 30, 30, q ? 21 : 24); d.textContent = q && m.job || m.name; s.textContent = q && m.jobSub || m.sub; d.append(s); b.append(cv, d); b.setAttribute('aria-pressed', false); b.onclick = () => pick(m, true); box.append(b); }); }); };
-const show = () => { pic = photo(); open = true; list = marks(); sel = null; $('wmT').textContent = K.cave ? 'Cave of ' + K.ISLES[K.S.isle].boss.name : `Floor ${K.S.isle + 1}: ` + (K.joined() ? K.CITY.NAME + ' and ' : '') + K.ISLES[K.S.isle].name; view = { x: mid.x, z: mid.z, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); if (half > 300) { view.k = fit * 1.8; view.x = 0; view.z = K.inTown() ? 10 : K.F.z - 20; limit(); draw(); } $('wmap').focus({ preventScroll: true }); };
+const show = () => { pic = photo(); open = true; list = marks(); sel = null; $('wmT').textContent = K.cave ? 'Cave of ' + K.ISLES[K.S.isle].boss.name : `Floor ${K.S.isle + 1}: ` + (K.joined() ? K.CITY.NAME + ' and ' : '') + K.ISLES[K.S.isle].name; view = { x: mid.x, z: mid.z, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); if (half > 400) { view.k = fit * 2.2; view.x = 0; view.z = K.inTown() ? 10 : K.F.z - 20; limit(); draw(); } $('wmap').focus({ preventScroll: true }); };
 const hide = () => { open = false; $('wmap').hidden = true; };
 const key = e => { const k = e.code, step = 40 / view.k, mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (k === 'Tab' || k === 'Enter' || k === 'Space') return; e.preventDefault(); if ((k === 'KeyM' || k === 'Escape') && !e.repeat) return K.close(k !== 'Escape'); if (k === 'Equal' || k === 'NumpadAdd') zoom(1.4); if (k === 'Minus' || k === 'NumpadSubtract') zoom(1 / 1.4); if (mv) { view.x += mv[0] * step; view.z += mv[1] * step; limit(); draw(); } };
 const init = k => {

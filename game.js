@@ -19,7 +19,7 @@ const pick = a => a[Math.random() * a.length | 0];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- Game data ---------- */
-let R = 200, cave = false; // R: how wide the floor is. cave: you are inside its boss cave
+let R = 340, cave = false; // R: how wide the floor is. cave: you are inside its boss cave
 const F = { x: 0, z: 0 }, CAMP = { x: 0, z: 132 }, ARENA = { x: 0, z: 0 }, ARENA_R = 18, MOUTH = { x: 0, z: 0, face: 0 }, ROAD = [-140, 128]; // F: the middle of the floor. ARENA is the boss chamber deep in the cave, MOUTH the way in
 const ISLES = [ // boss.entry: the level that opens the guardian's chamber. boss.lvl: the guardian's own level, which is higher on purpose
   { name: 'Fernreach', sub: 'Where every thread begins', foes: ['boar'], tint: [0xa8573c],
@@ -116,7 +116,7 @@ const store = () => { hasSave = true; try { localStorage.setItem(slot, JSON.stri
 const load = d => {
   let s = d && d.save;
   if (!s) try { s = JSON.parse(localStorage.getItem(slot)); } catch (e) {}
-  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); S.sup = SUPPLIES.clean(s); delete S.tonic; ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); const tr = Array.isArray(S.traits) ? S.traits : []; S.traits = TRAITS.map((a, i) => clamp(Math.floor(+tr[i]) || 0, 0, TRAIT_RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i)) || S.traits.some((r, i) => r && !rooted(i))) { S.skills = ARTS.map(() => 0); S.traits = TRAITS.map(() => 0); } S.bar = HOTBAR.clean(s.bar, S.skills); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q]) && l.indexOf(q) === i); S.found = [0, 1, 2, 3].map(i => !!(Array.isArray(S.found) && S.found[i]) || S.open > i); ['den', 'pals', 'spots', 'hops'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; }); if (!Array.isArray(s.den)) S.den = CAVES.HOME.slice(); // a game from before caves moved around keeps them where they were
+  if (s && Array.isArray(s.kills) && ISLES[s.isle]) { S = Object.assign(newSave(), s); S.sup = SUPPLIES.clean(s); delete S.tonic; ['party', 'beat'].forEach(k => { S[k] = (Array.isArray(S[k]) ? S[k] : []).filter((q, i, l) => byId(q) && l.indexOf(q) === i); }); S.party = S.party.slice(0, PARTY_MAX - 1); const k = Array.isArray(S.skills) ? S.skills : []; S.skills = ARTS.map((a, i) => clamp(Math.floor(+k[i]) || 0, 0, RANKS)); const tr = Array.isArray(S.traits) ? S.traits : []; S.traits = TRAITS.map((a, i) => clamp(Math.floor(+tr[i]) || 0, 0, TRAIT_RANKS)); if (points() < 0 || S.skills.some((r, i) => r && !opened(i)) || S.traits.some((r, i) => r && !rooted(i))) { S.skills = ARTS.map(() => 0); S.traits = TRAITS.map(() => 0); } S.bar = HOTBAR.clean(s.bar, S.skills); S.way = (Array.isArray(S.way) ? S.way : []).filter((q, i, l) => (q === 'town' || ISLES[q] || ISLES[q - 10]) && l.indexOf(q) === i); S.found = [0, 1, 2, 3].map(i => !!(Array.isArray(S.found) && S.found[i]) || S.open > i); ['den', 'pals', 'spots', 'hops'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; }); if (!Array.isArray(s.den)) S.den = CAVES.HOME.slice(); // a game from before caves moved around keeps them where they were
     if (S.isle) S.town = false; if (CHESTS) CHESTS.load(S); hasSave = true; }
 };
 // The character for playing with friends. crew: made or read before it is needed, because a new room asks for the layout of its world first.
@@ -287,7 +287,7 @@ const detail = (mat, { map = 'char', k = 'hide', sc = 3, st = .8, bp = .012, gl 
   return mat;
 };
 const S_M = (c, o = {}) => { const { kind, up, sc = 3, st = .7, bp, gl, rim, fill, toon, ...r } = o; return detail(M(c, Object.assign({ flatShading: false }, r)), { k: kind || (r.vertexColors ? 'attr' : 'hide'), sc, st, bp, gl, rim, fill, up, toon }); };
-const W_M = (c, kind, sc = .6, o) => detail(M(c, Object.assign({ flatShading: false }, o)), { map: 'world', k: kind, sc, st: .95, bp: .05, gl: [10, .03], rim: .05, up: kind === 'bark' });
+const W_KIND = { rock: 'boulder', bark: 'oak', dirt: 'path', grass: 'turf' }, W_M = (c, kind, sc = .6, o) => window.SURF && SURF.ready ? SURF.wear(M(c, Object.assign({ flatShading: false }, o)), { layer: W_KIND[kind], size: 1.4 / sc }) : detail(M(c, Object.assign({ flatShading: false }, o)), { map: 'world', k: kind, sc, st: .95, bp: .05, gl: [10, .03], rim: .05, up: kind === 'bark' });
 let envTex = null; const steel = (c = 0xdfe8ee, rough = .3) => new T.MeshStandardMaterial({ color: c, metalness: .92, roughness: rough, envMap: envTex, envMapIntensity: .85 });
 
 /* ---------- Foliage: alpha-cut leaf cards whose normals follow the crown, so light wraps around it ---------- */
@@ -346,7 +346,7 @@ const crag = () => G('crag', () => { // boulder: a sphere cut by random planes, 
 });
 // drifting leaves, sparks, snow or petals around the player
 let motes = null; const MOTE = [[70, 0xd8b04a, .17, -.7, .5], [110, 0xffa04a, .1, .9, .5], [320, 0xffffff, .1, -1.3, .4], [120, 0xffb3c4, .17, -.6, .7]];
-const makeMotes = () => { drop(motes); const [n, c, s] = MOTE[S.isle], a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = rand(18, -18); a[i * 3 + 1] = rand(11); a[i * 3 + 2] = rand(18, -18); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(a, 3));
+const makeMotes = () => { if (motes) motes.material.map.dispose(); drop(motes); const [n, c, s] = MOTE[S.isle], a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = rand(18, -18); a[i * 3 + 1] = rand(11); a[i * 3 + 2] = rand(18, -18); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(a, 3));
   const k = document.createElement('canvas'); k.width = k.height = 32; const x = k.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); S.isle % 3 ? x.arc(16, 16, 9, 0, 7) : x.ellipse(16, 16, 14, 7, .7, 0, 7); x.fill(); motes = new T.Points(g, new T.PointsMaterial({ color: c, size: s, map: new T.CanvasTexture(k), alphaTest: .3, transparent: true, sizeAttenuation: true })); motes.frustumCulled = false; scene.add(motes); };
 const tickMotes = dt => { const p = motes.geometry.attributes.position, [n, , , vy, sw] = MOTE[S.isle], wrap = (v, c, r) => v < c - r ? v + r * 2 : v > c + r ? v - r * 2 : v; for (let i = 0; i < n; i++) p.setXYZ(i, wrap(p.getX(i) + (Math.sin(time * 1.3 + i) * sw + .5) * dt, cam.position.x, 18), wrap(p.getY(i) + vy * (.6 + i % 5 * .2) * dt, P.y + 5, 6), wrap(p.getZ(i) + Math.cos(time * 1.1 + i * 2) * sw * dt, cam.position.z, 18)); p.needsUpdate = true; };
 const rbox = () => G('rbox', () => { const g = new T.BoxGeometry(1, 1, 1, 6, 6, 6), p = g.attributes.position, n = g.attributes.normal, v = V(), q = V(), k = .22; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); q.set(clamp(v.x, k - .5, .5 - k), clamp(v.y, k - .5, .5 - k), clamp(v.z, k - .5, .5 - k)); v.sub(q).normalize(); n.setXYZ(i, v.x, v.y, v.z); p.setXYZ(i, q.x + v.x * k, q.y + v.y * k, q.z + v.z * k); } return g; });
@@ -366,28 +366,24 @@ const vnoise = (x, y) => {
 };
 const edge = a => R * (.9 + .1 * Math.sin(a * 3 + S.isle) * Math.cos(a * 2 + 1)); // seen from the middle of the floor
 const setFloor = i => { // where everything stands on this floor
-  const p = CAVES.use(i), city = CITY && i === 0; R = p.R; F.x = 0; F.z = city ? 335 : 0; ROAD[0] = city ? -173 : -140; ROAD[1] = city ? 140 : 128; Object.assign(CAMP, city ? { x: -26, z: 214 } : { x: 0, z: 132 }); Object.assign(ARENA, CAVES.boss());
+  const p = CAVES.use(i), city = CITY && i === 0; R = p.R; F.x = 0; F.z = city ? 454 : 0; ROAD[0] = city ? -292 : -250; ROAD[1] = city ? 262 : 232; Object.assign(CAMP, city ? { x: -26, z: 214 } : { x: 0, z: 236 }); Object.assign(ARENA, CAVES.boss());
   drawPals(); if (!Number.isFinite(S.den[i])) S.den[i] = +drawDen(i).toFixed(3); for (let k = 1, a = S.den[i]; k < 126 && !denFits(S.den[i]); k++) S.den[i] = +(a + (k % 2 ? 1 : -1) * (k + 1 >> 1) * .05).toFixed(3); // a cave from a game with smaller floors may have to move over a little
   p.a = S.den[i]; Object.assign(MOUTH, denAt(p.a)); WILDS.plan(); const q = S.spots[i]; if (!Array.isArray(q) || !spotFits(q[0], q[1])) S.spots[i] = drawSpot(i);
 };
-const roadX = z => { z -= F.z; return Math.sin(z * .045) * 14 * smooth(Math.min(z - ROAD[0], ROAD[1] - z) / 24); };
-const pathD = (x, z) => { const q = clamp(z, F.z + ROAD[0], F.z + ROAD[1]); return Math.hypot(x - F.x - roadX(q), z - q); };
+const roadX = z => { z -= F.z; return (Math.sin(z * .019 + 1) * 30 + Math.sin(z * .044) * 8) * smooth(Math.min(z - ROAD[0], ROAD[1] - z) / 60); };
+const roadD = (x, z) => { const q = clamp(z, F.z + ROAD[0], F.z + ROAD[1]), s = (roadX(q + 1) - roadX(q - 1)) / 2; return Math.hypot((x - F.x - roadX(q)) / Math.sqrt(1 + s * s), z - q); }; // metres to the main road
+const pathD = (x, z) => Math.min(roadD(x, z), WILDS.trailD(x, z)); // to the next road or trail, see wilds.js
 const inland = (x, z) => edge(Math.atan2(z - F.z, x - F.x)) - Math.hypot(x - F.x, z - F.z); // metres to the cliff, below 0 past it
-const wild = (x, z) => WILDS.relief(x, z); // hills, rock walls, ponds and streams, see wilds.js
-const rawHeight = (x, z) => {
-  if (!joined()) return wild(x, z);
-  const q = Math.hypot(x, z); if (q < 175) return CITY.height(x, z); const k = smooth((q - 175) / 19) * Math.max(smooth(inland(x, z) / 10), smooth((q - 196) / 18)); // the city's meadow runs over into the floor
-  return k <= 0 ? CITY.height(x, z) : k >= 1 ? wild(x, z) : lerp(CITY.height(x, z), wild(x, z), k);
-};
+const rawHeight = (x, z) => joined() ? CITY.height(x, z) : 0; // under the city. Everything else is in wilds.js and land.js
 const height = (x, z) => z < -2000 ? indoors() ? INDOORS.height(x, z) : 0 : z > 1200 ? 0 : WILDS.at(x, z, rawHeight);
 // New places for every new game: drawn once, kept in the save, and away from where they were in the game before
 const LAST = k => i => ((S.last || {})[k] || [])[i];
 const drawPals = () => ISLES.forEach((I, i) => { const l = ROSTER.filter(q => q.isle === i).map(q => q.id); if (!l.includes(S.pals[i])) S.pals[i] = S.party.find(q => l.includes(q)) || S.beat.find(q => l.includes(q)) || pick(l); });
 const host = i => S.party.includes(S.pals[i]) ? S.beat.find(q => byId(q).isle === i && !S.party.includes(q)) : S.pals[i]; // who waits on a floor. In games from before, someone you won over earlier takes the place of the one who left with you
 const denAt = a => { const d = edge(a) - 15; return { x: F.x + Math.cos(a) * d, z: F.z + Math.sin(a) * d, face: Math.atan2(-Math.cos(a), -Math.sin(a)) }; };
-const denFits = a => { const m = denAt(a); return pathD(m.x, m.z) > 34 && Math.hypot(m.x - CAMP.x, m.z - CAMP.z) > 60 && !(joined() && Math.hypot(m.x, m.z) < 250); };
+const denFits = a => { const m = denAt(a); return roadD(m.x, m.z) > 40 && Math.hypot(m.x - CAMP.x, m.z - CAMP.z) > 60 && !(joined() && Math.hypot(m.x, m.z) < 250); };
 const drawDen = i => { const was = LAST('den')(i), ok = a => { return denFits(a) && !(Number.isFinite(was) && Math.cos(a - was) > .7); }; let a = CAVES.HOME[i]; for (let q = 0; q < 400; q++) { const b = rand(Math.PI, -Math.PI); if (ok(b)) { a = b; break; } } return a; };
-const spotFits = (x, z) => pathD(x, z) > 4.5 && Math.hypot(x - CAMP.x, z - CAMP.z) > 24 && Math.hypot(x - MOUTH.x, z - MOUTH.z) > 30 && inland(x, z) > 15 && !(joined() && Math.hypot(x, z) < 215) && WILDS.open(x, z, 2.5);
+const spotFits = (x, z) => pathD(x, z) > 4.5 && Math.hypot(x - CAMP.x, z - CAMP.z) > 24 && Math.hypot(x - MOUTH.x, z - MOUTH.z) > 30 && inland(x, z) > 15 && !(joined() && Math.hypot(x, z) < 215) && WILDS.open(x, z, 2.5) && WILDS.slope(x, z) < .4;
 const drawSpot = i => { const was = LAST('spots')(i); for (let q = 0; q < 600; q++) { const [x, z] = openSpot(); if (spotFits(x, z) && !(q < 500 && was && Math.hypot(x - was[0], z - was[1]) < 40)) return [+x.toFixed(1), +z.toFixed(1)]; } return [F.x + 24, F.z + 10]; };
 let solids = [], gate, portal;
 let townWorld = null, field = null, den = null, chunks = [], built = -1; // field: the open land, den: the cave. Only the one you are in is drawn
@@ -396,7 +392,9 @@ const raiseTown = () => { if (!townWorld) { townWorld = new T.Group(); CITY.buil
 // Draws every person, enemy, building and effect here once, out of sight, so nothing has to be prepared while you play
 const samples = () => { const all = [bar(new T.Group(), 0).b, new T.Mesh(ball(), new T.MeshBasicMaterial()), ...[.4, 1].map(o => new T.Mesh(G('wring'), telMat(o))), new T.Mesh(G('wring'), new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false }))]; all.forEach(o => { o.position.y = -300; }); return all; };
 let readying = false; const ready = async (told = () => {}) => {
-  if (!window.SMOOTH || readying) return; const at = cave; readying = true; try { const to = post ? post.main : null, folk = [hero, ...party, ...foes, ...(joined() ? CITY.folk.filter(c => c.body && !c.small).slice(-3).map(c => ({ b: c.g })) : [])], two = !joined(), fx = v => [...(FX ? FX.warm(folk, v || !two ? 6 : 2) : []), ...samples()]; if (boss && boss.prep) boss.prep();
+  if (!window.SMOOTH || readying) return; const at = cave; readying = true; try {
+  if (window.VISTA) await VISTA.done();
+  const to = post ? post.main : null, folk = [hero, ...party, ...foes, ...(joined() ? CITY.folk.filter(c => c.body && !c.small).slice(-3).map(c => ({ b: c.g })) : [])], two = !joined(), fx = v => [...(FX ? FX.warm(folk, v || !two ? 6 : 2) : []), ...samples()]; if (boss && boss.prep) boss.prep();
   const turns = two ? [false, true, true, false, false] : [false, true, true]; for (let i = 0; i < turns.length; i++) { const v = turns[i]; setCave(v); SMOOTH.prime(cam, to, [v ? field : den, v ? townWorld : null, v ? WILDS.root : null, ...foes.filter(e => !!e.den !== v).map(e => e.g)], fx(v)); SMOOTH.settle(); await told(1 - .5 ** (i + 1)); } // shadows still follow the picture before, hence the repeats
   setCave(at); if (airy()) { AIR.fresh(); present(); } SMOOTH.settle(); await told(1);
   } catch (e) { console.warn(e); setCave(at); } finally { readying = false; }
@@ -408,10 +406,11 @@ const travel = async (name, f, word = 'Travelling to ') => {
   if (going) return; going = true; const was = built, c = $('going'); state = 'pause'; c.textContent = word + (CITY && name === CITY.NAME ? 'the ' : '') + name; const go = goBar(c); c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
   try { await go(.08); await f(); if (built !== was) { state = 'pause'; await go(.4); await loaded(); await go(.5); await ready(v => go(.5 + .5 * v)); resume(); } else await go(1); } finally { going = false; c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }
 };
-const wayId = () => stone.id, wayName = id => id === 'town' ? CITY.NAME : ISLES[id].name;
-const wayAt = id => id === 'town' ? CITY.WAYSPOT : { x: CAMP.x - 6.5, z: CAMP.z - 7.5 };
-const raiseStones = () => { wayT = 0; stones.forEach(q => q.g.parent && drop(q.g)); stones = (joined() ? ['town', 0] : [S.isle]).map(id => { const at = wayAt(id); return Object.assign(WAY.make(world, at.x, height(at.x, at.z), at.z, S.way.includes(id)), { id }); }); stone = stones[0]; };
-const townPlants = (w, trees, shrubs, blooms) => { // the isles' own trees, shrubs and flowers
+const wayId = () => stone.id, wayName = id => id === 'town' ? CITY.NAME : id >= 10 ? 'Far ' + ISLES[id - 10].name : ISLES[id].name; // 10 and up: the second waystone of a floor, at the other end of its road
+const wayAt = id => id === 'town' ? CITY.WAYSPOT : id >= 10 ? WILDS.far : { x: CAMP.x - 6.5, z: CAMP.z - 7.5 };
+const raiseStones = () => { wayT = 0; stones.forEach(q => q.g.parent && drop(q.g)); stones = (joined() ? ['town', 0, 10] : [S.isle, S.isle + 10]).map(id => { const at = wayAt(id); return Object.assign(WAY.make(world, at.x, height(at.x, at.z), at.z, S.way.includes(id)), { id }); }); stone = stones[0]; };
+let townGreen = null; const townPlants = (w, trees, shrubs, blooms) => { // the isles' own trees, shrubs and flowers
+  if (window.FLORA && FLORA.green) { townGreen = { trees, shrubs, blooms }; return; } // wilds.js plants them together with everything else
   const D = new T.Object3D(), c = new T.Color(), inst = (g, m, l, sh) => { if (!l.length) return; const o = new T.InstancedMesh(g, m, l.length); o.castShadow = sh; o.receiveShadow = false; o.frustumCulled = false; l.forEach((e, i) => { D.position.set(e[0], e[1], e[2]); D.scale.set(e[3], e[4], e[5]); D.rotation.set(0, e[6], 0); D.updateMatrix(); o.setMatrixAt(i, D.matrix); if (e[7] !== undefined) o.setColorAt(i, c.set(e[7])); }); w.add(o); return o; };
   const mid = new T.Vector3(0, 3.8, 0), lt = leafTex('broad'), leafM = foliage(lt, 'LEAF'), cut = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: lt, alphaTest: .42 }), barkM = W_M(0x7d5c42, 'bark', .9, { vertexColors: true });
   // trees are grouped by district so that the ones behind you cost nothing
@@ -420,11 +419,12 @@ const townPlants = (w, trees, shrubs, blooms) => { // the isles' own trees, shru
   inst(crown('townshrub', [[0, .75, 0, .85], [.5, .6, .2, .6], [-.5, .55, -.3, .65]], 16, .5, new T.Vector3(0, .5, 0)), leafM, shrubs, false);
   inst(cards('bloomc', card => { for (let k = 0; k < 3; k++) { const a = k * 1.047; card(new T.Vector3(0, .95, 0), new T.Vector3(Math.cos(a), 0, Math.sin(a)), new T.Vector3(0, 1, 0), new T.Vector3(0, 1, 0), .75, 1.1); } }), foliage(leafTex('flower'), 'GRASS'), blooms, false);
 };
-const townFar = w => { const m = new T.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: .4, fog: false }); for (let i = 0; i < 9; i++) { const a = -2.5 + i * .23, cv = new T.QuadraticBezierCurve3(new T.Vector3(Math.cos(a) * 420, -60, Math.sin(a) * 420), new T.Vector3(Math.cos(a) * 260, 120, Math.sin(a) * 320), new T.Vector3(0, 440, -300)); w.add(new T.Mesh(new T.TubeGeometry(cv, 24, .6, 5), m)); }
-  const D = new T.Object3D(), n = 150, o = new T.InstancedMesh(G('puff', () => new T.IcosahedronGeometry(1, 3)), new T.MeshLambertMaterial({ color: 0xffffff }), n); o.frustumCulled = false; for (let i = 0; i < n; i++) { const a = rand(6.283), d = rand(420, 215); D.position.set(Math.cos(a) * d, rand(-30, -52), Math.sin(a) * d); D.scale.set(rand(46, 20), rand(12, 6), rand(38, 18)); D.rotation.set(0, i, 0); D.updateMatrix(); o.setMatrixAt(i, D.matrix); } w.add(o); return m; };
+const townFar = w => window.VISTA ? VISTA.threads : null;
 const daylight = () => { // the light on the open land. On floor 1 the city's clock takes over from here
   const I = ISLES[S.isle], c = new T.Color(); sky.visible = true; sunFor(joined()); if (joined()) { CITY.tick(0, P); return WILDS.breathe(CITY.night, 1); }
   scene.fog.color.set(I.fog); sky.material.uniforms.a.value.set(I.sky[0]); sky.material.uniforms.b.value.set(I.sky[1]);
+  if (airy()) { // atmos.js holds the light of each floor
+    const L = AIR.LIGHT[S.isle]; sky.material.uniforms.a.value.set(L.sky[0]); sky.material.uniforms.b.value.set(L.sky[1]); scene.fog.color.set(L.sky[1]); sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; hemi.color.set(L.sky2[0]); hemi.groundColor.set(L.ground[0]).multiplyScalar(L.ground[1]); hemi.intensity = L.sky2[1]; return WILDS.breathe(0, 1); }
   sun.color.set(I.sun); sun.intensity = I.sunI * 1.14; hemi.color.set(I.amb).lerp(c.set(0xffffff), .45); hemi.groundColor.set(I.ground).lerp(c.set(0x9a8272), .6); hemi.intensity = .6; WILDS.breathe(0, 1);
 };
 const cavelight = () => { // underground: dark, with a little light from above so that everyone still throws a shadow
@@ -434,17 +434,9 @@ const buildIsle = () => {
   const plot = [S.isle, S.den[S.isle], S.spots[S.isle]].join(); if (built === plot && world) return false; built = plot; const pal = S.spots[S.isle];
   leaveWorld(); world = new T.Group(); scene.add(world); solids = []; chunks = []; field = group(world); if (joined()) raiseTown();
   const I = ISLES[S.isle], c = new T.Color(), c2 = new T.Color();
-  const SEG = 220, sink = (x, z) => joined() ? .16 * (1 - smooth((Math.hypot(x, z) - 174) / 14)) : 0, idxOf = (r, s) => r * (SEG + 1) + s; WILDS.build({ pal, sink }); // the land and everything that grows on it
+  const sink = (x, z) => joined() ? .16 * (1 - smooth((Math.hypot(x, z) - 174) / 14)) : 0; WILDS.build({ pal, sink }); // the land and everything that grows on it
   const mk = (p, cl, ix) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(cl, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
-  const p2 = [], k2 = [], i2 = [];
-  for (let r = 0; r <= 12; r++) for (let s = 0; s <= SEG; s++) {
-    const a = (s % SEG) / SEG * Math.PI * 2, t = r / 12, e = edge(a), n = hash(s % SEG, r + 40);
-    const d = r === 1 ? e * .992 : e * Math.pow(1 - t, .75) * (r ? .9 + n * .14 : 1), x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d;
-    p2.push(x, r ? -t * 72 - n * 5 : height(x, z) - sink(x, z), z);
-    c.set(I.rock).offsetHSL(0, 0, (n - .5) * .1 - t * .08); k2.push(c.r, c.g, c.b);
-    if (r < 12 && s < SEG) i2.push(idxOf(r, s), idxOf(r, s + 1), idxOf(r + 1, s), idxOf(r, s + 1), idxOf(r + 1, s + 1), idxOf(r + 1, s));
-  }
-  field.add(new T.Mesh(mk(p2, k2, i2), W_M(0xffffff, 'rock', .07, { vertexColors: true, flatShading: true, side: T.DoubleSide })));
+  if (window.VISTA) VISTA.build({ isle: S.isle, F, R, edge, joined: joined(), root: scene }); // the walls under the floor and the wide world beyond them
 
   const D = new T.Object3D();
   // plants and rocks are split into squares, so that only the ones near you and in view are drawn
@@ -458,7 +450,7 @@ const buildIsle = () => {
   };
 
   // camp: tents, rug, fire and the trader. Floor 1 has none: the city is next door, so only its waystone stands there
-  world.userData.tam = world.userData.fire = null; { const w = wayAt(S.isle); solids.push([w.x, w.z, 1.05]); }
+  world.userData.tam = world.userData.fire = null; [S.isle, S.isle + 10].forEach(k => { const w = wayAt(k); solids.push([w.x, w.z, 1.05]); });
   if (!joined()) {
   const camp = group(field, CAMP.x, height(CAMP.x, CAMP.z), CAMP.z);
   const tent = (x, z, r, col) => { const g = group(camp, x, 0, z); g.rotation.y = r; add(g, G('tent', () => new T.ConeGeometry(1, 1, 4)), S_M(col, { kind: 'cloth', sc: 2, st: .35, flatShading: true }), 0, 1.6, 0, 2.7, 3.2, 2.7, 0, .785); add(g, G('tent'), M(0x3b3040), 0, .95, 1.32, .85, 1.9, .85, 0, .785); add(g, cyl(), W_M(0x8a6248, 'bark', .55), 0, 3.4, 0, .06, 1, .06); add(g, box(), M(0xffe08a), .42, 3.75, 0, .8, .32, .04); solids.push([CAMP.x + x, CAMP.z + z, 2.3]); };
@@ -482,12 +474,6 @@ const buildIsle = () => {
   add(portal, G('hoop', () => new T.TorusGeometry(1.9, .16, 8, 40)), tm, 0, 2.3, 0, 1).castShadow = false;
   add(portal, cyl(), new T.MeshBasicMaterial({ color: I.boss.glow, transparent: true, opacity: .55 }), 0, 60, 0, .3, 120, .3).castShadow = false;
 
-  // the great threads and distant isles. The city brings its own horizon
-  if (joined()) return true;
-  const far = new T.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: .75, fog: false });
-  for (let i = 0; i < 9; i++) { const a = -2.5 + i * .23; const cv = new T.QuadraticBezierCurve3(new T.Vector3(Math.cos(a) * 400, -90, Math.sin(a) * 400), new T.Vector3(Math.cos(a) * 250, 120, Math.sin(a) * 300), new T.Vector3(-55, 430, -480)); const o = new T.Mesh(new T.TubeGeometry(cv, 24, .7, 5), far); field.add(o); }
-  const puffs = []; for (let i = 0; i < 130; i++) { const a = rand(6.283), d = rand(560, 120); puffs.push([Math.cos(a) * d, rand(-38, -56), Math.sin(a) * d, rand(34, 14), rand(8, 4), rand(28, 12), 0, i]); }
-  inst(G('puff', () => new T.IcosahedronGeometry(1, 3)), new T.MeshLambertMaterial({ color: 0xffffff, emissive: I.fog, emissiveIntensity: .35 }), puffs, false, 900, 160);
   return true;
 };
 
@@ -977,6 +963,7 @@ const makeBoss = B => {
 /* ---------- One place at a time: the city, the open land and the cave ---------- */
 let seeT = 0; const id0 = () => indoors() && INDOORS.id !== 'inn'; // shops have a little bell on the door
 const see = (all = false) => { // hides what is too far away to matter
+  if (window.VISTA) VISTA.see(!all && !cave && !indoors());
   if (indoors()) { [field, den, townWorld, motes, ...stones.map(q => q.g)].forEach(o => { if (o) o.visible = false; }); WILDS.see(false); return; }
   if (!all) { const town = joined() && !cave; field.visible = !cave && !(town && P.z < -40); den.visible = cave; if (townWorld && townWorld.parent) townWorld.visible = !cave; motes.visible = !cave && !airy(); stones.forEach(q => { q.g.visible = !cave; }); } else { field.visible = true; den.visible = false; }
   if (field.visible) chunks.forEach(q => { q.o.visible = all || Math.hypot(q.x - P.x, q.z - P.z) - q.r < q.far * (lite ? .6 : 1); }); WILDS.see(field.visible, all);
@@ -1003,7 +990,7 @@ const bedPanel = () => { state = 'pause'; unlock(); showPanel('Your bed', '<p>Sl
 const passages = dt => { // called every step: the cave's way in and out, finding it, and the line between city and floor
   if ((seeT -= dt) <= 0) { seeT = .2; see(); } if (state !== 'play' || duel || cine || indoors()) return;
   if (cave) { if (P.z > CAVES.CAVE_Z + 4.5 && !fightOn()) goOut(); return; }
-  const dx = P.x - MOUTH.x, dz = P.z - MOUTH.z, f = dx * Math.sin(MOUTH.face) + dz * Math.cos(MOUTH.face), a = dx * Math.cos(MOUTH.face) - dz * Math.sin(MOUTH.face); if (f < -1.5 && f > -5 && Math.abs(a) < 2.6 && P.y < 4) return goIn();
+  const dx = P.x - MOUTH.x, dz = P.z - MOUTH.z, f = dx * Math.sin(MOUTH.face) + dz * Math.cos(MOUTH.face), a = dx * Math.cos(MOUTH.face) - dz * Math.sin(MOUTH.face); if (f < -1.5 && f > -5 && Math.abs(a) < 2.6 && P.y - height(MOUTH.x, MOUTH.z) < 4) return goIn();
   if (!found() && f > 0 && Math.hypot(dx, dz) < 6) { S.found[S.isle] = true; store(); sfx.level(); banner('You found the cave', ISLES[S.isle].boss.name + ' is somewhere inside', 3.6); }
   if (joined()) { const q = Math.hypot(P.x, P.z); if (S.town && q > 171) { S.town = false; banner(ISLES[0].name, 'Floor 1. ' + ISLES[0].sub, 3); if (!S.kills[0]) talk(ISLES[0].hello, 7); } else if (!S.town && q < 163) { S.town = true; banner(CITY.NAME, CITY.SUB, 3); } }
 };
@@ -1237,7 +1224,7 @@ const bar = (g, y) => { const b = group(g, 0, y, 0), f = m => new T.Mesh(G('plan
 const ME = P, GATEFOES = [[14, 188], [38, 196], [14, 216], [44, 222]]; // floor 1: always a few in sight of the city gate
 const openSpot = () => { const a = rand(6.283), d = Math.sqrt(Math.random()) * edge(a) * .9; return [F.x + Math.cos(a) * d, F.z + Math.sin(a) * d]; };
 const nearSpot = () => { const P = PALS ? PALS.pick(ME) : ME; // the floors are wide, so enemies keep to the woods around you
-  const gate = joined() && Math.hypot(P.x, P.z) < 215, a = rand(6.283), d = Math.sqrt(rand(115 * 115, 26 * 26)), x = (gate ? 0 : P.x) + Math.cos(a) * d, z = (gate ? 262 : P.z) + Math.sin(a) * d; return inland(x, z) > 5 && WILDS.open(x, z, .8) ? [x, z] : null; };
+  const gate = joined() && Math.hypot(P.x, P.z) < 215, a = rand(6.283), l = Math.random() < .4 ? WILDS.haunts(P.x, P.z) : [], o = l.length ? pick(l) : null, d = o ? o.r + rand(15, 4) : Math.sqrt(rand(115 * 115, 26 * 26)), x = (o ? o.x : gate ? 0 : P.x) + Math.cos(a) * d, z = (o ? o.z : gate ? 262 : P.z) + Math.sin(a) * d; return inland(x, z) > 5 && WILDS.open(x, z, .8) && WILDS.slope(x, z) < .7 && (!o || Math.hypot(x - P.x, z - P.z) > 24) ? [x, z] : null; }; // some of them keep to the places people left behind
 const roomy = (x, z, inDen, gap) => !foes.some(f => f.hp > 0 && !f.boss && !f.duel && !!f.den === inDen && (Math.hypot(f.hx - x, f.hz - z) < gap || Math.hypot(f.x - x, f.z - z) < gap * .7)) && (inDen || !joined() || !GATEFOES.some(p => Math.hypot(p[0] - x, p[1] - z) < gap)); // nobody else lives this close
 const birth = (k, x, z, inDen) => { // one ordinary enemy, standing at its home
   const FO = FOES[k], tint = ISLES[S.isle].tint[Math.max(0, ISLES[S.isle].foes.indexOf(k))]; if (!FO) return null; const f = makeFoe(k, tint), hp = Math.round(FO.hp * SCALE[S.isle]); scene.add(f.g); const tall = FO.tall || (k === 'golem' ? 2.9 : k === 'wisp' ? 2.5 : 1.9);
@@ -1679,7 +1666,9 @@ const camTick = dt => {
 const stA = V(), stB = V(), stC = V(), stP = V(), stO = { a: 0, b: 0 }, steady = () => { const c = sun.shadow.camera, g = (c.right - c.left) / sun.shadow.mapSize.x, L = stA.subVectors(sun.position, sun.target.position).normalize(), R = stB.set(L.z, 0, -L.x).normalize(), Up = stC.crossVectors(L, R), x = P.x - stP.x, y = P.y - stP.y, z = P.z - stP.z; stP.set(P.x, P.y, P.z);
   let a = stO.a + x * R.x + z * R.z, b = stO.b + x * Up.x + y * Up.y + z * Up.z; a -= Math.round(a / g) * g; b -= Math.round(b / g) * g; stO.a = a; stO.b = b;
   [sun.position, sun.target.position].forEach(v => v.addScaledVector(R, -a).addScaledVector(Up, -b)); };
-const render = dt => { HIT.frame(dt); if (state === 'pause' && camHeld) fx(dt); else if (fp()) { camTick(dt); fx(dt); } else { fx(dt); camTick(dt); } if (outside()) sun.position.set(P.x + sunDir.x * 120, P.y + sunDir.y * 120, P.z + sunDir.z * 120); else if (!indoors()) cave ? sun.position.set(P.x + 9, P.y + 40, P.z + 7) : sun.position.set(P.x + 32, P.y + 31, P.z + 22); if (indoors()) INDOORS.sunAt(sun); else sun.target.position.set(P.x, P.y, P.z); if (!indoors()) steady(); if (state !== 'title') hudTick(dt); WILDS.frame(); present(); };
+const render = dt => { HIT.frame(dt); if (state === 'pause' && camHeld) fx(dt); else if (fp()) { camTick(dt); fx(dt); } else { fx(dt); camTick(dt); } if (outside()) sun.position.set(P.x + sunDir.x * 120, P.y + sunDir.y * 120, P.z + sunDir.z * 120); else if (!indoors()) cave ? sun.position.set(P.x + 9, P.y + 40, P.z + 7) : sun.position.set(P.x + 32, P.y + 31, P.z + 22); if (indoors()) INDOORS.sunAt(sun); else sun.target.position.set(P.x, P.y, P.z); if (!indoors()) steady(); if (state !== 'title') hudTick(dt); WILDS.frame();
+  if (window.VISTA) VISTA.frame(cam, dt);
+  present(); };
 let alive2 = false, last = 0, slow = 0, ratio = 1, lite = false, crawl = 0;
 const thin = () => { if (!lite) return; if (joined()) { CITY.lite(); if (!cave && !indoors()) sunFor(true); } WILDS.lite(true); };
 const size = () => { vw = innerWidth; vh = innerHeight; ren.setPixelRatio(ratio); ren.setSize(vw, vh, false); if (post) post.size(airy() ? 4 : vw * ratio, airy() ? 4 : vh * ratio); if (AIR) AIR.size(vw * ratio, vh * ratio); cam.aspect = vw / vh; cam.fov = vw < vh ? 66 : 50; cam.updateProjectionMatrix(); };
@@ -1723,9 +1712,9 @@ const soundPanel = () => {
 const useStone = () => { // the first click wakes it, then the list opens. After that the list opens straight away
   if (wayT > 0) return; if (stone.lit) return wayMenu(); S.way.push(wayId()); stone.wake(); wayT = 1.3; store(); sfx.level(); bell(.35, 1); burst(stone.x, height(stone.x, stone.z) + 1.6, stone.z, 40, 0xc08cff, 6, .1, 3); banner('Waystone unlocked', 'You can now teleport to ' + wayName(wayId()), 2.4);
 };
-const wayMenu = () => { state = 'pause'; unlock(); guardOn(false); showPanel('Waystone', `<p>${S.way.length > 1 ? 'Choose where to teleport.' : 'Unlock more waystones and you can teleport between them.'}</p>` + ['town', 0, 1, 2, 3].filter(id => id !== 'town' || CITY).map(id => { const has = S.way.includes(id), here = id === wayId(); return `<div class="ware"><div>${wayName(id)}<small>${has ? id === 'town' ? CITY.SUB : `Floor ${id + 1}. ` + ISLES[id].sub : 'Go there and click its waystone to unlock it'}</small></div><button data-a="way-${id}" ${has && !here ? '' : 'disabled'}>${here ? 'You are here' : has ? 'Teleport' : 'Locked'}</button></div>`; }).join('') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Close</button></div>'); };
+const wayMenu = () => { state = 'pause'; unlock(); guardOn(false); showPanel('Waystone', `<p>${S.way.length > 1 ? 'Choose where to teleport.' : 'Unlock more waystones and you can teleport between them.'}</p>` + ['town', 0, 10, 1, 11, 2, 12, 3, 13].filter(id => id === 'town' ? CITY : id < 10 || S.way.includes(id) || id === wayId()).map(id => { const has = S.way.includes(id), here = id === wayId(); return `<div class="ware"><div>${wayName(id)}<small>${has ? id === 'town' ? CITY.SUB : `Floor ${id % 10 + 1}. ` + (id >= 10 ? 'At the far end of the road' : ISLES[id].sub) : 'Go there and click its waystone to unlock it'}</small></div><button data-a="way-${id}" ${has && !here ? '' : 'disabled'}>${here ? 'You are here' : has ? 'Teleport' : 'Locked'}</button></div>`; }).join('') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Close</button></div>'); };
 const warp = id => { if (S.way.includes(id) && id !== wayId()) travel(wayName(id), () => warpTo(id)); };
-const warpTo = id => { id === 'town' ? enter(0, true) : enter(id); stone = stones.find(q => q.id === id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); if (airy()) { AIR.pillar(P.x, P.y, P.z, 1.7, 14, 0x6fb8ff, 1.9, 1.5); AIR.ring(P.x, P.y, P.z, 5, 0x8fd0ff, 2.2, 1); AIR.shards(P.x, P.y + 1.2, P.z, 46, 0x7fc8ff, 4.5, .1); AIR.rise(P.x, P.y, P.z, 50, 0x9fdcff, 1.4, 3.6); } else burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
+const warpTo = id => { id === 'town' ? enter(0, true) : enter(id % 10); stone = stones.find(q => q.id === id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); if (airy()) { AIR.pillar(P.x, P.y, P.z, 1.7, 14, 0x6fb8ff, 1.9, 1.5); AIR.ring(P.x, P.y, P.z, 5, 0x8fd0ff, 2.2, 1); AIR.shards(P.x, P.y + 1.2, P.z, 46, 0x7fc8ff, 4.5, .1); AIR.rise(P.x, P.y, P.z, 50, 0x9fdcff, 1.4, 3.6); } else burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
 const openMenu = tab => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; if (window.FPV) { slung = inTown() && FPV.away; FPV.whole(); FPV.sheathe(false, true); } MENU.show(tab); };
 const useItem = id => { // from the bag: put on a sword or armor, or use a potion or food. True when it worked
   if (SUPPLIES.is(id)) return supply(id); const q = CITY.gearOf(S), i = +id.slice(1), k = id[0]; if (!q[k] || !q[k].includes(i)) return false;
@@ -1733,9 +1722,9 @@ const useItem = id => { // from the bag: put on a sword or armor, or use a potio
 };
 const openMap = () => { if (state !== 'play') return; if (indoors()) return say('Step outside to use the map.', 2.5); state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; document.body.classList.add('mapOn'); MAPS.show(); };
 const mapPhoto = (half, N, cx = 0, cz = 0) => { // the map's picture is the real place, photographed once from straight above without people
-  const k = new T.OrthographicCamera(-half, half, half, -half, 1, 400), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 }), px = new Uint8Array(N * N * 4), hid = [], hide = o => { if (o && o.visible) { o.visible = false; hid.push(o); } }; k.position.set(cx, 150, cz); k.up.set(0, 0, -1); k.lookAt(cx, 0, cz); see(true);
+  const k = new T.OrthographicCamera(-half, half, half, -half, 1, 600), rt = new T.WebGLRenderTarget(N, N, { samples: ren.capabilities.isWebGL2 ? 4 : 0 }), px = new Uint8Array(N * N * 4), hid = [], hide = o => { if (o && o.visible) { o.visible = false; hid.push(o); } }; k.position.set(cx, 300, cz); k.up.set(0, 0, -1); k.lookAt(cx, 0, cz); see(true);
   [hero, ...foes, ...npcs, ...party, ...(online() ? PALS.ghosts() : []), ...(joined() ? CITY.folk : [])].forEach(c => { hide(c.g); hide(c.mark); }); if (airy()) AIR.hide(true); [sky, pMesh, trailM, ...(world.userData.tam ? [world.userData.tam.g] : [])].forEach(hide); world.traverse(o => { if (o.isSprite || o.isPoints) hide(o); }); const f = scene.fog, sc = sun.shadow.camera, was = [sc.left, sc.right, sc.top, sc.bottom, sc.far], frame6 = v => { [sc.left, sc.right, sc.top, sc.bottom, sc.far] = v; sc.updateProjectionMatrix(); }, bg = ren.getClearColor(new T.Color()).clone(), al = ren.getClearAlpha();
-  const shoot = () => { const n = f.near, r = f.far, soft = sun.shadow.radius; sun.shadow.radius = 1; f.near = 5000; f.far = 6000; frame6([-half, half, half, -half, 900]); sun.position.copy(sunDir).multiplyScalar(420); sun.position.x += cx; sun.position.z += cz; sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld(); WILDS.photo(k); ren.setClearColor(joined() ? 0x9cc7dc : ISLES[S.isle].fog, 1); ren.setRenderTarget(rt); ren.clear(); ren.render(scene, k); ren.readRenderTargetPixels(rt, 0, 0, N, N, px); ren.setRenderTarget(null); ren.setClearColor(bg, al); frame6(was); sun.shadow.radius = soft; f.near = n; f.far = r; }; joined() ? CITY.daylight(P, shoot) : shoot(); rt.dispose(); hid.forEach(o => { o.visible = true; }); if (airy()) AIR.hide(false); see();
+  const shoot = () => { const n = f.near, r = f.far, soft = sun.shadow.radius, s0 = sun.intensity, h0 = hemi.intensity; if (airy()) { sun.intensity *= .62; hemi.intensity *= 1.25; } sun.shadow.radius = 1; f.near = 5000; f.far = 6000; frame6([-half, half, half, -half, 900]); sun.position.copy(sunDir).multiplyScalar(420); sun.position.x += cx; sun.position.z += cz; sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld(); WILDS.photo(k); ren.setClearColor(joined() ? 0x9cc7dc : ISLES[S.isle].fog, 1); ren.setRenderTarget(rt); ren.clear(); ren.render(scene, k); ren.readRenderTargetPixels(rt, 0, 0, N, N, px); ren.setRenderTarget(null); ren.setClearColor(bg, al); frame6(was); sun.shadow.radius = soft; sun.intensity = s0; hemi.intensity = h0; f.near = n; f.far = r; }; joined() ? CITY.daylight(P, shoot) : shoot(); rt.dispose(); hid.forEach(o => { o.visible = true; }); if (airy()) AIR.hide(false); see();
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), lut = Array.from({ length: 256 }, (_, i) => { const v = i / 255; return (v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055) * 255; });
   for (let r = 0; r < N; r++) for (let q = 0, a = (N - 1 - r) * N * 4, b = r * N * 4; q < N * 4; q += 4) { im.data[b + q] = lut[px[a + q]]; im.data[b + q + 1] = lut[px[a + q + 1]]; im.data[b + q + 2] = lut[px[a + q + 2]]; im.data[b + q + 3] = 255; } x.putImageData(im, 0, 0); return cv;
 };
@@ -1752,8 +1741,11 @@ const shop = () => {
 };
 let townNpc = null, shopOpen = null, townDoor = null;
 const sunFor = town => { // the city needs shadows from tall buildings, the isles keep their own light
-  const c = sun.shadow.camera, r = town ? 58 : cave ? 32 : 52; Object.assign(c, { left: -r, right: r, top: r, bottom: -r, far: town ? 260 : cave ? 130 : 210 }); c.updateProjectionMatrix(); sun.shadow.radius = cave ? 1 : .72; const n = lite || cave ? 2048 : town ? 4096 : 3072; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } sun.shadow.normalBias = town ? .07 : cave ? .04 : .05;
-  if (!town) { sunDir.set(.5, .45, .35).normalize(); sky.material.uniforms.k.value = 1; scene.fog.near = 26; scene.fog.far = 260; }
+  const c = sun.shadow.camera, far = airy() && !cave && !indoors(), r = far ? town ? 42 : 36 : town ? 58 : cave ? 32 : 52; // with the far shadows of atmos.js the near ones can be small and sharp
+  Object.assign(c, { left: -r, right: r, top: r, bottom: -r, far: town || far ? 260 : cave ? 130 : 210 }); c.updateProjectionMatrix(); sun.shadow.radius = cave ? 1 : .72; const n = far ? lite ? 2048 : AIR.near : lite || cave ? 2048 : town ? 4096 : 3072; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } sun.shadow.normalBias = town ? .07 : cave ? .04 : .05;
+  if (far && !town) { const L = AIR.LIGHT[S.isle].sun, h = L[2] * Math.PI / 180, a = L[3] * Math.PI / 180; sunDir.set(Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a)); }
+  else if (!town) sunDir.set(.5, .45, .35).normalize();
+  if (!town) { sky.material.uniforms.k.value = 1; scene.fog.near = 26; scene.fog.far = 260; }
 };
 const X = { get S() { return S; }, sfx, bladeCost: () => bladeCost(), save: () => store(), heal: () => { P.hp = maxHp(); P.en = maxEn(); standing().forEach(c => { c.hp = maxHp(); }); }, banner: (a, b, s) => banner(a, b, s), get shop() { return shopOpen; } };
 const folkVoice = c => c.npc ? c.npc.id.replace(/^guard\d$/, 'guard') : (c.lady ? 'folk-f' : 'folk-m') + (c.tone ? '2' : '');
@@ -1787,7 +1779,7 @@ if (TUTOR) TUTOR.init({ town: greet, close: grab => resume(grab), sound: k => { 
 const begin = fresh => { TITLE.end(); firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); if (!fresh || !teach('hello')) lock(); };
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
-  if (PALS && (a === 'mates' || a.startsWith('m-'))) return void PALS.act(a); if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a[4]); if (a === 's-bye') return parting(); if (a.startsWith('s-')) return soulAct(a); if (a === 'shop') return shop(); if (a.startsWith('t-')) return townAct(a); if (a === 'town') return travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); });
+  if (PALS && (a === 'mates' || a.startsWith('m-'))) return void PALS.act(a); if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a.slice(4)); if (a === 's-bye') return parting(); if (a.startsWith('s-')) return soulAct(a); if (a === 'shop') return shop(); if (a.startsWith('t-')) return townAct(a); if (a === 'town') return travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); });
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
   if (a === 'skills') { resume(false); return skillTree(); }
   if (a === 'resume') resume(); if (a === 'revive') { enter(S.isle, S.town); if (inTown() && window.FPV) FPV.sheathe(true, true); resume(); }
@@ -1858,9 +1850,10 @@ const LOAD = window.SKYLOAD; // loading.js: the loading bar. Each LOAD.step move
 const start = async d => {
   try { ren = new T.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return fail('This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration, then reload.'); }
   T.ColorManagement.enabled = true; ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ratio = Math.min(devicePixelRatio || 1, 1.75);
-  { // shadows fade out softly where their picture ends. radius < 1 says where that starts; this kind of shadow has no other use for it
+  if (window.ATMOS && ATMOS.patch) ATMOS.patch(T); // far shadows and cloud shadows in every lit material, see atmos.js
+  else { // shadows fade out softly where their picture ends. radius < 1 says where that starts; this kind of shadow has no other use for it
     const k = 'shadowmap_pars_fragment', a = 'return shadow;', s = T.ShaderChunk[k]; T.ShaderChunk[k] = s.replace(a, 'if (shadowRadius < 1.) { vec2 far2 = abs(shadowCoord.xy - .5) * 2.; shadow = mix(shadow, 1., smoothstep(shadowRadius, .97, max(far2.x, far2.y))); } ' + a); }
-  scene = new T.Scene(); scene.fog = new T.Fog(0xffffff, 26, 260); cam = new T.PerspectiveCamera(56, 1, .1, 1500); hemi = new T.HemisphereLight(0xffffff, 0x88aa77, .6); sun = new T.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  scene = new T.Scene(); scene.fog = new T.Fog(0xffffff, 26, 260); cam = new T.PerspectiveCamera(56, 1, .1, 14000); hemi = new T.HemisphereLight(0xffffff, 0x88aa77, .6); sun = new T.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; scene.add(hemi, sun, sun.target); if (window.SMOOTH) SMOOTH.init(ren, scene);
   sky = new T.Mesh(new T.SphereGeometry(600, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() }, s: { value: sunDir }, k: { value: 1 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b,s;uniform float k;varying vec3 p;void main(){vec3 n=normalize(p);float q=max(dot(n,s),0.);gl_FragColor=vec4(mix(b,a,smoothstep(-.05,.6,n.y))+mix(vec3(.55,.7,1.),vec3(1.,.82,.55),smoothstep(.2,.5,k))*(pow(q,500.)*5.*max(k,.35)+pow(q,60.)*.35*k+pow(q,7.)*.28*k),1.);\n#include <encodings_fragment>\n}' })); sky.renderOrder = -1; scene.add(sky);
   pMesh = new T.InstancedMesh(new T.TetrahedronGeometry(1), new T.MeshBasicMaterial(), PN); pMesh.frustumCulled = false; for (let i = 0; i < PN; i++) pMesh.setColorAt(i, new T.Color(0xffffff)); scene.add(pMesh);
@@ -1874,12 +1867,14 @@ const start = async d => {
   if (AIR && post) AIR.init({ T, ren, scene, cam, sun, hemi, sunDir, P, sky: sky.material.uniforms, skyM: sky.material, skyO: sky, time: () => time, small: touch, lamps,
     place: () => ({ isle: S ? S.isle : 0, room: indoors(), cave, town: S && joined() && !cave ? 1 - smooth((Math.hypot(P.x, P.z) - 150) / 50) : 0, night: S && joined() && CITY ? CITY.night : 0, glow: ISLES[S ? S.isle : 0].boss.glow }),
     fire: () => joined() ? null : ({ x: CAMP.x - 2, y: height(CAMP.x, CAMP.z), z: CAMP.z - 1 }), stone: () => stone && { x: stone.x, y: height(stone.x, stone.z), z: stone.z, lit: stone.lit },
-    trail: () => P.mv && trail.length ? { a: trail[0][0], b: trail[0][1], art: P.key && P.key[0] !== 's', hue: EDGE && EDGE.look(P.key).hue, near: fp() } : null, changed: () => { if (vw) { size(); if (motes) see(); } } });
+    trail: () => P.mv && trail.length ? { a: trail[0][0], b: trail[0][1], art: P.key && P.key[0] !== 's', hue: EDGE && EDGE.look(P.key).hue, near: fp() } : null, changed: () => { if (vw) { size(); if (S && world && !cave && !indoors()) daylight(); if (motes) see(); } } });
   const kit = { scene, S_M, height, dirt: () => ISLES[S.isle].path, view: () => ({ x: P.x, z: P.z, lite }), thud: e => { dust(e.x, e.z, e.boss ? 40 : 9); if (e.boss) { shake = .7; sfx.heavy(); } }, raw: () => rdt, calm, glass: (e, D) => { const n = e === hero ? 1 : clamp(1.2 - dist(e, P) / 22, 0, 1), v = V().set(e.x, (e.y ?? height(e.x, e.z)) + (e.tall || 2) * .5, e.z); if (n > .05 && !(D && D.boom)) { noise(.16, 5200, .3 * n, .8); noise(.5, 7600, .12 * n, 2); for (let i = 0; i < 9; i++) tone(rand(5200, 1900), rand(.3, .12), 'sine', .045 * n, undefined, i * .055 + rand(.04)); } // mobs burst without a glass sound (Jm: "take out the shatter sound"): the thud of the last hit is enough
     if (!D || !D.boom) return; const w = e.wound ? e.wound.p : v, r = D.size; // a mob bursts: a white flash where you hit it, splinters, a ring on the ground
     if (airy()) { AIR.shards(v.x, v.y, v.z, 46, 0x9fe8ff, 8.5 * r, .085); AIR.emit(1, w.x, w.y, w.z, 0, 0, 0, .09, .30 * r, .75 * r, 0xdff6ff, .9); AIR.emit(1, v.x, v.y, v.z, 0, 0, 0, .26, .7 * r, 1.9 * r, 0x2f9fff, .22); for (let i = 0; i < 34; i++) { const a = rand(6.283), s = rand(11, 3) * r, u = rand(.9, -.35), o = rand(.05, .01) * s; AIR.emit(0, w.x + Math.cos(a) * o, w.y + u * o, w.z + Math.sin(a) * o, Math.cos(a) * s, u * s + 1, Math.sin(a) * s, rand(.42, .16), rand(.030, .012), .003, i % 3 ? 0x8fe4ff : 0xffffff, 4.4, 5, 2.2); } AIR.ring(e.x, e.y, e.z, 3.1 * r, 0x7fd8ff, 1.5, .42); AIR.rise(e.x, e.y + .3, e.z, 16, 0x9fe8ff, .7 * r, 1.7); } else burst(v.x, v.y, v.z, 30, 0x8fe0ff, 8, .15, 4);
     if (!e.mine) return; shake = Math.max(shake, .42); if (window.FPV && fp()) FPV.punch(-.7, rand(.5, -.5)); if (!calm && !foes.some(o => o !== e && o.hp > 0 && o.aggro && dist(o, P) < 10)) slowT = .34; }, // slow motion only when the last one near you falls
     impact: (e, k) => { const n = clamp(1.15 - dist(e, P) / 16, 0, 1); shake = Math.max(shake, k * n); if (n > .1) k > .3 ? sfx.heavy() : noise(.25, 500, .3 * n); } }; if (FX) FX.init(kit); if (EDGE) EDGE.init({ T, scene, P, height, cam: () => cam, air: (f, ...a) => { if (airy()) AIR[f](...a); } }); if (BOAR) BOAR.init(kit);
+  if (window.SURF) { SURF.init(T); await SURF.load(ren); }
+  if (window.FLORA && FLORA.load) await FLORA.load(ren, T, { small: touch });
   await LOAD.step(0.03);
   if (CITY) CITY.init({ T, side: (x, z) => { const e = cam.matrixWorld.elements, d = Math.hypot(x - cam.position.x, z - cam.position.z) || 1; return ((x - cam.position.x) * e[0] + (z - cam.position.z) * e[2]) / d; }, makeFolk: (o, light) => { sculpt.light = light; try { return makeFolk(o); } finally { sculpt.light = false; } }, fov: () => cam.fov, camD: (x, y, z) => Math.hypot(cam.position.x - x, cam.position.y - y, cam.position.z - z), land: (x, z) => height(x, z), road: z => F.x + roadX(z), inland: (x, z) => inland(x, z), plants: townPlants, far: townFar, bell, envMap: () => envTex, env: () => ({ sky: sky.material.uniforms, fog: scene.fog, sun, hemi, dir: (d, k) => { sunDir.set(d.x, d.y, d.z).normalize(); sky.material.uniforms.k.value = k; } }) });
   await LOAD.step(0.08);
@@ -1901,12 +1896,13 @@ const start = async d => {
   await LOAD.step(0.12);
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   await LOAD.step(0.15);
-  WILDS.init({ T, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadX, joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
+  WILDS.init({ T, townGreen: () => townGreen, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadD, roadX, city: (x, z) => CITY.height(x, z), joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
     get S() { return S; }, get R() { return R; }, get cave() { return cave || indoors(); }, get lite() { return lite; }, way: () => wayAt(S.isle), px: () => vh * ratio, audio: () => ({ ac: AC, fx: bus.fx }), calm: () => state === 'play' && !near && banT <= 0,
     hopped: () => { P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: hard => { if (P.y - height(P.x, P.z) < .1) dust(P.x, P.z, hard ? 14 : 5); sfx.step(); if (hard) { shake = Math.max(shake, .12); noise(.16, 300, .3); } },
     chest: (i, got) => { if (!CHESTS) return null; const m = CHESTS.make(i), g = m.g.clone(true), a = [], b = [], own = new Map(), of = o => b[a.indexOf(o)]; m.g.traverse(o => a.push(o)); g.traverse(o => b.push(o)); // the model is shared with the boss chamber's chest, which may be hidden or half open right now: this copy always starts out whole, with its own light
       a.forEach((o, k) => { b[k].visible = !m.ghosts.includes(o); }); [m.aura, m.pool, m.halo, ...m.rays.children].forEach(o => { if (!own.has(o.material)) own.set(o.material, o.material.clone()); of(o).material = own.get(o.material); });
       const c = { g, lid: of(m.lid), pool: of(m.pool), halo: of(m.halo), rays: of(m.rays), aura: of(m.aura) }; CHESTS.pose(c, { shine: got ? 0 : 1 }); return c; }, won: (x, y, z) => { sfx.coin(); sfx.level(); noise(.4, 500, .2); burst(x, y + 1, z, 46, 0xffd873, 6, .1, 4); P.cheer = 1.6; gain(Math.round(EXP.foe * SCALE[S.isle] * 2), 0); drawArts(); } });
+  if (window.VISTA) VISTA.init({ T, ren, scene, cam, sun, hemi, sunDir, sky: sky.material.uniforms, isles: ISLES, height, noise: vnoise, time: () => time, small: touch });
   if (AIR && AIR.able) AIR.apply();
   CAVES.init({ T, G, add, group, cyl, cone, crag, noise: vnoise, stone: (c, sc, o) => W_M(c, 'rock', sc, o) });
   if (CHESTS) CHESTS.init({ earned: () => drawArts(), T, scene, cam, P, ARENA, tone, noise, sfx, burst, play, interact, resume, store, get S() { return S; }, cave: () => cave, boss: () => boss, state: () => state, boss1: i => ISLES[i].boss.name, lvl1: i => ISLES[i].boss.lvl + BOSSES.HARD.lvl, WEAPONS: CITY ? CITY.WEAPONS : [], ARMOR: CITY ? CITY.ARMOR : [], gear: () => CITY.gearOf(S), use: useItem, again: () => rematch(), hold: () => { state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; },
