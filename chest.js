@@ -118,7 +118,7 @@ const pose = (c, { hue = [1, .673, .238], lid = 0, shine = 0, time = 0, cam = nu
 const AT = [-5.2, 2.4], FACE = .55; // from the middle of the chamber, out of the way of the thread that leads on
 let isle = 0, up = 0, ot = -1, shown = false, item = null, shards = null, lamp = null, el = null, won = null, windowOn = false, shut = 0, dummy = null, sparkT = 0;
 const taken = () => K.S.chests.includes(isle), beaten = () => K.S.open > isle, here = () => K.cave() && shown;
-const load = S => { S.chests = (Array.isArray(S.chests) ? S.chests : []).filter((q, i, l) => LOOT[q] && l.indexOf(q) === i); S.wins = [0, 1, 2, 3].map(i => Math.max(0, Math.floor(+(S.wins || [])[i]) || 0)); };
+const load = S => { S.chests = (Array.isArray(S.chests) ? S.chests : []).filter((q, i, l) => LOOT[q] && l.indexOf(q) === i); S.wins = [0, 1, 2, 3].map(i => Math.max(S.chests.includes(i) ? 1 : 0, Math.floor(+(S.wins || [])[i]) || 0)); };
 const init = k => {
   K = k; prep(k); dummy = new T.Object3D(); lamp = new T.PointLight(0xffc860, 0, 7, 1.5); lamp.visible = false; k.scene.add(lamp);
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, .1, 0, -.07, -.05, 0, .08, -.06, 0], 3)); shards = new T.InstancedMesh(g, light(0x8fdcff, 1.7), 90); shards.frustumCulled = false; shards.visible = false; k.scene.add(shards);
@@ -167,13 +167,14 @@ const frameShot = (c, p, shot, aim, w, h) => { // the camera for both moments. L
 };
 const open = () => {
   if (!near()) return; if (ot >= 0) return ask(); const S = K.S, first = !S.wins[isle], B = first ? LOOT[isle] : { coin: Math.round(LOOT[isle].coin / 4), n: 1 }, g = K.gear(), id = D.drop(isle, api.rnd || Math.random), k = id[0], n = +id.slice(1), it = D.item(id), has = g[k].includes(n), sup = SUPPLIES.prize(S, isle), got = SUPPLIES.add(S, sup, B.n), spare = (B.n - got) * Math.round(SUPPLIES.get(sup).cost / 2); rise(id); S.wins[isle]++;
-  won = { id, r: D.rarity(id), coin: B.coin + spare + (has ? it.cost : 0), sup, got, gear: has ? null : id, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
-  S.chests.push(isle); S.coin += won.coin; if (!has) g[k].push(n); K.store(); // kept from the first moment, whatever happens to the page after
+  won = { point: first, id, r: D.rarity(id), coin: B.coin + spare + (has ? it.cost : 0), sup, got, gear: has ? null : id, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
+  S.chests.push(isle); S.coin += won.coin; if (!has) g[k].push(n); K.store(); if (first) K.earned(); // the first time it also holds a skill point, which game.js counts from S.wins. Kept from the first moment, whatever happens to the page after
   ot = 0; shut = 0; el.p.hidden = true; const q = spot(); K.stand(q.x, q.z, FACE); K.play('chest', { x: q.x, z: q.z, tall: 1.3 }, 2.5, () => { ot = Math.max(ot, 2.5); show(); });
 };
 
 /* ---------- The sign and the reward window ---------- */
 const COIN = '<svg class="pic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="#c98514"/><circle cx="24" cy="23" r="18" fill="#ffd34d"/><circle cx="24" cy="23" r="13.500" fill="#f2b32a" stroke="#c98514" stroke-width="1.500"/><path d="M24 13.500 26.800 20l7 .6-5.300 4.600 1.600 6.900-6.100-3.700-6.100 3.700 1.600-6.900-5.300-4.600 7-.6Z" fill="#ffe99a"/></svg>';
+const POINT = '<svg class="pic" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 44 24 24 44 4 24Z" fill="#1d62ad" stroke="#bfe6ff" stroke-width="2"/><path d="M24 12l3.300 8.700L36 24l-8.700 3.300L24 36l-3.300-8.700L12 24l8.700-3.300Z" fill="#fff"/></svg>';
 const pic = k => { const a = (window.GEAR_ART || {})[k]; return a ? `<img class="pic" alt="" src="${a}">` : '<span class="pic"></span>'; }, key = k => k === 'E' ? `<kbd data-k="KeyE">${CTRL.label('KeyE')}</kbd>` : `<kbd>${k}</kbd>`;
 const dom = () => {
   const css = document.createElement('style'); css.textContent = `#chP{position:absolute;inset:0;pointer-events:none;--c:#7fd8ff}#chP svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--c);stroke-width:1.5;filter:drop-shadow(0 0 4px #38a8ff)}#chP circle{fill:#dff6ff;stroke:none}#chP .v{stroke-opacity:.55}
@@ -198,6 +199,7 @@ const about = (k, a) => k === 'w' ? `+${a.atk} attack` : [a.def && `Takes ${Math
 const show = () => {
   const w = won, q = D.RARITY[w.r], rows = [`<li class="top" style="border-color:${q.tint};box-shadow:0 0 14px ${q.tint}66">${pic(w.id)}<span><span style="color:${q.tint}">${w.it.name}</span><small>${D.tag(w.id, 1)} ${w.k === 'w' ? 'weapon' : 'armor, ' + D.SETS[isle]}. ${about(w.k, w.it)}</small></span><b></b></li>`];
   rows.push(`<li>${COIN}<span>Coins${w.had ? `<small>Includes ${w.it.cost} for the ${w.had}, which you already own</small>` : ''}</span><b>+${w.coin.toLocaleString('en-US')}</b></li>`); if (w.got) { const q = SUPPLIES.get(w.sup); rows.push(`<li>${pic(w.sup)}<span>${q.name}<small>${SUPPLIES.effect(q)}</small></span><b>+${w.got}</b></li>`); }
+  if (w.point) rows.splice(1, 0, `<li>${POINT}<span>Skill point<small>Spend it on any tab of the skill tree</small></span><b>+1</b></li>`);
   el.l.innerHTML = `<div><h2>Treasure Chest</h2><p><b style="--k:${q.tint}">${q.name}</b><span style="flex:1">${D.rate(w.r)} drop from ${K.boss1(isle)}</span></p><ul>${rows.join('')}</ul><footer>${w.gear ? `<button data-a="equip">${key('E')}Equip and close</button>` : ''}<button data-a="close">${key(w.gear ? 'Esc' : 'E')}${w.gear ? 'Keep in bag' : 'Close'}</button></footer></div>`; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); const b = el.l.querySelector('button'); b && b.focus({ preventScroll: true });
 };
 // beside an emptied chest: what this guardian can drop, and calling it back
