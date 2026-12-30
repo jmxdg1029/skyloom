@@ -222,7 +222,7 @@ const tick = dt => {
   if (!p.room && !p.cave) { const f = K.fire(); if (f && near(f.x, f.z, 45) && (fireT -= dt) < 0) { fireT = .075 / some; emit(SMOKE, f.x + rnd(.15, -.15), f.y + .9, f.z + rnd(.15, -.15), .25, rnd(1.1, .7), .12, rnd(3.6, 2.2), .16, rnd(1.1, .7), 0x9a9088, .32, -.05, .15); if (Math.random() < .6) emit(GLOW, f.x + rnd(.25, -.25), f.y + .5, f.z + rnd(.25, -.25), rnd(.5, -.3), rnd(2.2, 1), rnd(.4, -.4), rnd(1.6, .8), rnd(.03, .014), .003, 0xff8a34, 4, -.3, .5); } }
   if (!p.room && !p.cave && (wayT -= dt) < 0) { wayT = .09 / some; const s = K.stone(); if (s && near(s.x, s.z, 40)) { const a = rnd(TAU), r = rnd(1.1, .5); emit(GLOW, s.x + Math.cos(a) * r, s.y + rnd(.5), s.z + Math.sin(a) * r, -Math.sin(a) * .35, rnd(1.1, .5), Math.cos(a) * .35, rnd(2.6, 1.4), rnd(.045, .02), .004, 0x9a8cff, s.lit ? 3 : 1.1, 0, .2); } }
   // the blade sheds light while a skill is running
-  const t = K.trail(); if (t) { spill += dt * (t.art ? 210 : 46) * some; while (spill > 1) { spill--; const q = rnd(1, .25); emit(t.art ? SPARK : GLOW, lerp(t.a.x, t.b.x, q), lerp(t.a.y, t.b.y, q), lerp(t.a.z, t.b.z, q), rnd(1.1, -1.1), rnd(1.3, -.5), rnd(1.1, -1.1), rnd(.7, .25), rnd(.022, .009), .003, t.art ? 0xffb84a : 0x7fd8ff, t.art ? 3.4 : 1.9, t.art ? 3 : .8, 1.6); } } else spill = 0;
+  const t = K.trail(); if (t) { spill += dt * (t.art ? 210 : 46) * some; while (spill > 1) { spill--; const q = rnd(1, .25); emit(t.art ? SPARK : GLOW, lerp(t.a.x, t.b.x, q), lerp(t.a.y, t.b.y, q), lerp(t.a.z, t.b.z, q), rnd(1.1, -1.1), rnd(1.3, -.5), rnd(1.1, -1.1), rnd(.7, .25), rnd(.022, .009) * (t.near ? .4 : 1), .003, t.hue || (t.art ? 0xffb84a : 0x7fd8ff), t.art ? 3.4 : 1.9, t.art ? 3 : .8, 1.6); } } else spill = 0;
 };
 
 /* ---------- One picture ---------- */

@@ -86,7 +86,7 @@ window.IMPACT = (() => {
     const blue = [.35, .62, 1.9], cross = new T.Vector3().crossVectors(ax, dir), s = clamp(.55 + rad * .45, .72, 1.35) * (big ? 1.4 : 1); ray(w, ax, 1.75 * s, .13 * s, STILL, big ? .34 : .26, blue);
     ray(w, cross, .62 * s, .1 * s, STILL, .3, blue, .03); const p = w.clone().addScaledVector(ax, rand(.5, .8) * s); ray(p, cross.clone().addScaledVector(ax, .35).normalize(), .4 * s, .07, STILL, .26, blue, .06); ray(p, ax, .3 * s, .06, STILL, .26, blue, .06);
     for (let n = 0; n < (big ? 14 : 8); n++) { const a = ax.clone().multiplyScalar(rand(-.3, 1)).addScaledVector(cross, rand(-.7, .7)).addScaledVector(dir, rand(-.7, .1)).normalize(); ray(w, a, rand(.08, .3) * s, rand(.018, .04), a.clone().multiplyScalar(rand(3, 9)), rand(.2, .48), Math.random() < .3 ? [1.7, .2, .15] : blue, rand(0, .04)); }
-    for (const k in streak.geometry.attributes) if (k !== 'position') streak.geometry.attributes[k].needsUpdate = true;
+    for (const k in streak.geometry.attributes) if (k !== 'position') streak.geometry.attributes[k].needsUpdate = true; return w; // where it landed
   };
 
   /* ---------- The shatter: the body turns to glowing glass, then breaks into shards from the top down ---------- */
