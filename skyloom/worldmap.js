@@ -105,5 +105,5 @@ const init = k => {
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...at(e)); }, { passive: false });
   $('wmIn').onclick = () => zoom(1.6); $('wmOut').onclick = () => zoom(1 / 1.6); $('wmMe').onclick = () => { view.k = Math.max(view.k, fit * 2.2); view.x = K.P.x; view.z = K.P.z; limit(); draw(); }; $('wmX').onclick = () => K.close(true); $('map').onclick = $('mapB').onclick = () => K.open(); addEventListener('resize', () => open && measure());
 };
-return { init, show, hide, key, corner, ground, arrow, marks, get isOpen() { return open; }, get list() { return list; }, get hits() { return hits; }, get view() { return view; } };
+return { init, show, hide, key, corner, ground, arrow, icon, marks, get isOpen() { return open; }, get list() { return list; }, get hits() { return hits; }, get view() { return view; } };
 })();

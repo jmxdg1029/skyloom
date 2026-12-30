@@ -6,7 +6,7 @@
 window.SKYLOAD = (() => {
   const $ = id => document.getElementById(id), box = $('tLoad'), fill = box.firstElementChild, num = $('tPct'), FILES = .5, RUN = .08; let at = 0;
   // roughly how big the large files are, in KB, so that a big one moves the bar more than a small one. A size that is out of date only makes the bar a little less even
-  const KB = { 'folk-data.js': 11680, 'warlord-data.js': 4716, 'hero-data.js': 2807, 'boar-data.js': 2568, 'drop-art.js': 813, 'three.min.js': 600, 'game.js': 299, 'gear-art.js': 297, 'city.js': 141, 'interiors.js': 135, 'hero.js': 78, 'wilds.js': 75, 'supply-art.js': 67 }, SMALL = 25;
+  const KB = { 'folk-data.js': 11680, 'warlord-data.js': 4716, 'hero-data.js': 2807, 'boar-data.js': 2568, 'drop-art.js': 813, 'three.min.js': 600, 'game.js': 299, 'gear-art.js': 297, 'tutorial-art.js': 961, 'city.js': 141, 'interiors.js': 135, 'hero.js': 78, 'wilds.js': 75, 'supply-art.js': 67 }, SMALL = 25;
   const paint = () => new Promise(q => { let done = false; const go = () => { if (!done) { done = true; q(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 60); }); // lets the bar show before the next long piece of work, also in a tab nobody is looking at
   const set = v => { v = Math.min(1, v); if (v <= at) return; at = v; fill.style.transform = `scaleX(${v})`; const p = Math.floor(v * 100 + 1e-6); num.textContent = p + '%'; box.setAttribute('aria-valuenow', p); };
   const step = v => { set(FILES + RUN + (1 - FILES - RUN) * v); return paint(); };
