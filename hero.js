@@ -233,6 +233,7 @@ function makeHero(THREE, DATA) {
       [.90, { pos: [.03, .125, -.44], hp: [-1.50, -.02, 0], sp: [-.04, 0, 0], ch: [-.02, 0, 0], hd: [-.05, .25, 0], R: { at: [-.60, 1.36, -.06], el: [-.4, -1, .2], bl: [-.60, .75, -.02] }, L: { at: [.58, 1.24, -.05], el: [.4, -1, .2], bl: [.7, -.5, 0] }, fR: [-.20, 0, .20, -.5, 0], fL: [.16, 0, .36, .5, 0], lv: 0 }],
       [1.25, { pos: [.03, .12, -.44], hp: [-1.52, 0, 0], sp: [-.02, 0, 0], ch: [-.02, 0, 0], hd: [-.04, .45, 0], R: { at: [-.60, 1.34, -.07], el: [-.4, -1, .2], bl: [-.62, .75, -.02] }, L: { at: [.58, 1.20, -.06], el: [.4, -1, .2], bl: [.7, -.5, 0] }, fR: [-.21, 0, .22, -.6, 0], fL: [.16, 0, .40, .6, 0], lv: 0 }]] }
   };
+  CLIPS.heavy = CLIPS.s3;
   CLIPS.link = { len: 1.6, free: 1.0, keys: CLIPS.art2.keys.map(([k, o]) => [k < .9 ? k * 1.05 : k + .1, o]) };
   const built = {}, clip = n => { const id = n + tier; if (built[id]) return built[id]; const c = CLIPS[n], T = c.keys.map(k => k[0]), K = c.keys.map(k => put(base('ready' + tier).slice(), k[1])), D = K.map(() => new Array(N).fill(0));
     for (let j = 1; j < K.length - 1; j++) for (let i = 0; i < N; i++) { const h0 = T[j] - T[j - 1], h1 = T[j + 1] - T[j], a = (K[j][i] - K[j - 1][i]) / h0, d = (K[j + 1][i] - K[j][i]) / h1; if (a * d > 0) { const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; D[j][i] = (w1 + w2) / (w1 / a + w2 / d); } } // even flow through the key, none past it
@@ -323,7 +324,7 @@ function makeHero(THREE, DATA) {
     if (i.sit) { o[9] += br * .016; o[16] += br * .004; o[25] += br * .004; o[13] += Math.sin(t * .45) * .16; } if (!c || c.upper) o[13] += cl(i.look, -1.1, 1.1) * (1 - .4 * r); wear(o);
     D.lean += (cl(i.turn * .055, -.30, .30) * r - D.lean) * (1 - Math.exp(-9 * dt)); const rx = o[43], C = V(0, CY, CZ).applyEuler(E.set(rx, 0, 0, 'XYZ')); b.rotation.set(rx, 0, -D.lean); b.position.set(0, o[45] - C.y, CZ - C.z); g.rotation.y = D.yo;
     act = r > .5 || D.key === 'roll' && D.mode === 'clip' || i.spin ? 'run' : playing && !i.sit ? 'slash' : D.cb > .5 ? 'ready' : 'stand'; cloth(dt); glow.value = .9 + .1 * Math.sin(t * 2.6);
-    feel(forced || (i.ko || i.flinch > .25 || D.dz > .5 ? 'shut' : D.mode === 'cheer' || i.wave ? 'grin' : D.mode === 'clip' && /art|link|s3/.test(D.key) ? 'shout' : t % 4.1 < .12 ? 'shut' : 'calm')); return step;
+    feel(forced || (i.ko || i.flinch > .25 || D.dz > .5 ? 'shut' : D.mode === 'cheer' || i.wave ? 'grin' : D.mode === 'clip' && /art|link|s3|heavy/.test(D.key) ? 'shout' : t % 4.1 < .12 ? 'shut' : 'calm')); return step;
   }
   const api = { look: NEW, g, b, mats: [...new Set(Object.values(mats))], bones: B, blades, parts, glow, P, solved, ready: Promise.all(waits), drive, clips: CLIPS, get tier() { return tier; }, get phase() { return D.ph; },
     armor, tips, gear(k) { if (!parts.t2) k = 'start'; tier = k; parts.t1.visible = blades.S.visible = k !== 'full'; if (NEW) NEW.show(k !== 'full', k !== 'full'); if (parts.t2) parts.t2.visible = blades.L.visible = blades.R.visible = k === 'full'; cur = null; }, face(k) { forced = k; },

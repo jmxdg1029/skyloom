@@ -67,7 +67,7 @@ window.IMPACT = (() => {
         }` })); streak.frustumCulled = false; streak.renderOrder = 4; K.scene.add(streak);
   };
   const ray = (p, ax, len, wide, vel, life, hue, wait = 0) => { const A = streak.geometry.attributes, i = sn++ % STREAKS; A.mid.setXYZW(i, p.x, p.y, p.z, clock.value + wait); A.axis.setXYZW(i, ax.x * len, ax.y * len, ax.z * len, wide); A.fly.setXYZW(i, vel.x, vel.y, vel.z, life); A.hue.setXYZ(i, ...hue); };
-  const TILT = { s1: .42, s2: -.42, s3: 1.3, art0: .08, art1: -.12, art2: .2, art3: 1.5 };
+  const TILT = { s1: .42, s2: -.42, s3: 1.3, heavy: 1.3, art0: .08, art1: -.12, art2: .2, art3: 1.5 };
   const hit = (e, from, big, key, blade) => { // called for every blow that lands
     const dir = new T.Vector3(e.x - from.x, 0, e.z - from.z); if (dir.lengthSq() < 1e-4) dir.set(Math.sin(from.face || 0), 0, Math.cos(from.face || 0)); dir.normalize();
     const rad = e.rad || .5, tall = e.tall || 2, tilt = (TILT[key] ?? rand(-1.2, 1.2)) + rand(-.16, .16), right = new T.Vector3(-dir.z, 0, dir.x), ax = right.clone().multiplyScalar(Math.cos(tilt)).add(new T.Vector3(0, Math.sin(tilt), 0));

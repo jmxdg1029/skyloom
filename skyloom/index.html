@@ -74,6 +74,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="shop.css">
 <style>
+#charge{position:absolute;left:50%;top:calc(50% + 30px);width:90px;height:7px;margin-left:-45px;background:rgba(10,24,44,.65);border:1px solid #cfe6f8;border-radius:4px;overflow:hidden;pointer-events:none}#charge[hidden],.cine #charge{display:none}#charge i{display:block;width:0;height:100%;background:#ffb84a}#charge.full i{background:#ffe9a8;box-shadow:0 0 8px #ffd45c}
 #fpX,#fpT{display:none;position:absolute;left:50%;top:50%}.fp:not(.cine) #fpX,.fp:not(.cine) #fpT{display:block}
 #fpX{width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1.5px rgba(8,22,40,.55)}#fpX.hot{background:#ffd23c;transform:scale(1.35)}
 #fpT i{position:absolute;left:-30px;top:-11px;width:60px;height:22px;transform-origin:30px 11px;background:#ff3b4e;clip-path:polygon(50% 0,100% 100%,50% 62%,0 100%);filter:drop-shadow(0 0 4px #40000a)}
@@ -102,6 +103,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <button id="swH" class="patch" hidden><b data-k="KeyX">X</b><span id="swT">Put sword away</span></button>
   <button id="sitH" class="patch" hidden><b data-k="KeyZ">Z</b><span id="sitT">Sit down</span></button>
   <div id="quest"><span id="questT"></span><span id="questN"></span></div>
+  <div id="charge" hidden><i></i></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
   <div id="banner"><h2></h2><p></p></div>
   <div id="say" class="patch" style="opacity:0"></div>
@@ -109,7 +111,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <div id="arts"></div>
 </div>
 <div id="touch" hidden><div id="stick"><i></i></div><div id="pads">
-  <button id="pL">Target</button><button id="pM">Menu</button>
+  <button id="pJ">Jump</button><button id="pL">Target</button><button id="pM">Menu</button>
   <button id="pG">Block</button><button id="pD">Dodge</button><button id="pA">Slash</button><button id="pS">Sit</button></div></div>
 <div id="going" role="status" style="position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#0b1622;color:#e8f4ff;font-size:22px;opacity:0;visibility:hidden;transition:opacity .15s"></div><div id="warp"></div><div id="blink"></div>
 <section id="title" class="screen" data-mode="load">

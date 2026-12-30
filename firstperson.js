@@ -21,6 +21,7 @@ window.FPV = (() => {
   };
   const chain = (list, o = []) => { for (const [t0, k, cut] of list) M[k].forEach(([t, q]) => { if (t <= cut) o.push([t0 + t, q]); }); return o; };
   M.art2 = chain([[-.02, 's1', .24], [.21, 's2', .24], [.44, 's1', .24], [.64, 'art0', .64]]); M.link = chain([[.13, 's1', .24], [.43, 's2', .24], [.65, 's3', .7]]); M.link.unshift([0, REST]);
+  M.heavy = M.s3;
   const mix = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
   const sample = (k, t) => { const c = M[k]; if (!c) return FIGHT; if (t <= c[0][0]) return c[0][1]; for (let i = 1; i < c.length; i++) if (t < c[i][0]) { const a = c[i - 1], b = c[i], g = j => { const o = c[clamp(j + 1, 0, c.length - 1)], q = c[clamp(j - 1, 0, c.length - 1)], d = o[0] - q[0] || 1; return o[1].map((x, n) => (x - q[1][n]) / d); }, h = b[0] - a[0], u = (t - a[0]) / h, ga = g(i - 1), gb = g(i), u2 = u * u, u3 = u2 * u; return a[1].map((x, n) => (2 * u3 - 3 * u2 + 1) * x + (u3 - 2 * u2 + u) * h * ga[n] + (3 * u2 - 2 * u3) * b[1][n] + (u3 - u2) * h * gb[n]); } return c[c.length - 1][1]; };
 
@@ -75,7 +76,7 @@ window.FPV = (() => {
     eyeY += (P.y - eyeY) * e(18); if (Math.abs(P.y - eyeY) > 1) eyeY = P.y; const r = clamp(P.spd / 7.2, 0, 1); phase = h && h.phase !== undefined && window.RUN ? h.phase - .39 : (phase + dt * P.spd / 2.75) % 1; const ph = phase * Math.PI * 2, roll = P.dodge > 0 ? 1 - P.dodge / .5 : 0;
     if (P.fl > seenFl + .3) kick = 1; seenFl = P.fl || 0; kick *= Math.exp(-9 * dt); dip += ((P.dodge > 0 ? Math.sin(roll * Math.PI) * .62 : P.land > 0 ? .30 : P.ko ? 1.0 : P.sit ? P.sit.bench ? .40 : .80 : 0) - dip) * e(P.dodge > 0 ? 30 : P.sit ? 7 : 11);
     const side = P.dodge > 0 && !P.back ? Math.sin(wrap(P.da - s.yaw - Math.PI)) : 0; tilt += ((calm ? 0 : -side * .16 * Math.sin(roll * Math.PI) + (P.ko ? .35 : 0)) - tilt) * e(16);
-    let goal = mv ? sample(mv, P.mt) : P.dodge > 0 ? ROLL : P.guard ? GUARD : P.cheer > 0 && P.spd < .5 ? CHEER : swapT > 0 ? swapping() : away ? EMPTY : s.combat ? FIGHT : REST; if (P.par > 0 && !mv) goal = mix(goal, p([-.16, 1.46, .60], [.90, .42, .10], [.18, 1.40, .52]), ez(P.par / .4)); if (kick > .02 && !mv && !P.guard) goal = mix(goal, HURT, kick);
+    let goal = mv ? sample(mv, P.mt) : P.dodge > 0 ? ROLL : P.guard ? GUARD : P.hold && P.hold.c >= 0 ? M.heavy[0][1] : P.cheer > 0 && P.spd < .5 ? CHEER : swapT > 0 ? swapping() : away ? EMPTY : s.combat ? FIGHT : REST; if (P.par > 0 && !mv) goal = mix(goal, p([-.16, 1.46, .60], [.90, .42, .10], [.18, 1.40, .52]), ez(P.par / .4)); if (kick > .02 && !mv && !P.guard) goal = mix(goal, HURT, kick);
     if (!cur) cur = goal.slice(); const f = e(mv ? 48 : swapT > 0 ? 34 : P.guard ? 60 : P.dodge > 0 ? 22 : 11); cur = cur.map((x, i) => x + (goal[i] - x) * f);
     const bob = calm ? 0 : r * (mv || P.dodge > 0 ? 0 : 1), pump = away && !swapT && !mv && !(P.dodge > 0) ? r : 0, up = -Math.abs(Math.sin(ph)) * .035 * bob + .018 * bob, sh = calm ? 0 : s.shake * .10, rnd = () => (Math.random() * 2 - 1) * sh, a = s.yaw + Math.PI, fx = Math.sin(a), fz = Math.cos(a);
     cam.position.set(P.x + fx * .10 + Math.cos(ph) * .012 * bob * -fz + rnd(), eyeY + (P.hop || 0) * .6 + 1.62 + up - dip + rnd(), P.z + fz * .10 + Math.cos(ph) * .012 * bob * fx + rnd()); const floor = K.height(cam.position.x, cam.position.z) + .32; if (cam.position.y < floor) cam.position.y = floor;
