@@ -38,7 +38,7 @@ const spread = (l, gap) => { for (let n = 0; n < 12; n++) for (let i = 0; i < l.
 
 /* ---------- What is on the map ---------- */
 const isle = () => {
-  const S = K.S, I = K.ISLES[S.isle], open = S.open > S.isle, shut = K.sealed(), when = `Its chamber opens at level ${I.boss.entry}. You are level ${S.lvl}`, jobs = K.CITY ? K.CITY.jobs(S) : [], tam = { id: 'tam', icon: 'tent', tone: 'shop', group: 'Shops', name: "Tam's stall", sub: 'Rest, tonics and travel', x: K.CAMP.x + 6, z: K.CAMP.z - 4 }, l = [tam];
+  const S = K.S, I = K.ISLES[S.isle], open = S.open > S.isle, shut = K.sealed(), when = `Its chamber opens at level ${I.boss.entry}. You are level ${S.lvl}`, jobs = K.CITY ? K.CITY.jobs(S) : [], tam = { id: 'tam', icon: 'tent', tone: 'shop', group: 'Shops', name: "Tam's stall", sub: 'Rest, tonics and travel', x: K.CAMP.x + 6, z: K.CAMP.z - 4 }, l = K.joined() ? [] : [tam]; // floor 1 has no camp
   const at = K.cave ? K.ARENA : K.MOUTH, lord = { id: 'boss', icon: open ? 'gate' : 'boss', tone: open ? 'gate' : 'boss', x: at.x, z: at.z, group: 'Quests' }, where = K.cave ? '' : ' In the hidden cave';
   if (open) Object.assign(lord, { name: S.isle < 3 ? 'Thread to ' + K.ISLES[S.isle + 1].name : 'The last thread home', sub: 'The way onward is open.' + where, quest: 'active' }); else Object.assign(lord, { name: I.boss.name, sub: `Level ${I.boss.lvl} guardian. ` + (shut ? when : 'Its chamber is open') + '.' + where, quest: 'active' });
   if (!K.found()) { delete lord.x; Object.assign(lord, { id: 'find', name: `Find the cave of ${I.boss.name}`, sub: K.CAVES.clue + (shut ? '. ' + when : '') }); } // not on the map until you have found it
