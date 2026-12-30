@@ -8,18 +8,19 @@
    A new move: give it a line in LOOK. Without one it gets the plain look. */
 window.BLADE = (() => {
   // hue: colour. out: how far the light reaches past the tip (1 = the tip). gain: brightness. hold: seconds the arc stays. kick: how hard you feel it
-  const PLAIN = { hue: 0x58c8ff, out: 1.06, gain: 1, hold: .17, kick: .5 }, LOOK = {
-    s3: { hue: 0x7ad4ff, out: 1.14, gain: 1.25, hold: .20, kick: .9 },
-    heavy: { hue: 0xffa63a, out: 1.22, gain: 1.35, hold: .24, kick: 1.2, skill: 1 },
-    art0: { hue: 0x2f86ff, out: 1.4, gain: 1.5, hold: .28, kick: 1.1, skill: 1 },
-    art1: { hue: 0x5dffc0, out: 1.2, gain: 1.6, hold: .2, kick: .8, skill: 1 },
-    art2: { hue: 0x8a42ff, out: 1.32, gain: 1.35, hold: .26, kick: .7, skill: 1 },
-    art3: { hue: 0xff6a2a, out: 1.4, gain: 1.8, hold: .3, kick: 1.8, skill: 1 },
-    link: { hue: 0xff7ac8, out: 1.4, gain: 1.7, hold: .28, kick: 1, skill: 1 },
+  const PLAIN = { hue: 0x58c8ff, out: 1.06, gain: 1, hold: .085, kick: .5 }, LOOK = {
+    s3: { hue: 0x7ad4ff, out: 1.14, gain: 1.2, hold: .10, kick: .9 },
+    heavy: { hue: 0xffa63a, out: 1.22, gain: 1.35, hold: .13, kick: 1.2, skill: 1 },
+    art0: { hue: 0x2f86ff, out: 1.4, gain: 1.5, hold: .15, kick: 1.1, skill: 1 },
+    art1: { hue: 0x5dffc0, out: 1.2, gain: 1.6, hold: .14, kick: .8, skill: 1 },
+    art2: { hue: 0x8a42ff, out: 1.32, gain: 1.3, hold: .13, kick: .7, skill: 1 },
+    art3: { hue: 0xff6a2a, out: 1.4, gain: 1.7, hold: .16, kick: 1.8, skill: 1 },
+    link: { hue: 0xff7ac8, out: 1.4, gain: 1.6, hold: .14, kick: 1, skill: 1 },
   };
   const look = k => LOOK[k] || PLAIN, N = 44, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), rnd = (a = 1, b = 0) => b + (a - b) * Math.random(), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   let K, T, arcs = [], waves = [], glow, rush, len = 1, clock = 0, heat = 0, heatC, full = 0, zoom = 0, fast = 0; const v1 = [], tmp = {};
   const NOISE = `float h2(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y); }`, END = `
+        if (!(gl_FragColor.r + gl_FragColor.g + gl_FragColor.b + gl_FragColor.a >= 0.)) discard; // never a black hole: raising a number below zero to a power has no answer on many graphics cards
         #include <encodings_fragment>
       }`;
   const mat = (vs, fs, u, o = {}) => new T.ShaderMaterial(Object.assign({ vertexShader: vs, fragmentShader: NOISE + fs + END, uniforms: u, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }, o));
@@ -28,19 +29,20 @@ window.BLADE = (() => {
   const makeArc = () => { // a strip from the guard to past the tip. at: age, place along the blade, strength
     const g = new T.BufferGeometry(), ix = []; g.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 6), 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('at', new T.BufferAttribute(new Float32Array(N * 6), 3).setUsage(T.DynamicDrawUsage)); for (let i = 0; i < N - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix);
     const m = mat(`attribute vec3 at; varying vec3 A; void main(){ A = at; gl_Position = projectionMatrix * vec4(position * .58, 1.); }`, // points are in front of the eye already. Drawn a little nearer than they are, so a body you cut through never hides the arc
-      `varying vec3 A; uniform vec3 hue; uniform float gain, seed, tip; void main(){ float u = A.x, v = A.y, s = A.z * smoothstep(0., .03, u); if (s < .004) discard;
-        float n = ns(vec2(v * 34. + seed, u * 2.2)), n2 = ns(vec2(v * 11. - seed, u * 3.6 + seed)), lo = mix(-.10, .74, pow(u, 1.15)), body = smoothstep(lo, 1., v) * smoothstep(1., .94, v), rim = smoothstep(tip - .13, tip - .02, v) * smoothstep(1., .955, v), old = 1. - u;
-        float a = s * pow(old, 1.35) * smoothstep(u * 1.15 - .32, u * 1.15 + .02, n2 * .55 + n * .5), wide = body * (.35 + .85 * n * n);
-        vec3 c = hue * wide * 1.45 * gain + mix(hue, vec3(1.), .75 / gain) * rim * 1.9 * old + mix(hue, vec3(1.), .5) * wide * wide * smoothstep(.25, 0., u) * .55;
-        gl_FragColor = vec4(c * a, clamp((wide * .75 + rim * .5) * a, 0., .85));`, { hue: { value: new T.Color() }, gain: { value: 1 }, seed: { value: 0 }, tip: { value: 1 } });
+      `varying vec3 A; uniform vec3 hue; uniform float gain, seed, tip; void main(){ float u = clamp(A.x, 0., 1.), v = A.y, s = A.z * smoothstep(0., .02, A.x); if (s < .004) discard;
+        // the smear of a fast blade: a thin hard edge where the tip went and a smooth faint fan below it that narrows to a point. No streaks: they look like brush hairs
+        float old = 1. - u, lo = mix(-.35, .86, pow(u, .6)), body = smoothstep(lo, 1., v) * smoothstep(1., .95, v), w = mix(.12, .02, u), rim = smoothstep(tip - w, tip - w * .25, v) * smoothstep(tip + .05, tip, v), soft = ns(vec2(v * 2.5 + seed, u * 1.5));
+        float a = s * old * sqrt(old), wide = body * sqrt(body) * (.62 + .25 * soft);
+        vec3 c = hue * wide * 1.1 * gain + mix(hue, vec3(1.), .8 / max(gain, 1.)) * rim * 2.3 + mix(hue, vec3(1.), .45) * wide * smoothstep(.45, 0., u) * .9;
+        gl_FragColor = vec4(c * a, clamp((wide * .2 + rim * .5) * a, 0., .6));`, { hue: { value: new T.Color() }, gain: { value: 1 }, seed: { value: 0 }, tip: { value: 1 } });
     return { q: show(g, m, 5), key: '', t: 0, on: false }; };
   const makeWave = () => { // a crescent, or a whole ring when span is pi, lying in its own flat plane
     const g = new T.PlaneGeometry(2, 1, 56, 1), m = mat(`uniform float span, rad, thick; varying vec2 U; void main(){ U = vec2(position.x, position.y + .5); float a = position.x * span, w = span > 3. ? 1. : pow(max(1. - position.x * position.x, 0.), .6), r = rad - thick * w * (1. - U.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(sin(a) * r, 0., cos(a) * r, 1.); }`,
       `varying vec2 U; uniform vec3 hue; uniform float k, gain, spin, seed, span; void main(){ float n = ns(vec2(U.y * 9. + seed, U.x * 5. - spin)), tail = span > 3. ? smoothstep(-.1, 1., fract(U.x * .5 + .5 - spin * .16)) : 1., rim = smoothstep(.78, .92, U.y) * smoothstep(1., .95, U.y), body = smoothstep(k * .5, 1., U.y) * smoothstep(1., .93, U.y), a = (1. - k) * tail * smoothstep(0., .08, k + .03);
         vec3 c = hue * body * (.4 + 1.1 * n) * gain * 1.2 + mix(hue, vec3(1.), .4) * rim * 1.7; gl_FragColor = vec4(c * a, clamp((body * .6 + rim * .6) * a, 0., .8));`, { hue: { value: new T.Color() }, span: { value: 1 }, rad: { value: 1 }, thick: { value: .5 }, k: { value: 0 }, gain: { value: 1 }, spin: { value: 0 }, seed: { value: 0 } });
     return { q: show(g, m, 5), t: 9, life: 1, o: {} }; };
-  const makeGlow = () => show(new T.PlaneGeometry(2, 2), mat(`uniform vec3 a, b; uniform float w; varying vec2 U; void main(){ U = position.xy; vec3 d = normalize(b - a), m = mix(a, b, U.y * .5 + .5) + d * U.y * w * .8, s = normalize(cross(d, normalize(m))); gl_Position = projectionMatrix * vec4((m + s * U.x * w) * .94, 1.); }`,
-    `varying vec2 U; uniform vec3 hue; uniform float k, now, run; void main(){ float x = abs(U.x), e = smoothstep(1., .78, abs(U.y)), n = ns(vec2(U.x * 3.5, U.y * 5. - now * 9.)), core = smoothstep(.20, .05, x) * .55, g = pow(max(1. - x, 0.), 2.6), lick = g * (.35 + 1.0 * n), glint = exp(-pow((U.y - run) * 7., 2.)) * g * 3.; float a = e * k; gl_FragColor = vec4((hue * (lick * 1.2 + core) + vec3(1.) * (core * .22 + glint)) * a, clamp((core * .35 + g * .16) * a, 0., .6));`,
+  const makeGlow = () => show(new T.PlaneGeometry(2, 2), mat(`uniform vec3 a, b; uniform float w; varying vec2 U; void main(){ U = position.xy; vec3 d = normalize(b - a), m = mix(a, b, U.y * .5 + .5) + d * U.y * w * .8, s = normalize(cross(d, normalize(m)) + 1e-5); gl_Position = projectionMatrix * vec4((m + s * U.x * w) * .94, 1.); }`,
+    `varying vec2 U; uniform vec3 hue; uniform float k, now, run; void main(){ float x = abs(U.x), e = smoothstep(1., .78, abs(U.y)), n = ns(vec2(U.x * 3.5, U.y * 5. - now * 9.)), core = smoothstep(.20, .05, x) * .55, g = pow(max(1. - x, 0.), 2.6), lick = g * (.35 + 1.0 * n), glint = exp(-(U.y - run) * (U.y - run) * 49.) * g * 3.; float a = e * k; gl_FragColor = vec4((hue * (lick * 1.2 + core) + vec3(1.) * (core * .22 + glint)) * a, clamp((core * .35 + g * .16) * a, 0., .6));`,
     { a: { value: new T.Vector3() }, b: { value: new T.Vector3() }, w: { value: .12 }, hue: { value: new T.Color() }, k: { value: 0 }, now: { value: 0 }, run: { value: -9 } }), 6);
   const makeRush = () => show(new T.PlaneGeometry(2, 2), mat(`varying vec2 U; void main(){ U = position.xy; gl_Position = vec4(position.xy, 0., 1.); }`, // streaks along the sides while you rush forward
     `varying vec2 U; uniform vec3 hue; uniform float k, now; void main(){ float r = length(U * vec2(1., .8)), a = atan(U.y, U.x), id = floor(a * 26.), q = h2(vec2(id, 3.)), line = smoothstep(.5, .08, abs(fract(a * 26.) - .5)) * step(.55, q), run = fract(log(r + .02) * .8 - now * (2.4 + q * 2.) + q * 9.), s = line * smoothstep(0., .5, run) * smoothstep(1., .82, run) * smoothstep(.5, 1.05, r); gl_FragColor = vec4(mix(hue, vec3(1.), .5) * s * k, s * k * .3);`,
@@ -52,7 +54,7 @@ window.BLADE = (() => {
   const flight = (key, t) => { const a = spot(FPV.sample(key, t - .018), len, v1[3]), b = spot(FPV.sample(key, t + .018), len, v1[4]); return b.sub(a).applyQuaternion(K.cam().quaternion).normalize(); }; // which way the tip is moving, in the world
   const ahead = (d, up = 0, side = 0) => { const c = K.cam(), v = v1[5].set(side, up, -d).applyQuaternion(c.quaternion).add(c.position); return v; };
   const paint = (s, step) => { // fill one strip with where the blade has been for the last moments
-    const L = look(s.key), g = s.q.geometry, p = g.attributes.position.array, at = g.attributes.at.array, out = len * (L.out + (s.k || 0) * .2), A = v1[0], B = v1[1], C = v1[2]; let any = 0, first = true; const m = FPV.M[s.key], till = m ? m[m.length - 2][0] : 9; /* the way back to guard leaves no light */
+    const L = look(s.key), g = s.q.geometry, p = g.attributes.position.array, at = g.attributes.at.array, out = len * (L.out + (s.k || 0) * .2), A = v1[0], B = v1[1], C = v1[2]; let any = 0, first = true; const m = FPV.M[s.key], till = m ? m.cut || m[m.length - 2][0] : 9; /* the way back to guard leaves no light */
     for (let i = 0; i < N; i++) { const u = i / (N - 1), t = s.t - u * L.hold, q = FPV.sample(s.key, Math.max(t, 0)); spot(q, len * .22, A); spot(q, out, B); let v = 0; if (!first) v = C.distanceTo(B) / (L.hold / (N - 1)); first = false; C.copy(B); const k = t <= s.t0 || t > s.end || t > till ? 0 : ease((v - 5) / 13) * step; if (i === 1) at[2] = at[5] = k; any = Math.max(any, k * (1 - u));
       p.set([A.x, A.y, A.z, B.x, B.y, B.z], i * 6); at.set([u, .22 / out * len, k, u, 1, k], i * 6); }
     g.attributes.position.needsUpdate = g.attributes.at.needsUpdate = true; const U = s.q.material.uniforms; U.hue.value.copy(tmp.c.set(L.hue)); U.gain.value = L.gain + (s.k || 0) * .8; U.tip.value = len / out; s.q.visible = any > .01; return any; };
