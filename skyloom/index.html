@@ -117,7 +117,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <section id="title" class="screen" data-mode="load">
   <canvas id="tBg" aria-hidden="true"></canvas><canvas id="tLf" aria-hidden="true"></canvas>
   <div id="tName"><h1>Skyloom</h1><i></i><p id="tJa" lang="ja" aria-hidden="true">スカイルーム</p></div>
-  <p id="tGo" role="status">Loading</p><div id="tLoad" aria-hidden="true"></div>
+  <p id="tGo" role="status">Loading</p><div id="tLoad" aria-hidden="true"></div><p id="tSnd" hidden>Click or press a key for music</p>
   <div id="tCard">Player<div><b id="tLv" style="font-weight:400">Lv. 1</b><span><i id="tXp" style="width:0"></i></span></div></div>
   <nav id="tMenu" aria-label="Main menu">
     <button class="tRow" id="play" tabindex="-1" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2 23 12 4 22Z" fill="#fff" fill-opacity=".85" stroke="#fff" stroke-width="1.500"/></svg><span>Continue</span></button>
@@ -132,6 +132,9 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="title-art.js"></script>
 <script src="controls.js"></script>
 <script src="title.js"></script>
+<script src="sound.js"></script>
+<script src="music.js"></script>
+<script src="opening.js"></script>
 <section id="wmap" role="dialog" aria-labelledby="wmT" tabindex="-1" hidden>
   <header><h2 id="wmT"></h2><button id="wmX">Close</button></header>
   <div id="wmV"><canvas id="wmC" aria-label="Full map. Drag to move, pinch or scroll to zoom"></canvas><div id="wmZ"><button id="wmIn" aria-label="Zoom in">+</button><button id="wmOut" aria-label="Zoom out">&minus;</button><button id="wmMe">You</button></div></div>
@@ -177,8 +180,6 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="hero-gear.js"></script>
 <script src="folk-data.js"></script><script src="cel.js"></script><script src="face.js"></script>
 <script src="folk.js"></script>
-<script src="sound.js"></script>
-<script src="music.js"></script>
 <script src="firstperson.js"></script>
 <script src="markers.js"></script>
 <script src="voice.js"></script>

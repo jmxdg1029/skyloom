@@ -116,14 +116,14 @@ let panelVoice = false; const tell = (who, t) => { VX.say(who, t); panelVoice = 
 const cry = (e, kind) => e.folk ? 0 : e.boss && e.B.top === 'ox' ? 0 : VX.cry(e.boss ? 'boss-' + e.B.top : 'mob-' + e.k, kind, e.boss ? 1 : clamp(1.15 - dist(e, P) / 24, 0, 1)); // regular enemies fade with distance; the ox has his own player in minotaur-voice.js
 
 /* ---------- Sound (all synthesised) ---------- */
-const MUSIC = window.SKYMUSIC, SOUND = window.SKYSOUND; // music.js: the recorded themes. sound.js: volumes
+const MUSIC = window.SKYMUSIC, SOUND = window.SKYSOUND, OPEN = window.SKYOPEN || {}; // music.js: the recorded themes. sound.js: volumes
 SOUND.onChange(s => { VX.on = s.voice.on; if (MUSIC && MUSIC.on !== s.music.on) MUSIC.toggle(); });
 let AC = null, bus = {}, noteT = 0;
 const initAudio = () => {
   if (AC) { AC.resume && AC.resume(); return; }
   try {
-    AC = new (window.AudioContext || window.webkitAudioContext)();
-    bus = SOUND.init(AC); VX.init(AC, bus.voice, bus.fx); if (MUSIC) MUSIC.init(AC, bus.music);
+    AC = OPEN.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); // opening.js already made one for the loading screen
+    bus = OPEN.bus || SOUND.init(AC); VX.init(AC, bus.voice, bus.fx); if (MUSIC) MUSIC.init(AC, bus.music);
   } catch (e) { AC = null; }
 };
 const tone = (f, d = .2, type = 'sine', v = .2, to = f, at = 0, out = bus.fx) => {
@@ -154,6 +154,7 @@ const bell = (v, n) => { for (let i = 0; i < n; i++) [[220, .5, 3.2], [440, .28,
 // Each place has its own theme. A guardian fight, or a theme that could not load, falls back to a pluck over a drone.
 const themeHere = () => boss && boss.awake ? null : inTown() ? CITY.night > (MUSIC.key === 'town-night' ? .4 : .6) ? 'town-night' : 'town' : 'isle' + S.isle;
 const music = dt => {
+  if (state === 'title') return; // the menu theme is playing
   if (MUSIC && MUSIC.want(themeHere())) return;
   if (!AC || (noteT -= dt) > 0) return;
   const fight = boss && boss.awake, root = [196, 174.6, 220, 164.8][S.isle], sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
@@ -1734,8 +1735,8 @@ const bindInput = () => {
   on('pA', () => atkDown('touch'), () => atkUp('touch')); on('pD', dodge); on('pJ', jump); on('pG', () => block(true), () => block(false)); on('pL', lockOn); $('pM').onclick = pause; $('viewB').onclick = () => { if (state === 'play') setFP(!FPV.on); }; $('swB').onclick = sword; $('swH').onclick = () => { sword(); view.focus(); }; $('fpH').onclick = () => { setFP(!FPV.on); view.focus(); }; $('sitH').onclick = () => { sitOrStand(); view.focus(); }; on('pS', sitOrStand); $('prompt').onclick = interact;
   addEventListener('resize', size); CTRL.playing = () => state === 'play'; CTRL.onChange(() => { if (state !== 'title') drawArts(); });
   const quiet = () => { if (MUSIC) MUSIC.want(null); };
-  TITLE.init({ begin, sound: SOUND, hush: quiet, wake: () => { initAudio(); if (MUSIC) MUSIC.want('town'); }, tick: () => tone(1900, .05, 'sine', .035), no: () => sfx.no(), ok: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); },
-    sample: k => { if (MUSIC) MUSIC.want('town'); if (k === 'voice') tell('tam', "Rest by the fire, you're fully healed."); else if (k !== 'music') sfx.hit(); },
+  TITLE.init({ begin, sound: SOUND, hush: quiet, wake: () => { initAudio(); if (MUSIC) MUSIC.want('menu'); }, tick: () => tone(1900, .05, 'sine', .035), no: () => sfx.no(), ok: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); },
+    sample: k => { if (MUSIC) MUSIC.want('menu'); if (k === 'voice') tell('tam', "Rest by the fire, you're fully healed."); else if (k !== 'music') sfx.hit(); },
     fresh: () => { S = newSave({ den: S.den, spots: S.spots }); SUPPLIES.reset(); hasSave = false; const was = built; enter(0, true); if (built !== was) ready(); begin(); } });
 };
 const start = d => {
