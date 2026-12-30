@@ -10,6 +10,10 @@ window.SKYTITLE = (() => {
   const pick = (b, quiet) => { if (!b || at === b) return; at = b; rows.forEach(r => r.classList.toggle('on', r === b)); if (!pane) tip(TIPS[b.id]); if (!quiet && K) K.tick(); };
   const hello = t => { $('tGo').textContent = t; };
   const open = () => { set('menu'); rows.forEach(r => { r.tabIndex = 0; }); pick(info.save ? $('play') : $('fresh'), 1); at.focus({ preventScroll: true }); if (window.MATES && MATES.ready() && MATES.asked() && !invited) { invited = true; pick($('tPal'), 1); show('tPal'); } }; let invited = false; // an invite link opens straight at the code
+  // top right: the character for playing alone and the one for playing with friends
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const card = (what, o, name) => `<div class="tC${o ? '' : ' none'}">${o && K.face() ? `<img alt="" src="${K.face()}">` : '<i class="tNo" aria-hidden="true">?</i>'}<div><p>${what}${o && name ? `<small>${esc(name)}</small>` : ''}</p>${o ? `<div><b>Lv. ${Math.floor(+o.lvl) || 1}</b><span><i style="width:${Math.max(0, Math.min(1, +o.xp || 0)) * 100}%"></i></span></div>` : '<div>No character yet</div>'}</div></div>`;
+  const cards = () => { $('tCard').innerHTML = card('Single player', info.save ? info : null) + (window.MATES && MATES.ready() ? card('Multiplayer', K.crew(), MATES.name) : ''); };
   const go = () => { if (mode === 'bye') { set('start'); K.wake(); return hello(coarse ? 'Tap to start' : 'Press any key'); } if (mode !== 'start') return; K.wake(); K.ok(); open(); };
   const PANES = {
     tPal: () => ['Play with friends', `<div class="tIn">${MATES.form('data-t')}</div><div class="row"><button data-t="close">Back</button></div>`],
@@ -55,7 +59,7 @@ vec3 k=texture2D(m,clamp(q+d,.002,.998)).rgb;k+=far*.035*smoothstep(.55,1.,sin(t
   const pic = new Image(); pic.onload = () => { x = lf.getContext('2d'); paintBg(); size(); leaves = Array.from({ length: innerWidth < 700 ? 4 : 7 }, (_, i) => leaf(true, i)); if (calm) draw(9e3); addEventListener('resize', size); if (!calm) raf = requestAnimationFrame(loop); root.classList.add('lit'); if (!gl) root.style.backgroundImage = `url(${pic.src})`; }; pic.src = window.TITLE_ART || '';
   const end = () => { if (ended) return; ended = true; cancelAnimationFrame(raf); removeEventListener('resize', size); CTRL.done(); if (gl) { const q = gl.getExtension('WEBGL_lose_context'); if (q) q.loseContext(); } cv.width = cv.height = lf.width = lf.height = 1; }; // hands the graphics card back to the game
 
-  return { init: k => { K = k; }, fresh: () => K.fresh(), end, open, get mode() { return mode; }, get still() { return mode !== 'load' && !ended; },
-    ready: o => { info = o; $('play').disabled = false; $('play').setAttribute('aria-disabled', !o.save); $('tLv').textContent = 'Lv. ' + o.lvl; $('tXp').style.width = Math.max(0, Math.min(1, o.xp)) * 100 + '%'; if (skip) return open(); set('start'); hello(coarse ? 'Tap to start' : 'Press any key'); },
+  return { init: k => { K = k; }, fresh: () => K.fresh(), end, open, cards, get mode() { return mode; }, get still() { return mode !== 'load' && !ended; },
+    ready: o => { info = o; $('play').disabled = false; $('play').setAttribute('aria-disabled', !o.save); cards(); if (skip) return open(); set('start'); hello(coarse ? 'Tap to start' : 'Press any key'); },
     fail: m => { set('fail'); hello(m); }, back: () => { try { sessionStorage.setItem(BACK, '1'); } catch (e) {} location.reload(); } };
 })();

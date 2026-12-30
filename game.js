@@ -120,8 +120,8 @@ const load = d => {
 };
 // The character for playing with friends. crew: made or read before it is needed, because a new room asks for the layout of its world first.
 let crew = null; const asCrew = f => { if (slot === CREW) return f(); const was = [S, hasSave]; slot = CREW; if (crew) [S, hasSave] = crew; else { S = newSave({ den: was[0].den, spots: was[0].spots }); hasSave = false; load(); } try { return f(); } finally { crew = [S, hasSave]; [S, hasSave] = was; slot = SOLO; } };
-const toCrew = () => { if (slot === CREW) return false; if (state !== 'title') store(); asCrew(() => {}); slot = CREW; [S, hasSave] = crew; crew = null; SUPPLIES.reset(); return true; };
-const crewInfo = () => { if (slot === CREW) return { lvl: S.lvl, on: true }; try { const s = JSON.parse(localStorage.getItem(CREW)); return s && Array.isArray(s.kills) ? { lvl: s.lvl || 1 } : null; } catch (e) { return null; } }, crewWipe = () => { if (slot === CREW) return; crew = null; try { localStorage.removeItem(CREW); } catch (e) {} };
+const toCrew = () => { if (slot === CREW) return false; if (state !== 'title') store(); asCrew(() => {}); slot = CREW; [S, hasSave] = crew; crew = null; SUPPLIES.reset(); P.cds = P.cds.map(() => 0); P.link = 0; if (state !== 'title') drawArts(); return true; }; // drawArts: the hotbar on screen was still the other character's
+const crewInfo = () => { if (slot === CREW) return { lvl: S.lvl, on: true }; try { const s = JSON.parse(localStorage.getItem(CREW)); return s && Array.isArray(s.kills) ? { lvl: s.lvl || 1, xp: (s.xp || 0) / needAt(s.lvl || 1) } : null; } catch (e) { return null; } }, crewWipe = () => { if (slot === CREW) return; crew = null; try { localStorage.removeItem(CREW); } catch (e) {} if (state === 'title') TITLE.cards(); };
 // Points are worked out from your level and the chests you have opened, so older saves get theirs too.
 // On every floor two chests hold a point: the guardian's, the first time, and the one at the end of the jump course WILDS.POINT.
 const chestPoints = () => [0, 1, 2, 3].reduce((n, i) => n + (S.wins && S.wins[i] > 0 || Array.isArray(S.chests) && S.chests.includes(i) ? 1 : 0) + (Array.isArray(S.hops) && S.hops.includes(i + '-' + WILDS.POINT) ? 1 : 0), 0);
@@ -130,7 +130,7 @@ const spendable = () => ARTS.some((a, i) => canLearn(i)) || TRAITS.some((t, i) =
 const power = r => 1 + .2 * (r - 1), cdOf = (i, r = S.skills[i]) => ARTS[i].cd * (1 - .1 * Math.max(0, r - 1)), linkHeal = r => .06 + .04 * r;
 const joined = () => !!CITY && S.isle === 0, inTown = () => joined() && !!S.town && !cave, indoors = () => !!window.INDOORS && INDOORS.on, outside = () => joined() && !cave && !indoors(), // joined: the city and floor 1 are one place
   found = () => !!(S.found && S.found[S.isle]) || S.open > S.isle, gear = () => CITY ? CITY.gearStats(S) : { atk: 0, def: 0, hp: 0, en: 0 };
-const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp + up('hp'), atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade + gear().atk + up('atk'), critical = () => .12 + up('crit'), guarded = d => 1 - (1 - d) * (1 - up('def')), need = () => 30 + S.lvl * 32;
+const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp + up('hp'), atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade + gear().atk + up('atk'), critical = () => .12 + up('crit'), guarded = d => 1 - (1 - d) * (1 - up('def')), needAt = l => 30 + l * 32, need = () => needAt(S.lvl);
 const maxEn = () => STAM.base + STAM.lvl * (S.lvl - 1) + up('en'), enRate = () => (STAM.fill + STAM.grow * (S.lvl - 1)) * (1 + gear().en) * (1 + up('rest'));
 const bladeCost = () => 45 + S.blade * 65;
 
@@ -1834,7 +1834,7 @@ const bindInput = () => {
   addEventListener('resize', size); CTRL.playing = () => state === 'play'; CTRL.onChange(() => { if (state !== 'title') drawArts(); });
   const quiet = () => { if (MUSIC) MUSIC.want(null); };
   const launch = (word, town, fresh) => { const was = built; if (going) return; const c = $('going'), go = goBar((c.textContent = word, c)); going = true; c.style.visibility = 'visible'; c.style.opacity = 1; go(.08).then(() => { enter(town ? 0 : S.isle, town); return go(.4); }).then(() => built !== was ? loaded().then(() => ready(v => go(.5 + .5 * v))) : go(1)).catch(e => console.warn(e)).then(() => { going = false; begin(fresh); c.style.opacity = 0; setTimeout(() => { if (!going) c.style.visibility = 'hidden'; }, 160); }); };
-  TITLE.init({ friends: () => launch(hasSave && !PALS.guest ? 'Back to your adventure with friends' : hasSave ? 'Joining your friends' : 'Starting your adventure with friends', !hasSave || PALS.guest || S.town, !hasSave), begin, sound: SOUND, hush: quiet, wake: () => { initAudio(); if (MUSIC) MUSIC.want('menu'); }, tick: () => tone(1900, .05, 'sine', .035), no: () => sfx.no(), ok: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); },
+  TITLE.init({ crew: crewInfo, face: () => window.HERO_DATA && HERO_DATA.portrait || '', friends: () => launch(hasSave && !PALS.guest ? 'Back to your adventure with friends' : hasSave ? 'Joining your friends' : 'Starting your adventure with friends', !hasSave || PALS.guest || S.town, !hasSave), begin, sound: SOUND, hush: quiet, wake: () => { initAudio(); if (MUSIC) MUSIC.want('menu'); }, tick: () => tone(1900, .05, 'sine', .035), no: () => sfx.no(), ok: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); },
     sample: k => { if (MUSIC) MUSIC.want('menu'); if (k === 'voice') tell('tam', "Rest by the fire, you're fully healed."); else if (k !== 'music') sfx.hit(); },
     fresh: () => { if (going) return; S = newSave({ den: S.den, spots: S.spots }); SUPPLIES.reset(); hasSave = false; launch('Starting your adventure', true, true); } });
 };
