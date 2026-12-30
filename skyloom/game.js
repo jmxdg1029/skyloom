@@ -1112,7 +1112,11 @@ const charge = dt => { const h = P.hold; if (!h) return; h.t += dt;
 const chargeBar = () => { const e = $('charge'), h = P.hold, k = h && h.c >= 0 && state === 'play' && !cine ? clamp(h.c / HEAVY.full, 0, 1) : -1; e.hidden = k < 0; if (k >= 0) { e.firstElementChild.style.width = k * 100 + '%'; e.classList.toggle('full', k >= 1); } };
 const dodge = () => { if (noFight()) return; riseUp(); if (HIT.hold('dodge')) return; if (state !== 'play' || P.jump || P.dodge > 0 || (P.mv && P.mv.safe)) return; if (P.en < STAM.dodge) return winded(); P.en -= STAM.dodge; P.mv = null; P.guard = 0; P.dodge = .5; P.inv = Math.max(P.inv, .34); const d = moveDir(); P.da = d ? d.a : P.face + Math.PI; P.back = !d; if (d && !fp()) P.face = d.a; sfx.dodge(); burst(P.x, P.y + .2, P.z, 6, 0xfff6e4, 3, .12, 1); };
 // Space jumps and nothing else. Dodging has its own key
-const jump = () => { if (state !== 'play' || cine || indoors() || HIT.out > 0 || P.mv || P.dodge > 0) return; riseUp(); P.guard = 0; WILDS.leap(); };
+// An attack lets go of you once its last blow has landed (a dash has none, so near its end). Jumping cuts the follow-through short
+const loose = () => { const m = P.mv; return P.mt >= (m.hits.length ? m.hits[m.hits.length - 1][0] + .03 : m.dur * .7); };
+const jump = () => { if (state !== 'play' || cine || indoors() || HIT.out > 0 || P.dodge > 0) return; const m = P.mv;
+  if (m && !P.jump) { if (!loose()) { P.hopAsk = time + .5; return; } P.nextK = m.next; P.combo = .5; P.mv = null; P.queue = 0; P.hop = 0; } // pressed a moment early: kept until the blow lands
+  P.hopAsk = 0; riseUp(); P.guard = 0; WILDS.leap(); };
 // Blocking. P.want: the button is held, so the block comes back by itself after an attack, a dodge, a stagger or a cutscene. Pressing it cuts a swing short.
 const PARRY = .26, raise = press => {
   if (press ? noFight() : strolling()) return; if (press) riseUp();
@@ -1417,7 +1421,7 @@ const tick = dt => {
   const d = moveDir(); let act = null, vis = 0;
   if (state !== 'play' || cine) P.hold = null;
   if (state === 'play') {
-    if (window.BLOCK) BLOCK.tick(dt, P.guard); if (P.want && !P.guard) raise(false); charge(dt); if (P.queue && !P.mv && P.dodge <= 0 && !(HIT.out > 0) && time >= (P.busy || 0)) { P.queue = 0; slash(); }
+    if (window.BLOCK) BLOCK.tick(dt, P.guard); if (P.want && !P.guard) raise(false); charge(dt); if (P.hopAsk > time && (!P.mv || loose())) jump(); if (P.queue && !P.mv && P.dodge <= 0 && !(HIT.out > 0) && time >= (P.busy || 0)) { P.queue = 0; slash(); }
     if (HIT.tick(dt)) { if (fp()) P.face = ahead(); }
     else if (P.sit && (d || Math.hypot(P.x - P.sit.x, P.z - P.sit.z) > 2.6)) { riseUp(); P.spd = 0; }
     else if (P.sit) { const s = P.sit, k = Math.min(1, dt * 9), t0 = s.t; s.t += dt; P.spd = 0; P.x += (s.x - P.x) * k; P.z += (s.z - P.z) * k; P.face += angDiff(s.face, P.face) * k; if (fp() && s.bench && t0 < .6) yaw += angDiff(s.face + Math.PI, yaw) * k; act = { sit: s.bench ? 'bench' : 'floor' }; }
