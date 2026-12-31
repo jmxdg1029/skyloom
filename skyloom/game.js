@@ -1009,14 +1009,55 @@ const PN = 260; let pMesh, parts = [], pI = 0; const pD = V && null;
 let trailM, trail = [], numsPool = [], fades = [], shake = 0, stop = 0, slowT = 0, rdt = 0; // stop: the frozen moment of a hit. slowT: a breath of slow motion after a kill or a parry. rdt: the real length of this step
 const AIR = window.ATMOS, airy = () => !!AIR && AIR.on;
 const burst = (x, y, z, n, col, spd = 5, size = .13, up = 2) => { if (airy()) return void AIR.burst(x, y, z, n, col, spd, size, up); for (let i = 0; i < n; i++) { const a = rand(6.283), e = rand(1, -.3), s = rand(spd, spd * .3); parts[pI] = { x, y, z, vx: Math.cos(a) * s, vy: e * s + up, vz: Math.sin(a) * s, l: rand(.65, .3), m: .65, s: size }; pMesh.setColorAt(pI, new T.Color(col)); pI = (pI + 1) % PN; } if (pMesh.instanceColor) pMesh.instanceColor.needsUpdate = true; };
+const impactDigits = [
+  'M1 0H7V14H1Z', 'M2 2L5 0V14', 'M1 0H7V7H1V14H7', 'M1 0H7V14H1 M2 7H7',
+  'M1 0V7H7 M7 0V14', 'M7 0H1V7H7V14H1', 'M7 0H1V14H7V7H1',
+  'M1 0H7L4 14', 'M1 0H7V14H1Z M1 7H7', 'M7 7H1V0H7V14H1'
+].map(path => new Path2D(path));
+function heavyNumber(value, power) {
+  const digits = String(value);
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', digits + ' heavy damage');
+  const height = Math.round((58 + 26 * power) * (innerHeight < 500 ? .7 : 1));
+  const width = (digits.length * 11 + 5) * height / 20;
+  const density = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.ceil(width * density);
+  canvas.height = Math.ceil(height * density);
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  const c = canvas.getContext('2d');
+  const unit = height * density / 20;
+  c.setTransform(unit, 0, -.13 * unit, unit, 4 * unit, 3 * unit);
+  const ice = c.createLinearGradient(0, 0, 0, 14);
+  ice.addColorStop(0, '#ffffff');
+  ice.addColorStop(.45, '#efffff');
+  ice.addColorStop(1, power >= 1 ? '#9de9ff' : '#cef4ff');
+  c.lineJoin = 'bevel';
+  c.lineCap = 'square';
+  for (const digit of digits) {
+    const path = impactDigits[digit];
+    if (path) {
+      c.strokeStyle = '#182d46';
+      c.lineWidth = 3.6;
+      c.stroke(path);
+      c.strokeStyle = ice;
+      c.lineWidth = 1.85;
+      c.stroke(path);
+    }
+    c.translate(11, 0);
+  }
+  const impact = document.createElement('b');
+  impact.append(canvas);
+  return impact;
+}
 const number = (x, y, z, txt, cls = '', power = 0) => {
   let n = numsPool.find(q => q.l <= 0);
   if (!n) { if (numsPool.length > 26) return; const el = document.createElement('div'); $('nums').append(el); n = { el, p: V() }; numsPool.push(n); }
   if (fp() && Math.hypot(x - P.x, z - P.z) < .5) { x -= Math.sin(yaw) * 1.8; z -= Math.cos(yaw) * 1.8; y -= .35; } // your own numbers float just ahead of your eyes
   const hvy = cls === 'hvy'; n.p.set(x + rand(.5, -.5), y + (hvy ? .25 : 0), z); n.l = hvy ? 1.3 : .85; n.el.className = 'num ' + cls + (hvy && power >= 1 ? ' max' : ''); n.el.textContent = hvy ? '' : txt; n.el.style.display = '';
-  if (hvy) { const b = document.createElement('b'); b.textContent = txt + '!'; n.el.append(b); n.el.style.setProperty('--hs', Math.round((58 + 26 * power) * (innerHeight < 500 ? .7 : 1)) + 'px'); } // a new <b> each time, so the slam plays again
+  if (hvy) n.el.append(heavyNumber(txt, power));
 };
-if (document.fonts) document.fonts.load('40px Bangers').catch(() => {}); // fetched ahead, so the first heavy hit has its lettering
 const waveRing = (x, z, r, col) => { const m = new T.Mesh(G('wring', () => new T.RingGeometry(.86, 1, 56)), new T.MeshBasicMaterial({ color: col, transparent: true, side: T.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, height(x, z) + .35, z); scene.add(m); fades.push({ m, l: .4, t: .4, r }); if (airy()) { AIR.ring(x, height(x, z) + .1, z, r * 1.1, col, 2, .6); AIR.puff(x, height(x, z), z, Math.min(14, 4 + r), cave ? 0x8a8078 : ISLES[S.isle].path, 1 + r * .12); } };
 let sayT = 0, banT = 0;
 // Hints and instructions are text only. Pass who (a companion) and the words without the name in front to have a line spoken.
