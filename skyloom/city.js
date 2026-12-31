@@ -879,7 +879,11 @@ for (let i = 0; i < 4; i++) CAST.push(Object.assign({}, CAST.find(n => n.id === 
 function pick0(a, i) { return a[i % a.length]; }
 
 /* What people say and sell. X gives the player's save and a few helpers; every button's action starts with "t-". */
-const gearOf = S => { const g = S.gear && typeof S.gear === 'object' ? S.gear : {}; const list = (v, L) => Array.isArray(v) ? v.filter((i, n) => Number.isInteger(i) && L[i] && v.indexOf(i) === n) : [0]; const w = list(g.w, WEAPONS), a = list(g.a, ARMOR); if (!w.includes(0)) w.unshift(0); if (!a.includes(0)) a.unshift(0); return S.gear = { w, a, wi: w.includes(g.wi) ? g.wi : 0, ai: a.includes(g.ai) ? g.ai : 0, q: g.q && typeof g.q === 'object' ? g.q : {} }; };
+const gearOf = S => { const g = S.gear && typeof S.gear === 'object' ? S.gear : {}; const list = (v, L) => Array.isArray(v) ? v.filter((i, n) => Number.isInteger(i) && L[i] && v.indexOf(i) === n) : [0]; const w = list(g.w, WEAPONS), a = list(g.a, ARMOR); if (!w.includes(0)) w.unshift(0); if (!a.includes(0)) a.unshift(0); const wi = w.includes(g.wi) ? g.wi : 0;
+  const honing = g.honing && typeof g.honing === 'object' ? g.honing : {};
+  if (S.blade > 0 && !g.honing) honing[wi] = Math.min(6, Math.floor(S.blade));
+  delete S.blade;
+  return S.gear = { w, a, wi, honing, ai: a.includes(g.ai) ? g.ai : 0, q: g.q && typeof g.q === 'object' ? g.q : {} }; };
 const btn = (a, t, go, ok = 1) => `<button ${go ? 'class="go" ' : ''}data-a="${a}" ${ok ? '' : 'disabled'}>${t}</button>`;
 const ware = (S, o, lvl, own, on) => Object.assign(o, { word: on ? 'Equipped' : own ? 'Equip' : 'Buy', free: on ? 'Equipped' : 'Owned', cost: own ? 0 : o.cost, lvl, lock: !own && S.lvl < lvl, ok: !on && (own || S.lvl >= lvl && S.coin >= o.cost), why: on ? 'You are wearing this' : S.lvl < lvl ? 'Needs level ' + lvl : 'Not enough coins', note: own ? 'You own this' : '' });
 const quests = (n, S) => { // small jobs. Returns the extra line and button, if this person has one for you
@@ -890,15 +894,24 @@ const talk = (c, X, mid) => { /* mid: their answer, in the middle of a conversat
 const store = (id, X) => { const S = X.S, g = gearOf(S), items = []; if (id === 'inn') return [SHOPS.find(s => s.id === id).name, `<div class="ware"><div>A room upstairs<small>${window.INDOORS && INDOORS.open ? 'Room 2 is yours. Up the stairs, the middle door' : 'Free for adventurers. Wake fully healed'}</small></div><div class="row">${window.INDOORS ? btn('t-room', INDOORS.open ? 'I will find it' : 'Ask for a room') : btn('t-rest-am', 'Until morning') + btn('t-rest-pm', 'Until night')}</div></div><div class="row" style="margin-top:16px">${btn('t-shop-food', 'See what\'s for sale', 1)}${btn('resume', 'Leave')}</div>`]; // the goods for the shop screen (shop.js). Each id is the action that buys it
   if (id === 'blade') WEAPONS.forEach((w, i) => { if (w.drop) return; /* only guardians have these */ const o = ware(S, { id: 't-w-' + i, tab: 'gear', name: w.name, pic: 'w' + i, type: 'Weapon', info: i ? `+${w.atk} attack.` : 'The sword you arrived with.', cost: w.cost }, w.lvl, g.w.includes(i), g.wi === i); if (g.wi === i) o.why = 'You are using this'; items.push(o); });
   if (id === 'coat' || id === 'plate') ARMOR.forEach((a, i) => { if (!i || a.shop === id) items.push(ware(S, { id: 't-a-' + i, tab: 'gear', name: a.name, pic: 'a' + i, type: 'Armor', info: i ? `Takes ${Math.round(a.def * 100)}% off every hit${a.hp ? `, +${a.hp} health` : ''}${a.en ? `, stamina returns ${Math.round(a.en * 100)}% faster` : ''}.` : 'No protection.', cost: a.cost }, a.lvl, g.a.includes(i), g.ai === i)); });
-  const few = c => S.coin < c, poor = 'Not enough coins', bc = X.bladeCost(), done = S.blade >= 6, low = !done && S.lvl < HONE[S.blade];
-  if (id === 'forge') items.push({ id: 't-hone', tab: 'mat', name: done ? 'Blade +6' : 'Hone blade to +' + (S.blade + 1), pic: 'hone', type: 'Honing', info: 'Adds 6 attack to whatever sword you carry.', cost: done ? 0 : bc, free: 'Finished', word: done ? 'Finished' : 'Buy', lvl: HONE[S.blade], lock: low, ok: !done && !low && !few(bc), why: done ? 'Nothing left to hone' : low ? 'Needs level ' + HONE[S.blade] : poor, note: `Your blade is at +${S.blade}` });
+  const rank = g.honing[g.wi] || 0, weapon = WEAPONS[g.wi];
+  const few = c => S.coin < c, poor = 'Not enough coins', bc = (45 + rank * 65), done = rank >= 6, low = !done && S.lvl < HONE[rank];
+  if (id === 'forge') items.push({ id: 't-hone', tab: 'mat', name: done ? weapon.name + ' +6' : 'Hone ' + weapon.name + ' to +' + (rank + 1), pic: 'hone', type: 'Honing', info: 'Adds 6 attack to your equipped weapon.', cost: done ? 0 : bc, free: 'Finished', word: done ? 'Finished' : 'Buy', lvl: HONE[rank], lock: low, ok: !done && !low && !few(bc), why: done ? 'Nothing left to hone' : low ? 'Needs level ' + HONE[rank] : poor, note: `${weapon.name} is at +${rank}` });
   SUPPLIES.LIST.forEach(q => { if (q.shop === id) items.push(SUPPLIES.ware(S, q.id, 't-s-' + q.id)); }); items.sort((a, b) => !!a.lock - !!b.lock || (a.lock ? a.lvl - b.lvl : 0));
   return { name: SHOPS.find(s => s.id === (id === 'food' ? 'inn' : id)).name, sub: id === 'forge' ? 'Hone your sword.' : '', items }; };
 const act = (a, X) => { // does what a button says. Returns the next panel, or nothing to go back to the game
   const S = X.S, g = gearOf(S), p = a.split('-'), i = +p[2]; if (p[1] === 'room') { if (!INDOORS.open) { INDOORS.giveRoom(); X.sfx.coin(); X.banner('Room 2 is yours', 'Up the stairs, the middle door. Click the bed to rest', 4); } return null; } if (p[1] === 'shop') return store(p[2], X); const pay = c => { if (S.coin < c) return false; S.coin -= c; return true; };
   if (p[1] === 'w' && WEAPONS[i]) { if (!g.w.includes(i)) { if (S.lvl < WEAPONS[i].lvl || !pay(WEAPONS[i].cost)) return store('blade', X); g.w.push(i); } g.wi = i; X.sfx.parry(); X.save(); return store('blade', X); }
   if (p[1] === 'a' && ARMOR[i]) { const s = X.shop || ARMOR[i].shop; if (!g.a.includes(i)) { if (S.lvl < ARMOR[i].lvl || !pay(ARMOR[i].cost)) return store(s, X); g.a.push(i); } g.ai = i; X.sfx.coin(); X.save(); return store(s, X); }
-  if (p[1] === 'hone' && S.blade < 6 && S.lvl >= HONE[S.blade] && pay(X.bladeCost())) { S.blade++; X.sfx.parry(); X.save(); return store('forge', X); } if (p[1] === 's' && SUPPLIES.is(p[2])) { if (SUPPLIES.buy(S, p[2], +p[3] || 1)) { X.sfx.coin(); X.save(); } return store(SUPPLIES.get(p[2]).shop, X); }
+  if (p[1] === 'hone') {
+    const rank = g.honing[g.wi] || 0;
+    if (rank < 6 && S.lvl >= HONE[rank] && pay(45 + rank * 65)) {
+      g.honing[g.wi] = rank + 1;
+      X.sfx.parry();
+      X.save();
+    }
+    return store('forge', X);
+  } if (p[1] === 's' && SUPPLIES.is(p[2])) { if (SUPPLIES.buy(S, p[2], +p[3] || 1)) { X.sfx.coin(); X.save(); } return store(SUPPLIES.get(p[2]).shop, X); }
   if (p[1] === 'rest') { tod = p[2] === 'am' ? .36 : .9; X.heal(); X.save(); X.banner(p[2] === 'am' ? 'Morning' : 'Night', 'You wake up rested'); return null; }
   if (p[1] === 'q') { const q = g.q; if (p[2] === 'boar' && q.boar === undefined) q.boar = S.kills[0]; if (p[2] === 'boarpay' && q.boar >= 0 && S.kills[0] - q.boar >= 5) { q.boar = -1; S.coin += 60; X.sfx.coin(); } if (p[2] === 'lord' && !q.lord && S.open > 0) { q.lord = 1; S.coin += 150; X.sfx.coin(); } if (p[2] === 'loaf' && !q.loaf) q.loaf = 1; if (p[2] === 'loafdone' && q.loaf === 1) { q.loaf = 2; S.coin += 15; const id = SUPPLIES.prize(S, 0), k = SUPPLIES.add(S, id); X.sfx.coin(); X.banner('Loaf delivered', '15 coins' + (k ? ' and a ' + SUPPLIES.get(id).name : ''), 2.6); } X.save(); } return null; };
 const goal = S => { const q = gearOf(S).q; return q.loaf === 1 ? ['Take the loaf to Old Pell in the garden', ''] : q.boar >= 0 ? [S.kills[0] - q.boar >= 5 ? 'Collect your pay from Captain Aldric' : 'Defeat Tuskbacks on Fernreach', `${Math.min(5, S.kills[0] - q.boar)} / 5`] : S.lvl < 2 && q.boar === undefined ? ['Meet Captain Aldric at the south gate', ''] : ['Walk out of the south gate to Fernreach', '']; };

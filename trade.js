@@ -17,7 +17,7 @@ const goods = S => { // lines for the shop screen: gear you can part with, then 
   return l; };
 const sell = (S, id, n = 1) => { // takes it away and pays. Returns the coins, 0 if it can't be sold
   const have = has(S, id), each = have ? price(id) : 0; if (!each || worn(S, id)) return 0; n = Math.max(1, Math.min(Math.floor(n) || 1, have));
-  if (SUPPLIES.is(id)) { S.sup[id] -= n; if (S.sup[id] <= 0) delete S.sup[id]; } else { const g = CITY.gearOf(S), k = id[0]; g[k] = g[k].filter(i => i !== +id.slice(1)); }
+  if (SUPPLIES.is(id)) { S.sup[id] -= n; if (S.sup[id] <= 0) delete S.sup[id]; } else { const g = CITY.gearOf(S), k = id[0]; const index = +id.slice(1); g[k] = g[k].filter(i => i !== index); if (k === 'w') delete g.honing[index]; }
   S.coin += each * n; return each * n; };
 return { PAY, price, goods, sell };
 })();

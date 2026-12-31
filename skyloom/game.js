@@ -110,7 +110,7 @@ const keysHTML = () => [[['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(KL).join(' '), 'mo
 
 /* ---------- Save ---------- */
 const SOLO = 'skyloom-save-1', CREW = 'skyloom-save-friends'; let slot = SOLO; // two characters: one for playing alone, one for playing with friends. slot: whose save is in use now
-const newSave = last => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, sup: { tonic: 3 }, /* what you carry, see supplies.js */ blade: 0, kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), traits: TRAITS.map(() => 0), /* ranks of ARTS and of TRAITS */ bar: HOTBAR.empty(), town: !!CITY, gear: null, way: [], found: [], chests: [], hops: [], wins: [0, 0, 0, 0], hard: [0, 0, 0, 0], /* guardians beaten in their second, harder fight, which is the last */ souls: {}, /* hops: jump courses whose chest you have opened */ den: [], pals: [], spots: [], last }); // souls: what people remember about you, see souls.js. // den: the direction of each floor's boss cave, pals: the one companion on each floor, spots: where they wait. All three are drawn anew for every new game. last: where they were in the game before. found: floors whose boss cave you have found. // way: the waystones you have unlocked, 'town' or an isle's number
+const newSave = last => ({ isle: 0, open: 0, lvl: 1, xp: 0, coin: 0, sup: { tonic: 3 }, /* what you carry, see supplies.js */ kills: [0, 0, 0, 0], won: false, party: [], beat: [], skills: ARTS.map(() => 0), traits: TRAITS.map(() => 0), /* ranks of ARTS and of TRAITS */ bar: HOTBAR.empty(), town: !!CITY, gear: null, way: [], found: [], chests: [], hops: [], wins: [0, 0, 0, 0], hard: [0, 0, 0, 0], /* guardians beaten in their second, harder fight, which is the last */ souls: {}, /* hops: jump courses whose chest you have opened */ den: [], pals: [], spots: [], last }); // souls: what people remember about you, see souls.js. // den: the direction of each floor's boss cave, pals: the one companion on each floor, spots: where they wait. All three are drawn anew for every new game. last: where they were in the game before. found: floors whose boss cave you have found. // way: the waystones you have unlocked, 'town' or an isle's number
 let S = newSave(), hasSave = false;
 const store = () => { hasSave = true; try { localStorage.setItem(slot, JSON.stringify(window.MATES && MATES.guest ? Object.assign({}, S, MATES.home) : S)); /* a guest keeps the layout of their own world */ } catch (e) {} };
 const load = d => {
@@ -131,9 +131,13 @@ const spendable = () => ARTS.some((a, i) => canLearn(i)) || TRAITS.some((t, i) =
 const power = r => 1 + .2 * (r - 1), cdOf = (i, r = S.skills[i]) => ARTS[i].cd * (1 - .1 * Math.max(0, r - 1)), linkHeal = r => .06 + .04 * r;
 const joined = () => !!CITY && S.isle === 0, inTown = () => joined() && !!S.town && !cave, indoors = () => !!window.INDOORS && INDOORS.on, outside = () => joined() && !cave && !indoors(), // joined: the city and floor 1 are one place
   found = () => !!(S.found && S.found[S.isle]) || S.open > S.isle, gear = () => CITY ? CITY.gearStats(S) : { atk: 0, def: 0, hp: 0, en: 0 };
-const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp + up('hp'), atk = () => 12 + 3 * (S.lvl - 1) + 6 * S.blade + gear().atk + up('atk'), critical = () => .12 + up('crit'), guarded = d => 1 - (1 - d) * (1 - up('def')), needAt = l => 30 + l * 32, need = () => needAt(S.lvl);
+const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp + up('hp'), atk = () => 12 + 3 * (S.lvl - 1) + 6 * honingRank() + gear().atk + up('atk'), critical = () => .12 + up('crit'), guarded = d => 1 - (1 - d) * (1 - up('def')), needAt = l => 30 + l * 32, need = () => needAt(S.lvl);
 const maxEn = () => STAM.base + STAM.lvl * (S.lvl - 1) + up('en'), enRate = () => (STAM.fill + STAM.grow * (S.lvl - 1)) * (1 + gear().en) * (1 + up('rest'));
-const bladeCost = () => 45 + S.blade * 65;
+const honingRank = () => {
+  if (!CITY) return 0;
+  const g = CITY.gearOf(S);
+  return g.honing[g.wi] || 0;
+};
 
 /* ---------- Voices: spoken lines and guardian cries, see voice.js ---------- */
 const VX = window.SKYVOX || { load() {}, init() {}, say() {}, cry() {}, hush() {}, quiet() {}, on: false };
@@ -1757,7 +1761,7 @@ const sunFor = town => { // the city needs shadows from tall buildings, the isle
   else if (!town) sunDir.set(.5, .45, .35).normalize();
   if (!town) { sky.material.uniforms.k.value = 1; scene.fog.near = 26; scene.fog.far = 260; }
 };
-const X = { get S() { return S; }, sfx, bladeCost: () => bladeCost(), save: () => store(), heal: () => { P.hp = maxHp(); P.en = maxEn(); standing().forEach(c => { c.hp = maxHp(); }); }, banner: (a, b, s) => banner(a, b, s), get shop() { return shopOpen; } };
+const X = { get S() { return S; }, sfx, save: () => store(), heal: () => { P.hp = maxHp(); P.en = maxEn(); standing().forEach(c => { c.hp = maxHp(); }); }, banner: (a, b, s) => banner(a, b, s), get shop() { return shopOpen; } };
 const folkVoice = c => c.npc ? c.npc.id.replace(/^guard\d$/, 'guard') : (c.lady ? 'folk-f' : 'folk-m') + (c.tone ? '2' : '');
 const townTalk = c => { if (window.CHATTER) CHATTER.stop(c); state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; const [h, b] = CITY.talk(c, X); tell(folkVoice(c), b.split('<div')[0]); showPanel(h, b); };
 const SOUL = window.SOULS;
@@ -1779,7 +1783,7 @@ const enter = (i, town = false) => { P.sit = null; if (indoors()) { INDOORS.leav
 const arrive = () => { if (inTown()) { if (window.FPV) FPV.sheathe(true, true); banner(CITY.NAME, CITY.SUB, 3.6); say(party.length ? 'Shops are east of the clock tower. Fernreach is past the south gate, behind you.' : 'Linnet, the city guide, is waiting just ahead. The south gate is behind you.', 6); return store(); } banner(ISLES[S.isle].name, `Floor ${S.isle + 1}. ` + ISLES[S.isle].sub, 3.4); talk(ISLES[S.isle].hello, 7); store(); };
 const interact = () => {
   if (state !== 'play' || !near) return; if (near === 'door') return goRoom(townDoor); if (near === 'exit') return goStreet(); if (near === 'bed') return bedPanel(); if (near === 'locked') { sfx.no(); return say('This room is locked. Osric at the bar can give you one.', 3); } if (near === 'bench' || near === 'up') return sitOrStand(); if (near === 'stone') return useStone(); if (near === 'chest') return CHESTS.open(); if (near === 'hop') return WILDS.take(); if (near === 'town') return townTalk(townNpc); if (near === 'passer') { const v = folkVoice(townNpc), g = CITY.greet(townNpc, v), w = SOUL ? SOUL.spoken(g) : g; say(w, 2 + w.length * .07, v, w, townNpc.small ? 1.14 : 1); if (SOUL) $('say').innerHTML = SOUL.show(g); return; } if (near === 'shop') { if (!SOUL) return shop(); const t = SOUL.open('tam'); P.hp = maxHp(); P.en = maxEn(); standing().forEach(c => { c.hp = maxHp(); }); tell('tam', SOUL.spoken(t)); return tamTalk(SOUL.html(t)); } if (near === 'npc') return dialog(nearNpc);
-  if (S.isle < 3) travel(ISLES[S.isle + 1].name, () => { enter(S.isle + 1); resume(); arrive(); }); else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${S.blade} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
+  if (S.isle < 3) travel(ISLES[S.isle + 1].name, () => { enter(S.isle + 1); resume(); arrive(); }); else { state = 'pause'; unlock(); showPanel('You made it home', `<p>All four knots are cut. You ${party.length ? 'and ' + names() + ' log out side by side' : 'log out at last'}, at level ${S.lvl} with a +${honingRank()} blade.</p><p>Skyloom stays open. Your isles are still there if you want to go back.</p><div class="row"><button class="go" data-a="resume">Stay a while</button><button data-a="fresh">Start a new game</button></div>`); }
 };
 // tutorial.js: the welcome window on your first new game, and the fighting card at your first attack. Both freeze the game. Someone who is already level 3 is past the second one
 const TUTOR = window.TUTOR, teach = (k, again, town) => { if (!TUTOR || (!again && (TUTOR.seen(k, town) || (k === 'fight' && S.lvl > 2)))) return false; if (state === 'play') render(0); state = 'pause'; guardOn(false); unlock(); for (const q in keys) keys[q] = false; $('panel').hidden = true; TUTOR.show(k, town); return true; };
