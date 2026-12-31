@@ -57,10 +57,34 @@ const arrow = (c, x, y, face, r) => { c.save(); c.translate(x, y); c.rotate(-fac
 /* ---------- Corner map: icons inside its circle; quests beyond it wait on the rim ---------- */
 // the land under the corner map, always centered on you
 const landPath = c => { const F = K.F; c.beginPath(); for (let a = 0; a < 6.29; a += .08) c.lineTo(F.x + Math.cos(a) * K.edge(a), F.z + Math.sin(a) * K.edge(a)); c.closePath(); };
+// Only the terrain is static. Cache a padded patch around the player and
+// redraw icons, enemies and town details independently as the camera moves.
+const radar = {};
+const paintRadar = (P,s) => {
+  if (!radar.canvas) {
+    radar.canvas=document.createElement('canvas');
+    radar.canvas.width=radar.canvas.height=512;
+  }
+  const c=radar.canvas.getContext('2d');
+  radar.floor=WILDS.L;
+  radar.x=P.x; radar.z=P.z;
+  c.clearRect(0,0,512,512);
+  c.save();
+  c.translate(256,256);
+  c.scale(s,s);
+  c.translate(-P.x,-P.z);
+  landPath(c); c.fillStyle = 'rgba(80,165,190,.34)'; c.fill(); c.strokeStyle = 'rgba(150,215,255,.85)'; c.lineWidth = 1.4; c.stroke(); c.strokeStyle = 'rgba(200,232,250,.42)'; c.lineWidth = 4.4; c.lineCap = 'round'; c.beginPath(); for (let z = K.F.z + K.ROAD[0]; z <= K.F.z + K.ROAD[1]; z += 4) c.lineTo(K.F.x + K.roadX(z), z); c.stroke(); WILDS.drawMap(c);
+  c.restore();
+};
 const ground = (c, P) => {
   const s = 1.8, dot = (q, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(132 + (q.x - P.x) * s, 132 + (q.z - P.z) * s, r, 0, TAU); c.fill(); }; c.save(); c.translate(132, 132); c.scale(s, s); c.translate(-P.x, -P.z);
   if (K.cave) { const n = K.CAVES.SPAN; c.drawImage(K.CAVES.picture(), -n / 2, K.CAVES.CAVE_Z - 58 - n / 2, n, n); }
-  else { landPath(c); c.fillStyle = 'rgba(80,165,190,.34)'; c.fill(); c.strokeStyle = 'rgba(150,215,255,.85)'; c.lineWidth = 1.4; c.stroke(); c.strokeStyle = 'rgba(200,232,250,.42)'; c.lineWidth = 4.4; c.lineCap = 'round'; c.beginPath(); for (let z = K.F.z + K.ROAD[0]; z <= K.F.z + K.ROAD[1]; z += 4) c.lineTo(K.F.x + K.roadX(z), z); c.stroke(); WILDS.drawMap(c); }
+  else {
+    const r = radar;
+    if (!r.canvas || r.floor !== WILDS.L || Math.abs(P.x-r.x) > 64 || Math.abs(P.z-r.z) > 64)
+      paintRadar(P,s);
+    c.drawImage(r.canvas,r.x-256/s,r.z-256/s,512/s,512/s);
+  }
   c.restore(); if (K.joined() && !K.cave) K.CITY.drawMap(c, P);
   K.foes.forEach(e => { if (!e.boss && e.hp > 0 && !!e.den === K.cave) dot(e, 5.5, '#ff3b3b'); }); K.standing().forEach(q => dot(q, 5.5, '#8cf04a'));
 };
@@ -165,7 +189,7 @@ function foggedMap(base) {
 
 const photo = () => {
   if (K.cave) { half = K.CAVES.SPAN / 2; mid = { x: 0, z: K.CAVES.CAVE_Z - 58 }; return K.CAVES.picture(); }
-  const J = K.joined(), id = 'floor' + K.S.isle, was = pics[id], seen = K.found(); half = J ? 500 : 346; mid = { x: K.F.x, z: J ? 292 : K.F.z }; if (was && was.world === K.world && was.seen === seen) return was;
+  const J = K.joined(), id = 'floor' + K.S.isle, was = pics[id], seen = K.found(); const north = J ? -208 : K.F.z - K.radius - 8, south = K.F.z + K.radius + 8; half = (south - north) / 2; mid = { x: K.F.x, z: (south + north) / 2 }; if (was && was.world === K.world && was.seen === seen) return was;
   const cv = pics[id] = K.photo(half, J ? K.small() ? 1536 : 2560 : K.small() ? 1024 : 1536, mid.x, mid.z), n = cv.width, c = cv.getContext('2d'), m = document.createElement('canvas'); m.width = m.height = n; const x = m.getContext('2d'); // only the land is kept, with a soft rim of cloud
   x.scale(n / half / 2, n / half / 2); x.translate(half - mid.x, half - mid.z); x.lineJoin = 'round'; [[18, .12], [13, .16], [8, .25], [4, .4], [0, 1]].forEach(([w, a]) => { x.globalAlpha = a; [() => landPath(x), J && (() => { x.beginPath(); x.arc(0, 0, 197, 0, TAU); })].forEach(f => { if (!f) return; f(); x.fill(); if (w) { x.lineWidth = w; x.stroke(); } }); });
   c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0); cv.world = K.world; cv.seen = seen; return cv;
@@ -189,7 +213,7 @@ const zoom = (f, x = w / 2, y = h / 2) => { const a = view.x + (x - w / 2) / vie
 const measure = first => { const cv = $('wmC'), b = cv.parentElement.getBoundingClientRect(), z = view.k / fit; w = b.width; h = b.height; pr = Math.min(devicePixelRatio || 1, 2); cv.width = w * pr; cv.height = h * pr; fit = Math.min(w, h) / (half * 2); view.k = first ? fit : fit * z; limit(); draw(); };
 const listing = () => { const box = $('wmL'); box.textContent = ''; ['Quests', 'Waystones', 'Shops', 'Fighters', 'Exits', 'Places'].forEach(g => { const l = list.filter(m => m.group === g || (g === 'Quests' && m.quest && m.group !== 'Quests')); if (!l.length) return; const t = document.createElement('h3'); t.textContent = g; box.append(t);
   l.forEach(m => { const b = document.createElement('button'), cv = document.createElement('canvas'), d = document.createElement('div'), s = document.createElement('small'), q = g === 'Quests' && m.quest; b.dataset.i = list.indexOf(m); cv.width = cv.height = 60; const c = cv.getContext('2d'); icon(c, q ? { quest: m.quest } : Object.assign({}, m, { quest: 0 }), 30, 30, q ? 21 : 24); d.textContent = q && m.job || m.name; s.textContent = q && m.jobSub || m.sub; d.append(s); b.append(cv, d); b.setAttribute('aria-pressed', false); b.onclick = () => pick(m, true); box.append(b); }); }); };
-const show = () => { explore(5); pic = foggedMap(photo()); open = true; list = marks().filter(discovered); sel = null; $('wmT').textContent = K.cave ? 'Cave of ' + K.ISLES[K.S.isle].boss.name : `Floor ${K.S.isle + 1}: ` + (K.joined() ? K.CITY.NAME + ' and ' : '') + K.ISLES[K.S.isle].name; view = { x: mid.x, z: mid.z, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); if (half > 400) { view.k = fit * 2.2; view.x = 0; view.z = K.inTown() ? 10 : K.F.z - 20; limit(); draw(); } $('wmap').focus({ preventScroll: true }); };
+const show = () => { explore(5); pic = foggedMap(photo()); open = true; list = marks().filter(discovered); sel = null; $('wmT').textContent = K.cave ? 'Cave of ' + K.ISLES[K.S.isle].boss.name : `Floor ${K.S.isle + 1}: ` + (K.joined() ? K.CITY.NAME + ' and ' : '') + K.ISLES[K.S.isle].name; view = { x: mid.x, z: mid.z, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); if (K.joined() && !K.cave) { view.k = fit * 2.2; view.x = 0; view.z = K.inTown() ? 10 : K.F.z - 20; limit(); draw(); } $('wmap').focus({ preventScroll: true }); };
 const hide = () => { open = false; $('wmap').hidden = true; };
 const key = e => { const k = e.code, step = 40 / view.k, mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (k === 'Tab' || k === 'Enter' || k === 'Space') return; e.preventDefault(); if ((k === 'KeyM' || k === 'Escape') && !e.repeat) return K.close(k !== 'Escape'); if (k === 'Equal' || k === 'NumpadAdd') zoom(1.4); if (k === 'Minus' || k === 'NumpadSubtract') zoom(1 / 1.4); if (mv) { view.x += mv[0] * step; view.z += mv[1] * step; limit(); draw(); } };
 const init = k => {

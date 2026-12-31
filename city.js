@@ -691,11 +691,18 @@ const groundMat = (mask, fade) => {
         float dirt = clamp(.17 + wall * .5 + (B.r - .5) * .55 + drain * .25 - wear * .3 + smoothstep(aw - 2.6, aw - .4, lat) * av * .22 - (r < 36.8 ? .12 : 0.), 0., .82) * (1. - gut * .6); vec2 z = p * .42; vec4 ms = vec4(0.);
         if (dirt > .02) { Surf s = lay(z, dx * .42, dy * .42, ${I('soil')}, X, Y, .8); s.col *= vec3(.135, .102, .07); s.h = s.h * .5 + .12; S = over(S, s, dirt); }
         float gr = clamp(wall * .62 + (A.b - .5) * .3 + (D.r - .5) * .7 + (B.g - .5) * .6 - wear * .5 - .2 - av * smoothstep(3., 1., lat) * .3, 0., .6); if (gr > .02 && kg < .99) { Surf s = lay(z * 1.9, dx * .8, dy * .8, ${I('moss')}, X, Y, .6); s.col *= vec3(.085, .115, .03); s.h *= .5; S = over(S, s, gr); }
-        if (kg > .001) { Surf s = lay(z * 1.1, dx * .462, dy * .462, ${I('turf')}, X, Y, .8); s.col *= sfMean[${SURF.at('turf')}] * (.8 + .5 * A.g); float bare = smoothstep(.62, .8, B.r * .6 + A.r * .5); if (bare > 0.) { Surf e = lay(z, dx * .42, dy * .42, ${I('path')}, X, Y, .8); e.col *= vec3(.19, .14, .09); s = over(s, e, bare * .7); } S = over(S, s, kg); }
+        if (kg > .001) { Surf s = lay(z * 1.1, dx * .462, dy * .462, ${I('turf')}, X, Y, .8); s.col *= sfMean[${SURF.at('turf')}] * (.8 + .5 * A.g); // Carry Fernreach turf down both banks, including the steep shaded side.
+          float bank = smoothstep(135.,139.,r) * smoothstep(-2.,-.65,wp.y);
+          vec3 fieldGreen = mix(vec3(.125,.366,.028),vec3(.287,.539,.045),smoothstep(.22,.8,A.g*.7+B.g*.3));
+          vec3 fibre = clamp(s.col / sfMean[${SURF.at('turf')}],.55,1.45);
+          s.col = mix(s.col,fieldGreen * (.68+.15*D.g) * mix(vec3(1.),fibre,.54),bank);
+          float bare = (1.-bank)*smoothstep(.62, .8, B.r * .6 + A.r * .5); if (bare > 0.) { Surf e = lay(z, dx * .42, dy * .42, ${I('path')}, X, Y, .8); e.col *= vec3(.19, .14, .09); s = over(s, e, bare * .7); } S = over(S, s, kg); }
         ${fade ? FADE : ''}
         // wet patches: the lowest joints hold water first
         float wet = clamp(smoothstep(.6, .92, A.g * .62 + B.r * .45 + drain * .22 + gut * .2 - wall * .1), 0., 1.) * (1. - kg), pool = smoothstep(.12, -.12, S.h - (wet - .5) * 1.5) * smoothstep(.45, .75, wet) * smoothstep(70., 18., length(vViewPosition)); wetK = max(wet * .55, pool);
         S.col *= mix(1., .55, wetK); S.rough = mix(S.rough, .32, wet * .8); S.rough = mix(S.rough, .05, pool); S.n = normalize(mix(S.n, vec3(0., 1., 0.), pool * .96)); wetK = pool;
+        // Sky bounce keeps the north-facing grass readable in shadow.
+        totalEmissiveRadiance += S.col * (.105 * kg * smoothstep(136.,142.,r) * smoothstep(-2.,-.6,wp.y) * clamp(skA.g+skB.g,0.,1.));
         S.col *= 1. - .42 * wall; sfS = S; diffuseColor.rgb = S.col; }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(sfS.n - vec3(0., 1., 0.), 0.)).xyz);').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + LIT2)
       .replace('#include <output_fragment>', `{ vec3 v = normalize(wp - cameraPosition), rr = reflect(v, normalize(sfS.n)); float f = .03 + .75 * pow(1. - max(dot(-v, sfS.n), 0.), 5.), up = rr.y + (texture2D(tN, vec2(atan(rr.x, rr.z) * .32, .3)).g - .5) * .3; outgoingLight = mix(outgoingLight, mix(vec3(dot(skB, vec3(.3))) * vec3(.3, .28, .25), mix(skB, skA, smoothstep(.25, .8, up)), smoothstep(.1, .45, up)) * .62, f * wetK * .85); }\n` + GLOSS);

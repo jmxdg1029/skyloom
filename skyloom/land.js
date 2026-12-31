@@ -30,14 +30,14 @@ const FLOORS = [
     hills: (u, v, k, m) => { const a = fbm(u / 130 + k, v / 130 + m, 2) * 60, b = fbm(u / 130 + k + 40, v / 130 + m, 2) * 60, f = fbm((u + a) / 170 + k + 9, (v + b) / 170 + m, 3), h = 46 * smooth(f * 1.35 + .5); return step(h + 3.2 * pn(u / 34 + k, v / 34 + m), 9.5, .3) * .95 + 1.2 * pn(u / 21, v / 21 + m); } },
   { // Glasswinter: steep crests around round bowls
     near: 7, road: 36, water: 58, rain: 60000, wear: 1.25,
-    hills: (u, v, k, m) => { const a = pn(u / 150 + k, v / 150 + m) * 40, b = pn(u / 150 + k + 40, v / 150 + m) * 40, c = ridge((u + a) / 215 + k, (v + b) / 215 + m, 5), out = len(u, v) / 340; return 74 * c * c * (.62 + .5 * out) * smooth(c * 1.6 - .12) + 3 * pn(u / 55 + k, v / 55 + m); } },
+    hills: (u, v, k, m) => { const a = pn(u / 150 + k, v / 150 + m) * 40, b = pn(u / 150 + k + 40, v / 150 + m) * 40, c = ridge((u + a) / 215 + k, (v + b) / 215 + m, 5), out = len(u, v) / 425; return 74 * c * c * (.62 + .5 * out) * smooth(c * 1.6 - .12) + 3 * pn(u / 55 + k, v / 55 + m); } },
   { // The Last Loom: long shelves of rock, all tipped the same way, with a break behind each
     near: 7, road: 26, water: 44, rain: 14000, wear: .55,
     hills: (u, v, k, m) => { const w = fbm(u / 160 + k, v / 160 + m, 2) * 62, q = (u * .86 + v * .51 + w) / 74 + k, t = q - Math.floor(q), z = pn(u / 175 + k + 5, v / 175 + m), up = t < .84 ? t / .84 : 1 - smooth((t - .84) / .16); return (up * up * .35 + up * .65) * 23 * smooth(z * 1.3 + .62) + 9 * smooth(z + .4) + 1.4 * pn(u / 24 + k, v / 24 + m); } },
 ];
 
 /* ---------- The wide grid ---------- */
-const G = 2.75, N = 257, S = G * (N - 1); // 704 metres across
+const G = 2.75, N = 321, S = G * (N - 1); // 880 metres across
 const near = (d, on) => { for (let n = N * N, i = 0; i < n; i++) d[i] = on[i] ? 0 : 1e4; const a = G, b = G * 1.4142; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * N + i; let v = d[o]; if (i && d[o - 1] + a < v) v = d[o - 1] + a; if (j) { if (d[o - N] + a < v) v = d[o - N] + a; if (i && d[o - N - 1] + b < v) v = d[o - N - 1] + b; if (i < N - 1 && d[o - N + 1] + b < v) v = d[o - N + 1] + b; } d[o] = v; }
   for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) { const o = j * N + i; let v = d[o]; if (i < N - 1 && d[o + 1] + a < v) v = d[o + 1] + a; if (j < N - 1) { if (d[o + N] + a < v) v = d[o + N] + a; if (i && d[o + N - 1] + b < v) v = d[o + N - 1] + b; if (i < N - 1 && d[o + N + 1] + b < v) v = d[o + N + 1] + b; } d[o] = v; } return d; }; // metres to the nearest marked point
 // a cloth pulled over fixed points: solved on small grids first, then finer and finer
@@ -82,7 +82,7 @@ const sees = (c, x, z, y, X, Z, Y) => { const d = len(X - x, Z - z), n = Math.ce
 const place = (c, x, z, r) => { const h = peek(c, x, z); let bump = 0, far = 0; for (let i = 0; i < 8; i++) { const s = GX[i], t = GY[i]; bump = Math.max(bump, Math.abs(peek(c, x + s * r, z + t * r) - h)); far += peek(c, x + s * 58, z + t * 58) * .5 + peek(c, x + s * 32, z + t * 32) * .5; } return { h, slope: bump / r, up: h - far / 8 }; };
 
 /* ---------- Trails: from a place to the nearest way, along the easiest ground ---------- */
-const TN = 129, TG = G * 2, NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].map(([x, y]) => [x, y, len(x, y) * TG]);
+const TN = (N + 1) / 2, TG = G * 2, NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].map(([x, y]) => [x, y, len(x, y) * TG]);
 const trails = (q, c, to, shut) => { // to: [[x, z, r]] shut(x, z): 0 free, 1 blocked, above 1 costs that much more. Returns [[[x, z, y]...]]
   const cost = new Float32Array(TN * TN), T = new Float32Array(TN * TN), on = new Uint8Array(TN * TN), H = c.H, id = (x, z) => [Math.round((x - c.x0) / TG), Math.round((z - c.z0) / TG)], h = o => H[((o / TN) | 0) * 2 * N + (o % TN) * 2]; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const v = shut(c.x0 + i * TG, c.z0 + j * TG); cost[j * TN + i] = v === 1 ? 1e9 : v || 1; }
   q.road.forEach(p => { const [i, j] = id(p[0], p[1]); on[j * TN + i] = 1; }); const out = [], hp = [], hq = [];

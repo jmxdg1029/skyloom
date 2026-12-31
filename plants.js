@@ -26,14 +26,14 @@ const load = async (r, t, o = {}) => {
 
 /* ---------- Shaders ---------- */
 // Wind comes in three layers: the whole tree leans, boughs bob, leaves tremble. Wood uses the first one too, so nothing comes apart
-const SWAY = `uniform float still; vec2 sway(vec2 o, float h){ float a = sin(dot(o, vec2(.11, .07)) - w * 1.35) * .5 + sin(dot(o, vec2(.043, -.09)) - w * .8 + 2.) * .5; h = min(h, 24.); return vec2(.8, .55) * (a * .5 + .62 + .18 * sin(w * 1.9 + o.x)) * h * h * .00095 * still; }
+const SWAY = `uniform float still; vec2 sway(vec2 o, float h){ float a = sin(dot(o, vec2(.11, .07)) - w * 1.35) * .5 + sin(dot(o, vec2(.043, -.09)) - w * .8 + 2.) * .5; h = min(h, 24.); return vec2(.8, .55) * (a * .5 + .62 + .18 * sin(w * 1.9 + o.x)) * h * h * .00185 * still; }
 `;
 // alb: colour of the leaf. l: does the sun get here. ao: how deep inside the crown. thin: how much light comes through
 const LEAF = `vec3 leafLight(vec3 n, vec3 p, float l, float ao, float thin, vec3 alb){ vec3 v = normalize(p - eye); float nl = dot(n, sunD), f = clamp((nl + .28) / 1.28, 0., 1.), b = clamp(-nl * .6 + .4, 0., 1.), t = pow(max(dot(v, sunD), 0.), 5.); l *= mix(.25, 1., ao);
   float band = smoothstep(.33,.73,f);
-  vec3 shade = mix(vec3(.57,.76,.98),vec3(1.02,1.05,.79),smoothstep(.26,.91,ao)*(.66+.34*n.y));
-  vec3 skyLight = mix(hemB,hemA,n.y*.42+.58) * shade * mix(.23,1.03,ao);
-  return alb * (skyLight + sunC * l * mix(f,band,.38) * vec3(.95,.99,.86)) + alb * vec3(1.18, 1.14, .62) * sunC * l * thin * (b * .15 + t * .74); }
+  vec3 shade = mix(vec3(.53,.70,.96),vec3(1.05,1.035,.93),smoothstep(.26,.91,ao)*(.66+.34*n.y));
+  vec3 skyLight = mix(hemB,hemA,n.y*.42+.58) * shade * mix(.26,1.02,ao);
+  return alb * (skyLight + sunC * l * mix(f,band,.38) * vec3(.95,.99,.86)) + alb * vec3(1.18, 1.14, .62) * sunC * l * thin * (b * .22 + t * .75); }
 `;
 const CUT = `uniform float aa; float sharp(float a){ return clamp((a - .5) / max(fwidth(a), .02) + .5, 0., 1.); }
 `;
@@ -44,8 +44,8 @@ const CUT = `uniform float aa; float sharp(float a){ return clamp((a - .5) / max
       push   makes way for your feet */
 const leaf = (o = {}) => { const id = 'G' + JSON.stringify(o); if (mats[id]) return mats[id]; const px = !!o.near, r = o.rect ? CELL[o.rect] : null, m = new T.ShaderMaterial({ side: T.DoubleSide, vertexColors: true, extensions: { derivatives: true }, defines: Object.assign({}, px ? { PX: '' } : {}, o.push ? { PUSH: '' } : {}),
   vertexShader: LIT + MELT.replace('uniform vec3 eye; ', '') + SWAY + LEAF + `uniform vec4 rect; uniform vec3 tone; uniform float bend, thin; uniform vec3 foe; varying vec2 vU; varying vec3 vN, vP, vT; varying vec4 vL;
-    void main(){ vU = mix(rect.xy, rect.zw, uv); mat4 m = modelMatrix * instanceMatrix; vec4 o = m[3]; float s = length(m[1].xyz), k = color.b * bend * s; vec3 q = position * melt(o.xz), p = (m * vec4(q, 1.)).xyz; vec2 g = gust(o.xz + p.xz * .15); float ph = color.g * 6.283 + dot(o.xz, vec2(.7, .3));
-      p.xz += sway(o.xz, max(q.y * s, 0.)); p += vec3(sin(w * 1.7 + ph) * .05 + g.x * .16, sin(w * 2.1 + ph * 1.7) * .09 * (.3 + g.x), cos(w * 1.5 + ph) * .05 + g.x * .1) * k; p += vec3(sin(w * 6.1 + p.x * 9. + ph), sin(w * 5.3 + p.z * 8. + ph), cos(w * 6.7 + p.y * 9.)) * .012 * k * (.4 + g.x);
+    void main(){ vU = mix(rect.xy, rect.zw, uv); mat4 m = modelMatrix * instanceMatrix; vec4 o = m[3]; float s = length(m[1].xyz), k = color.b * bend * s; vec3 q = position * melt(o.xz), p = (m * vec4(q, 1.)).xyz; vec2 g = gust(mix(o.xz,p.xz,.36)); float ph = color.g * 6.283 + dot(o.xz, vec2(.7, .3));
+      p.xz += sway(o.xz, max(q.y * s, 0.)); p += vec3(sin(w * 1.7 + ph) * .05 + g.x * .29, sin(w * 2.1 + ph * 1.7) * .135 * (.3 + g.x), cos(w * 1.5 + ph) * .05 + g.x * .185) * k; p += vec3(sin(w * 6.1 + p.x * 9. + ph), sin(w * 5.3 + p.z * 8. + ph), cos(w * 6.7 + p.y * 9.)) * .012 * k * (.4 + g.x);
       #ifdef PUSH
         vec2 pu = p.xz - foe.xy; float pd = length(pu); p.xz += pu / max(pd, .05) * (1. - smoothstep(.3, 1.15, pd)) * foe.z * .55 * color.b; p.y -= (1. - smoothstep(.3, 1.15, pd)) * foe.z * .3 * color.b;
       #endif
@@ -71,7 +71,20 @@ const leaf = (o = {}) => { const id = 'G' + JSON.stringify(o); if (mats[id]) ret
       #endif
       ${END} }`,
   uniforms: Object.assign({}, U, { map, dat, aa, foe: U.foe, still: { value: o.still ? 0 : 1 }, bend: { value: o.soft === undefined ? .3 : o.soft }, thin: { value: o.thin === undefined ? .8 : o.thin }, bare: { value: o.bare === undefined ? 1.6 : o.bare }, tone: { value: new T.Color(...(o.tone || [1, 1, 1])) }, rect: { value: r ? new T.Vector4(r[0] / 8, r[3] / 4, r[2] / 8, r[1] / 4) : new T.Vector4(0, 0, 1, 1) } }, spanOf(o)) }); m.alphaToCoverage = true; return mats[id] = m; };
-const depth = () => mats.Gdepth || (mats.Gdepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: map.value, alphaTest: .6 }));
+const depth = (leaves, still) => {
+  const key = 'groveDepth'+leaves+!!still;
+  if (mats[key]) return mats[key];
+  const m = new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking, ...(leaves ? {map:map.value,alphaTest:.54} : {})});
+  m.customProgramCacheKey = () => key;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms,{w:U.w,still:{value:still?0:1}});
+    sh.vertexShader = 'uniform float w; '+SWAY+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      mat4 im = modelMatrix * instanceMatrix;
+      vec2 sv = sway(im[3].xz,max(transformed.y*length(im[1].xyz),0.));
+      transformed += (vec3(sv.x,0.,sv.y)*mat3(im))/dot(im[0].xyz,im[0].xyz);`);
+  };
+  return mats[key]=m;
+};
 // a far tree: a flat picture that turns to you. uv.x picks its row of pictures, position.xy its true size
 const sprite = (o = {}) => { const id = 'GS' + JSON.stringify(o); if (mats[id]) return mats[id]; const m = new T.ShaderMaterial({ side: T.DoubleSide, vertexColors: true, extensions: { derivatives: true },
   vertexShader: LIT + MELT.replace('uniform vec3 eye; ', '') + SWAY + `uniform vec3 tone; varying vec4 vU, vL; varying vec3 vT, vX, vZ, vP;
@@ -130,7 +143,14 @@ const TREE = {
   giant: { h: 17.5, r: 1.35, bark: 'oak', size: 1.9, tint: [.56, .47, .38], roots: 1.5, card: 2.0, roll: 1, lift: .1, still: 1, lv: [{ seg: 9, wig: .05, up: .05, tip: .34, pow: .8, kids: 13, from: .56, ang: t => lerp(1.3, .55, t), len: t => 10 * lerp(1, .62, t), thin: .042 }, { seg: 9, wig: .42, up: .34, tip: .16, kids: 9, from: .22, ang: .85, len: (t, l) => l * lerp(.45, .26, t), leaf: 1.3, bare: .45 }, { seg: 5, wig: .4, up: .3, tip: .3, leaf: 2.7, bare: .12 }] },
 };
 // each kind the floors ask for: which way of growing, seed, changes
+// Exported Blender centre lines drive both the full bark mesh and the simplified shadow caster.
+const grove = art => ({
+  B: art.B.map(([lv,p],id)=>({lv,p,id})),
+  C: art.C.map(([x,y,z,a,b,c,sky],i)=>({p:v3(x,y,z),d:v3(a,b,c),sky,sg:i%2?1:-1,t:.82,lv:2}))
+});
 const KINDS = {
+  sakura: ['oak', 82, {r:.48,card:1.52,roll:1.3,lift:.18,tint:[.50,.38,.40]}],
+  amber: ['oak', 83, {r:.48,card:1.59,roll:1.05,lift:.28,tint:[.52,.41,.29]}],
   oak0: ['oak', 3], oak1: ['oak', 11, { h: 8.2, r: .42 }], oak2: ['oak', 23, { h: 11, r: .54 }], tall0: ['beech', 31], tall1: ['beech', 47, { h: 20, r: .5 }],
   birch0: ['birch', 5, { stems: [[-.18, 0, -.13, .05, 1], [.22, .1, .17, .06, .86], [0, -.24, .03, -.2, .74]] }], birch1: ['birch', 19, { h: 13.5, r: .16 }], spruce0: ['spruce', 5, { h: 13 }], spruce1: ['spruce', 9, { h: 18, r: .33 }], spruceP0: ['pine', 7], spruceP1: ['pine', 15, { h: 17.5, r: .36 }], poplar: ['young', 7], dead0: ['dead', 13], giant: ['giant', 59],
 };
@@ -141,13 +161,15 @@ const G1 = [1, 1, 1], SKIN = [
   { oak: [['frost', 'bare'], G1, .3], beech: [['frost', 'bare', 'frost'], G1, .3], birch: [['frost'], G1, .3], spruce: [['spruceS', 'spruceA', 'spruceS'], G1, .3], pine: [['pineS', 'pineB', 'pineS'], G1, .35], young: [['frost'], G1, .3], dead: [['bare', 'frost'], G1, .1] },
   { oak: [['blossomA', 'blossomB'], G1, .9], beech: [['beechA', 'blossomB', 'beechB'], G1, .9], birch: [['birchA', 'birchB'], G1, 1], spruce: [['spruceA', 'spruceB'], G1, .35], pine: [['pineA', 'pineB'], G1, .4], young: [['blossomA', 'birchB'], G1, 1], dead: [['bare'], G1, .1] } ];
 SKIN.forEach(s => { s.giant = s.oak; });
-const made = {}; const tree = (kind, isle = 0) => { const key = kind + isle; if (made[key]) return made[key]; const [how, seed, more] = KINDS[kind] || KINDS.oak0, o = Object.assign({}, TREE[how], more), [cells, tone, thin = .8] = SKIN[isle][how], g = grow(o, seed), bald = isle === 2 && !/spruce|pine/.test(how);
+const made = {}; const tree = (kind, isle = 0) => { const key = kind + isle; if (made[key]) return made[key]; const [how, seed, more] = KINDS[kind] || KINDS.oak0, o = Object.assign({}, TREE[how], more), [cells, tone, thin = .8] = kind==='sakura' ? [['blossomA','blossomB'],G1,.96] :
+    kind==='amber' ? [['mapleA','mapleB'],G1,1] : SKIN[isle][how],
+    g = GROVE_ART[kind] ? grove(GROVE_ART[kind]) : grow(o, seed), bald = isle === 2 && !/spruce|pine/.test(how);
   // where the leaves are: the middle of the crown, and how deep inside it each twig sits
   let C = g.C; if (o.few) C = C.filter((_, i) => i * .618 % 1 < o.few); const mid = v3(), n = C.length, r = seeded(seed + 1); C.forEach(c => mid.add(c.p)); mid.multiplyScalar(1 / n); let top = 0, R = 0; C.forEach(c => { top = Math.max(top, c.p.y); R = Math.max(R, Math.hypot(c.p.x, c.p.z)); }); const S2 = (o.card * 1.15) ** 2, occ = C.map(c => { let s = 0; const ox = c.p.x - mid.x, oz = c.p.z - mid.z, ol = Math.hypot(ox, oz) || 1, k = Math.min(1, ol / (R * .6)); for (const q of C) { const dx = q.p.x - c.p.x, dy = q.p.y - c.p.y, dz = q.p.z - c.p.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > S2 * 14 || d2 < 1e-6) continue; const w = dy + (dx * ox + dz * oz) / ol * .6 * k; if (w > 0) s += w / Math.sqrt(d2) * S2 / (S2 + d2); } return s; }), mx = occ.slice().sort((a, b) => a - b)[Math.floor(n * .92)] || 1;
-  const leaves = lod => { const m = mesh(), rr = seeded(seed + 2), step = lod ? 2.75 : 1, big = lod ? 1.71 : 1.085; let acc = 0; C.forEach((c, i) => { const q = [rr(), rr(), rr(), rr(), rr(), rr()]; acc += 1; if (acc < step) return; acc -= step; const d = c.d.clone(), side = v3().crossVectors(d, Math.abs(d.y) > .97 ? v3(1, 0, 0) : UP()).normalize(), out = v3((c.p.x - mid.x) / (R + .5), (c.p.y - mid.y) / (top - mid.y + .8) * .9, (c.p.z - mid.z) / (R + .5)); if (c.sg) d.multiplyScalar(Math.cos(.75)).addScaledVector(side, c.sg * lerp(.45, .95, q[0])); d.addScaledVector(out, .3); d.y += o.lift + (q[1] - .5) * .5; d.normalize();
-      const s = v3().crossVectors(d, UP()); if (s.lengthSq() < .01) s.set(1, 0, 0); s.normalize(); const u = v3().crossVectors(s, d), roll = (q[2] - .5) * 2 * o.roll, ax = s.clone().multiplyScalar(Math.cos(roll)).addScaledVector(u, Math.sin(roll)), h = o.card * lerp(.78, 1.18, q[3]) * big * (o.flat ? lerp(1.1, .62, c.p.y / top) : 1), nn = out.clone().multiplyScalar(.9).addScaledVector(u, .25).addScaledVector(UP(), .35).normalize(), ao = lerp(1, .19, Math.pow(clamp(occ[i] / mx), .85)); m.card(cells[Math.floor(q[4] * 64) % cells.length], c.p, d, ax, h, nn, { ao, rnd: q[5], flip: q[4] * 64 % 1 > .5, two: !lod && !o.flat, sag: lod ? 0 : .13, tw: h * (.6 + c.t * .5) });
+  const leaves = lod => { const m = mesh(), rr = seeded(seed + 2), step = lod ? 2.75 : 1, big = lod ? 1.81 : 1.14; let acc = 0; C.forEach((c, i) => { const q = [rr(), rr(), rr(), rr(), rr(), rr()]; acc += 1; if (acc < step) return; acc -= step; const d = c.d.clone(), side = v3().crossVectors(d, Math.abs(d.y) > .97 ? v3(1, 0, 0) : UP()).normalize(), out = v3((c.p.x - mid.x) / (R + .5), (c.p.y - mid.y) / (top - mid.y + .8) * .9, (c.p.z - mid.z) / (R + .5)); if (c.sg) d.multiplyScalar(Math.cos(.75)).addScaledVector(side, c.sg * lerp(.45, .95, q[0])); d.addScaledVector(out, .3); d.y += o.lift + (q[1] - .5) * .5; d.normalize();
+      const s = v3().crossVectors(d, UP()); if (s.lengthSq() < .01) s.set(1, 0, 0); s.normalize(); const u = v3().crossVectors(s, d), roll = (q[2] - .5) * 2 * o.roll, ax = s.clone().multiplyScalar(Math.cos(roll)).addScaledVector(u, Math.sin(roll)), h = o.card * lerp(.78, 1.18, q[3]) * big * (o.flat ? lerp(1.1, .62, c.p.y / top) : 1), nn = out.clone().multiplyScalar(.9).addScaledVector(u, .25).addScaledVector(UP(), .35).normalize(), ao = lerp(1, .19, Math.pow(clamp(occ[i] / mx), .85)) * (.62 + .38 * (c.sky ?? 1)); m.card(cells[Math.floor(q[4] * 64) % cells.length], c.p, d, ax, h, nn, { ao, rnd: q[5], flip: q[4] * 64 % 1 > .5, two: !lod && !o.flat, sag: lod ? 0 : .13, tw: h * (.6 + c.t * .5) });
       // Smaller sprays break up the lit edge without another material or draw call.
-      if (!lod && !bald && q[0]>.78 && ao>.48) {
+      if (!lod && !bald && q[0]>.68 && ao>.42) {
         const tip=c.p.clone().addScaledVector(d,h*.37).addScaledVector(ax,h*.17);
         const dir=d.clone().addScaledVector(ax,.78).normalize();
         m.card(cells[i%cells.length],tip,dir,v3().crossVectors(dir,u).normalize(),h*.67,nn,{ao:Math.min(1,ao+.12),rnd:q[2],flip:q[0]>.9,two:0,sag:.17,tw:h*.45});
@@ -171,9 +193,9 @@ const sprites = { n: 0, on: new Map() }; const bake = (kind, isle) => { const ke
   ren.setRenderTarget(was); ren.autoClear = auto; ren.shadowMap.autoUpdate = sh; ren.setClearColor(cc, ca); S.stale = true; };
 const develop = () => { const S = sprites, gl = ren.getContext(); if (!S.stale) return; S.stale = false; [S.a, S.b].forEach(t => { const h = ren.properties.get(t.texture).__webglTexture; gl.bindTexture(gl.TEXTURE_2D, h); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D); gl.bindTexture(gl.TEXTURE_2D, null); }); ren.resetState(); };
 
-const forms = (kind, isle) => { const t = tree(kind, isle); bake(kind, isle); develop(); const giant = kind === 'giant', young = kind === 'poplar', far = giant ? [70, 150] : young ? [22, 60] : [38, 92], w = [5, 9], gone = giant ? 0 : 460, sp = [[0, 0, far[0] - w[0], far[0] + w[0]], [far[0] - w[0], far[0] + w[0], far[1] - w[1], far[1] + w[1]], [far[1] - w[1], far[1] + w[1], 0, 0]], q = { tone: t.tone, thin: t.thin }; if (t.still) q.still = 1; const wo = s => wood(t.layer, Object.assign({ span: s }, t.still ? { still: 1 } : {}));
+const forms = (kind, isle) => { const t = tree(kind, isle); bake(kind, isle); develop(); const giant = kind === 'giant', young = kind === 'poplar', far = giant ? [70, 150] : young ? [22, 60] : [33, 82], w = [4, 8], gone = giant ? 0 : 460, sp = [[0, 0, far[0] - w[0], far[0] + w[0]], [far[0] - w[0], far[0] + w[0], far[1] - w[1], far[1] + w[1]], [far[1] - w[1], far[1] + w[1], 0, 0]], q = { tone: t.tone, thin: t.thin }; if (t.still) q.still = 1; const wo = s => wood(t.layer, Object.assign({ span: s }, t.still ? { still: 1 } : {}));
   const f = [{ from: 0, to: sp[0][3], parts: [{ g: t[0].bark, m: wo(sp[0]), recv: 1 }, { g: t[0].leaf, m: leaf(Object.assign({ near: 1, span: sp[0] }, q)) }] }, { from: sp[1][0], to: sp[1][3], parts: [{ g: t[1].bark, m: wo(sp[1]) }, { g: t[1].leaf, m: leaf(Object.assign({ span: sp[1] }, q)) }] }, { from: sp[2][0], to: 1e9, parts: [{ g: t[2].leaf, m: sprite({ tone: t.tone, thin: t.thin, span: sp[2], grow: gone }) }] }];
-  const s = t[1]; f.shade = [{ g: s.leaf, m: leaf(q), depth: depth() }, { g: s.bark, m: wood(t.layer, t.still ? { still: 1 } : {}) }]; f.mapped = giant; return f; };
+  const s = t[1]; f.shade = [{ g: s.leaf, m: leaf(q), depth: depth(true,t.still) }, { g: s.bark, depth:depth(false,t.still), m: wood(t.layer, t.still ? { still: 1 } : {}) }]; f.mapped = giant; return f; };
 
 /* ---------- Undergrowth ---------- */
 const around = (n, f) => { for (let i = 0; i < n; i++) f(i, i / n); };

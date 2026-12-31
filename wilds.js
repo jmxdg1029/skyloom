@@ -50,7 +50,7 @@ const plan = () => {
     const veil = r() < .5 ? 'fall' : 'vine', edgeWall = (a, kind, more) => { const d = K.edge(a) - 15, [x, z] = polar(a, d); return bluff(x, z, Math.atan2(-Math.cos(a), -Math.sin(a)), kind, 9.5, 14, Object.assign({ y: Math.round(low + r(17, 7)) }, more)); }, cave = edgeWall(den, veil, { cave: 1 }); Object.assign(cave, { x: M.x, z: M.z, face: M.face, s: Math.sin(M.face), c: Math.cos(M.face) }); q.bluffs.push(cave);
     ['fall', 'vine', 'vine', veil, 'vine', 'fall', 'vine'].forEach(kind => { let b = null, bs = -1e9; for (let n = 0; n < 60; n++) { const a = r(TAU), [x, z] = polar(a, K.edge(a) - 15), s = room(x, z, 24, 6); if (s > bs) { bs = s; b = a; } if (s >= 0) break; } if (bs > -4) { const w = edgeWall(b, kind); q.bluffs.push(w); keep.push([w.x, w.z, 24]); } else bad -= .2; });
     q.bluffs.filter(b => b.kind === 'fall' && b !== main).forEach(b => { q.ponds.push(pool(b.x + b.s * 7.6, b.z + b.c * 7.6, 7, b.y - .15, .75, r)); });
-    for (let n = 0; n < 5; n++) { const o = find(() => polar(r(TAU), Math.sqrt(r()) * R * .85), 14, 4, 60); q.ponds.push(pool(o[0], o[1], r(8.5, 5), low + r(13, 5), .9, r)); }
+    for (let n = 0; n < 8; n++) { const o = find(() => polar(r(TAU), Math.sqrt(r()) * R * .85), 14, 4, 60); q.ponds.push(pool(o[0], o[1], r(8.5, 5), low + r(13, 5), .9, r)); }
     q.seed = r(1000); if (bad > bestS) { bestS = bad; best = q; }
   }
   const q = L = best; q.fit = bestS; q.R = R; q.F = F; q.inland = K.inland; q.view = [A, [q.ponds[1].x, q.ponds[1].z, low + .6]]; const r = FL.seeded(q.seed + 71), lake = q.ponds[1];
@@ -66,7 +66,7 @@ const plan = () => {
   const top = (() => { let b = [q.tor[0], q.tor[1], -1e9]; for (let y = -34; y <= 34; y += 4) for (let x = -34; x <= 34; x += 4) { const h = LAY.peek(E, q.tor[0] + x, q.tor[1] + y); if (h > b[2] && K.roadD(q.tor[0] + x, q.tor[1] + y) > 14 && K.inland(q.tor[0] + x, q.tor[1] + y) > 24) b = [q.tor[0] + x, q.tor[1] + y, h]; } return b; })();
   const got = (rad, w, soft) => { const p = seek(rad, w) || seek(rad * .7, {}, 900) || [q.tor[0] + 60, q.tor[1], 0]; keep.push([p[0], p[1], rad + 6]); pads.push([p[0], p[1], rad, p[2], soft]); return p; }; keep.push([top[0], top[1], 17]); q.oak = got(14, { up: 4, look: 1, near: [lake.x, lake.z] }, 9); q.high = got(12, { up: 7, near: q.tor }, 9);
   { const z = city ? Z1 - 16 : Z0 + 16, s = K.roadX(z + 1) - K.roadX(z - 1), e = r() < .5 ? 1 : -1, x = along(z) + e * 6.4; q.far = { x, z: z - e * s * 3.2 }; keep.push([x, q.far.z, 7]); pads.push([x, q.far.z, 3.4, LAY.peek(E, along(z), z), 5]); } // the second waystone, at the other end of the road
-  const all = window.SITES ? SITES.LIST(i) : STAND, list = all.filter(s => !s.road && s.kind !== 'sign' && !/bridge/.test(s.kind)), many = 15; q.sites = []; const used = {}, set = (s, p, face, more) => { q.sites.push(Object.assign({ kind: s.kind, x: p[0], z: p[1], y: p[2], face, seed: Math.floor(r(1e6)), r: s.r }, more)); used[s.kind] = (used[s.kind] || 0) + 1; }, faceTo = (x, z, X, Z) => Math.atan2(X - x, Z - z);
+  const all = window.SITES ? SITES.LIST(i) : STAND, list = all.filter(s => !s.road && s.kind !== 'sign' && !/bridge/.test(s.kind)), many = 20; q.sites = []; const used = {}, set = (s, p, face, more) => { q.sites.push(Object.assign({ kind: s.kind, x: p[0], z: p[1], y: p[2], face, seed: Math.floor(r(1e6)), r: s.r }, more)); used[s.kind] = (used[s.kind] || 0) + 1; }, faceTo = (x, z, X, Z) => Math.atan2(X - x, Z - z);
   if (list.length) { const l = list.filter(s => s.hill || fitOf(s.kind).up >= 9), s = l.length ? l[Math.floor(r(l.length)) % l.length] : list[0]; pads.push([top[0], top[1], Math.min(s.r, 12) + 1.5, top[2] - .8, 8]); set(s, [top[0], top[1], top[2] - .8], faceTo(top[0], top[1], A[0], A[1]), { tor: 1 });
     for (let n = 1; n < many; n++) { let s = null, bs = 1e9; list.forEach(o => { const v = ((used[o.kind] || 0) + r(.8)) / (o.weight || 1) * (o.big ? .6 : 1); if (v < bs) { bs = v; s = o; } }); const w = fitOf(s.kind);
       if (s.water || w.jetty) { let b = null, bs = -1e9; for (let k = 0; k < 40; k++) { const a = r(TAU), c = Math.cos(a), e = Math.sin(a); let d = lake.r * 1.4; while (shore(lake, lake.x + c * d, lake.z + e * d) < -.4) d -= .4; const x = lake.x + c * d, z = lake.z + e * d; let v = r(2) - Math.min(60, K.roadD(x, z)) * .04; keep.forEach(o => { if (o[2] === 6 && hyp(x - o[0], z - o[1]) < 16) v -= 20; if (o[2] > 6 && hyp(x - o[0], z - o[1]) < o[2] - 8 && hyp(o[0] - lake.x, o[1] - lake.z) > 1) v -= 9; }); if (v > bs) { bs = v; b = [x, z, lake.lv + .35, Math.atan2(-c, -e)]; } } set(s, b, b[3], { lv: lake.lv, water: 1 }); keep.push([b[0], b[1], s.r + 8]); used[s.kind] += 3; continue; }
@@ -105,16 +105,56 @@ const at = (x, z, raw) => { if (!L || (K.joined() && x * x + z * z < 30625)) ret
 /* ---------- Painting the ground, and the two pictures the grass reads: how high and what colour ---------- */
 const N2 = 1024; const hues = () => LOOKS[L.isle], PN = LAY.pn;
 const OLD = {}; const soil = shade => { OLD.a = OLD.a || new T.Color(); OLD.b = OLD.b || new T.Color(); // the first floor starts out in the colours of the city's meadow
-  const Q = hues(), col = Q.grass.map(FL.rgb), dirt = FL.rgb(Q.dirt), rock = FL.rgb(Q.rock), I = K.ISLES[L.isle], px = new Uint8Array(N2 * N2 * 4), ct = new Uint8Array(N2 * N2 * 4), { n, H, path, wet: wa, S, x0, z0 } = fld, city = K.joined(), k = L.isle === 2 ? .82 : .62, den = L.bluffs.find(b => b.cave), us = (n - 1) / N2, F = K.F, reach = K.R * .985 + 2, by = v => v < 0 ? 0 : v > 1 ? 255 : v * 255; fld.cover = fld.cover || new Uint8Array(n * n);
+  const Q = hues(), col = Q.grass.map(FL.rgb), dirt = FL.rgb(Q.dirt), rock = FL.rgb(Q.rock), I = K.ISLES[L.isle], px = new Uint8Array(N2 * N2 * 4), ct = new Uint8Array(N2 * N2 * 4), { n, H, path, wet: wa, S, x0, z0 } = fld, city = K.joined(), k = L.isle === 2 ? .82 : .62, den = L.bluffs.find(b => b.cave), us = (n - 1) / N2, F = K.F, reach = K.R + 2, by = v => v < 0 ? 0 : v > 1 ? 255 : v * 255; fld.cover = fld.cover || new Uint8Array(n * n);
   const near = (A, o, a, b) => (A[o] * (1 - a) + A[o + 1] * a) * (1 - b) + (A[o + n] * (1 - a) + A[o + n + 1] * a) * b, litter = fld.cover;
   for (let j = 0; j < N2; j++) for (let i = 0; i < N2; i++) { const u = (i + .5) * us, v = (j + .5) * us, x = x0 + u, z = z0 + v, fx = x - F.x, fz = z - F.z; if (fx * fx + fz * fz > reach * reach) continue; const o = j * N2 + i, iu = u | 0, iv = v | 0, a0 = u - iu, b0 = v - iv, q0 = Math.min(iv, n - 2) * n + Math.min(iu, n - 2); if (!fld.land[q0]) continue; const dl = (o & 1) && i ? soil.dl : (soil.dl = K.inland(x, z));
     const h = near(H, q0, a0, b0), sx = H[q0 + 1] - H[q0], sz = H[q0 + n] - H[q0], sl = Math.sqrt(sx * sx + sz * sz), a = PN(x * .035 + 60, z * .035) * .5 + .5, b = PN(x * .16, z * .16 + 40) * .5 + .5, t = smooth((a - .3) / .45), e = smooth((PN(x * .02, z * .02 + 90) * .5) / .3), w = b * .3 + .85;
     let r = lerp(lerp(col[0][0], col[1][0], t), col[2][0], e * .8) * w, g = lerp(lerp(col[0][1], col[1][1], t), col[2][1], e * .8) * w, l = lerp(lerp(col[0][2], col[1][2], t), col[2][2], e * .8) * w, d = 1; const hc = city ? Math.sqrt(x * x + z * z) : 999, p = near(path, q0, a0, b0) + (b - .5) * 1.1, camp = city ? 99 : Math.sqrt((x - K.CAMP.x) ** 2 + (z - K.CAMP.z) ** 2) + (b - .5) * 2, nc = city ? 1 - smooth((hc - 184) / 24) : 0;
     const way = Math.max(smooth((lerp(.15, 1.2, nc) - p) / 1.3), smooth((8.5 - camp) / 3)), q = near(wa, q0, a0, b0), wet = smooth((q + 1) / 1.6), mix = (c, m) => { r = lerp(r, c[0], m); g = lerp(g, c[1], m); l = lerp(l, c[2], m); }; if (nc > 0) { const c = OLD.a.set(I.ground).lerp(OLD.b.set(I.high), clamp(h / I.bump * 1.2) * .8).multiplyScalar(.72 / k * (.92 + b * .16)); mix([c.r, c.g, c.b], nc); }
-    const li = near(litter, q0, a0, b0) / 255; mix(dirt, way * .8); if (way < 1) mix([dirt[0] * .6, dirt[1] * .62, dirt[2] * .5], li * .45); d *= 1 - way * lerp(.92, 1, Math.max(nc, smooth((9 - camp) / 3))); d *= 1 - smooth((q + .55) / .6); mix([dirt[0] * .55, dirt[1] * .62, dirt[2] * .6], wet * .85); const st = smooth((sl - .78) / .4); mix(rock, st * .8); d *= (1 - st) * (1 - li * .75) * smooth((dl - .5) / 1); if (city) d *= smooth((hc - 170 - b * 6) / 11);
-    let s = 1 - shade[o] * .5, cave = 0; if (den) { const dx = x - den.x, dz = z - den.z; if (dx * dx + dz * dz < 400) { const [da, df] = local(den, x, z); if (df > -12 && df < 11 && Math.abs(da) < 4) { const m = smooth((lerp(2.5, 1.2, clamp(df / 9)) + (b - .5) * 1.3 - Math.abs(da)) / .8) * smooth((10 - df) / 5); if (q < 0) mix(dirt, m * .8); d *= 1 - m; cave = m; if (df < 0) d = 0; s *= lerp(.1, 1, smooth((df + 3.6) / 4)); } } }
+    const li = near(litter, q0, a0, b0) / 255; mix(dirt, way * .8); if (way < 1) mix([dirt[0] * .6, dirt[1] * .62, dirt[2] * .5], li * .45); d *= 1 - way; d *= 1 - smooth((q + .55) / .6); mix([dirt[0] * .55, dirt[1] * .62, dirt[2] * .6], wet * .85); const st = smooth((sl - .78) / .4); mix(rock, st * .8); d *= (1 - st) * (1 - li * .53) * smooth((dl - .5) / 1); if (city) d *= smooth((hc - 170 - b * 6) / 11);
+    let s = 1 - shade[o] * .54, cave = 0; if (den) { const dx = x - den.x, dz = z - den.z; if (dx * dx + dz * dz < 400) { const [da, df] = local(den, x, z); if (df > -12 && df < 11 && Math.abs(da) < 4) { const m = smooth((lerp(2.5, 1.2, clamp(df / 9)) + (b - .5) * 1.3 - Math.abs(da)) / .8) * smooth((10 - df) / 5); if (q < 0) mix(dirt, m * .8); d *= 1 - m; cave = m; if (df < 0) d = 0; s *= lerp(.1, 1, smooth((df + 3.6) / 4)); } } }
     const f = k * s, y = o * 4, dd = clamp(d); px[y] = Math.sqrt(clamp(r * f)) * 255; px[y + 1] = Math.sqrt(clamp(g * f)) * 255; px[y + 2] = Math.sqrt(clamp(l * f)) * 255; px[y + 3] = dd * 255; ct[y] = by(Math.max(way, cave)); ct[y + 1] = by(Math.max(li, shade[o] * .5)); ct[y + 2] = by(smooth((q + 2.2) / 2.4)); ct[y + 3] = dd * 255; }
+  // The moat banks are city meshes outside the island's planting mask.
+  // Paint into the same world-space texture so wind, light and all grass
+  // detail rings continue across the seam without an extra draw.
+  if(city){
+    const step=n*fld.g/N2;
+    for(let j=0;j<N2;j++){
+      const z=z0-fld.g*.5+(j+.5)*step;
+      if(z<108 || z>205)continue;
+      const center=along(z)*smooth((z-169)/15);
+      const width=z<146 ? 7.4 : 5.2-1.9*smooth((z-171)/20);
+      for(let i=0;i<N2;i++){
+        const x=x0-fld.g*.5+(i+.5)*step, radius=Math.hypot(x,z);
+        if(radius<135 || radius>204)continue;
+        const o=4*(j*N2+i), grain=PN(x*.17,z*.17+40);
+        const inside=radius<157;
+        const bank=inside ? smooth((radius-136)/2)*smooth((148.5-radius)/1.4)
+                          : smooth((radius-165.4)/1.35);
+        const verge=smooth((Math.abs(x-center)-width-.45+grain*.22)/1.05);
+        const density=bank*verge*(.94+.06*grain);
+        const blend=smooth((z-108)/12)*(1-smooth((radius-189)/15));
+        if(density>0){
+          const tint=smooth(.53+PN(x*.045,z*.045)*.8);
+          for(let k=0;k<3;k++){
+            const green=Math.sqrt(lerp(col[0][k],col[1][k],tint)*(.56+.07*grain)*(1-shade[j*N2+i]*.45));
+            px[o+k]=by(lerp(px[o+k]/255,green,blend*bank*verge));
+          }
+        }
+        px[o+3]=by(lerp(px[o+3]/255,density,blend));
+      }
+    }
+  }
   fld.C = px; { let c = 0; const m = [0, 0, 0]; for (let o = 0; o < px.length; o += 52) if (px[o + 3] > 200) { c++; for (let q = 0; q < 3; q++) m[q] += (px[o + q] / 255) ** 2; } fld.mid = m.map(v => v / Math.max(1, c)); } const hf = new Uint16Array(H.length); for (let i = 0; i < hf.length; i++) hf[i] = H[i] ? T.DataUtils.toHalfFloat(H[i]) : 0; const U = FL.U, old = [U.hm.value, U.cm.value, soil.ct], tx = (d, n, f, t, mip) => { const o = new T.DataTexture(d, n, n, f, t); o.magFilter = T.LinearFilter; o.minFilter = mip ? T.LinearMipmapLinearFilter : T.LinearFilter; o.generateMipmaps = !!mip; if (mip) o.anisotropy = 4; o.needsUpdate = true; return o; };
+  // Inside the terrain join, root the blades on the actual city surface.
+  if(city)for(let j=0;j<n && z0+j*fld.g<176;j++){
+    const z=z0+j*fld.g;
+    if(z<106)continue;
+    for(let i=0;i<n;i++){
+      const x=x0+i*fld.g;
+      if(x*x+z*z<30600)hf[j*n+i]=T.DataUtils.toHalfFloat(CITY.height(x,z));
+    }
+  }
   // the height picture's first and last points sit on its border, so its texels are half a step in
   const { g } = fld; U.hm.value = tx(hf, n, T.RedFormat, T.HalfFloatType); U.cm.value = tx(px, N2, T.RGBAFormat, T.UnsignedByteType, true); fld.control = soil.ct = tx(ct, N2, T.RGBAFormat, T.UnsignedByteType, true); U.field.value.set(x0 - g / 2, z0 - g / 2, 1 / (n * g), 0); old.forEach(o => o && o.image && o.image.width > 1 && o.dispose()); U.tipC.value.set(hues().tip).multiplyScalar(L.isle === 2 ? .72 : .75);
 };
@@ -129,7 +169,22 @@ const groundMat = () => { // what the ground is made of, until SURF.ground takes
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gS.n, 0.)).xyz);').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gS.ao; reflectedLight.directDiffuse *= mix(1., gS.ao, .35);'); }; m.customProgramCacheKey = () => 'soil' + L.isle; return m; };
 const land = sinkAt => {
   const { n, g, x0, z0, H, S } = fld, F = K.F, hs = new Float32Array(H), nm = new Uint8Array(n * n * 4), city = K.joined(); if (city) for (let j = 0; j < Math.min(n, 230 - z0); j++) for (let i = 0; i < n; i++) hs[j * n + i] -= sinkAt(x0 + i, z0 + j);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * n + i, a = i ? o - 1 : o, b = i < n - 1 ? o + 1 : o, c = j ? o - n : o, d = j < n - 1 ? o + n : o, E = fld.land, sx = E[a] && E[b] ? (H[a] - H[b]) / 2 : 0, sz = E[c] && E[d] ? (H[c] - H[d]) / 2 : 0, l = 127 / Math.sqrt(sx * sx + sz * sz + 1); nm[o * 4] = 127.5 + sx * l; nm[o * 4 + 1] = 127.5 + sz * l; nm[o * 4 + 2] = fld.rock[o]; nm[o * 4 + 3] = 255; }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * n + i, a = i ? o - 1 : o, b = i < n - 1 ? o + 1 : o, c = j ? o - n : o, d = j < n - 1 ? o + n : o, E = fld.land, sx = E[a] && E[b] ? (H[a] - H[b]) / 2 : 0, sz = E[c] && E[d] ? (H[c] - H[d]) / 2 : 0, l = 127 / Math.sqrt(sx * sx + sz * sz + 1); nm[o * 4] = 127.5 + sx * l; nm[o * 4 + 1] = 127.5 + sz * l; nm[o * 4 + 2] = fld.rock[o]; nm[o * 4 + 3] = 128; }
+// A signed mask lets the landscape pick up blossom and maple litter with
+  // no extra material, texture allocation or per-tree draw calls.
+  for (const [x,,z,s,k] of L.specials) {
+    const radius = (k==='sakura'?6.4:5.2)*s;
+    const cx=x-x0+.65, cz=z-z0+.42;
+    for(let j=Math.max(0,Math.floor(cz-radius));j<=Math.min(n-1,cz+radius);j++)
+      for(let i=Math.max(0,Math.floor(cx-radius));i<=Math.min(n-1,cx+radius);i++){
+        const d2=((i-cx)**2+(j-cz)**2)/(radius*radius);
+        if(d2>=1)continue;
+        const idx=(j*n+i)*4+3;
+        const w=127*smooth(1-d2)*(.76+.24*PN(i*.46,j*.46));
+        if(w>Math.abs(nm[idx]-128))nm[idx]=128+(k==='sakura'?w:-w);
+      }
+  }
+
   if (net) { net.ht.dispose(); net.nt.dispose(); net.m.dispose(); } const ht = new T.DataTexture(hs, n, n, T.RedFormat, T.FloatType); ht.minFilter = ht.magFilter = T.NearestFilter; ht.needsUpdate = true; const nt = fld.normals = new T.DataTexture(nm, n, n, T.RGBAFormat, T.UnsignedByteType); nt.minFilter = T.LinearMipmapLinearFilter; nt.magFilter = T.LinearFilter; nt.generateMipmaps = true; nt.anisotropy = 4; nt.needsUpdate = true;
   const m = groundMat(), was = m.onBeforeCompile, key0 = m.customProgramCacheKey.bind(m), base = key0(), un = { ldH: { value: ht }, ldN: { value: nt }, ldC: { value: FL.U.cm.value }, ldF: { value: new T.Vector4(x0, z0, n, S) }, ldE: { value: new T.Vector4(F.x, F.z, K.R, L.isle) }, ldEye: { value: new T.Vector3() } };
   m.onBeforeCompile = (sh, R) => { was.call(m, sh, R); Object.assign(sh.uniforms, un); sh.vertexShader = `attribute vec4 node; uniform highp sampler2D ldH; uniform vec4 ldF, ldE; uniform vec3 ldEye; varying vec2 vLd; vec2 ldP;
@@ -139,8 +194,23 @@ const land = sinkAt => {
       .replace('#include <color_vertex>', '').replace('#include <beginnormal_vertex>', 'vec3 objectNormal; { float e = 1.; objectNormal = normalize(vec3(ldY(ldP - vec2(e, 0.)) - ldY(ldP + vec2(e, 0.)), 2. * e, ldY(ldP - vec2(0., e)) - ldY(ldP + vec2(0., e)))); }').replace('#include <begin_vertex>', 'vec3 transformed = vec3(ldP.x, ldY(ldP), ldP.y);');
     sh.fragmentShader = `uniform sampler2D ldN, ldC; varying vec2 vLd; vec3 ldNormal(){ vec2 q = texture2D(ldN, vLd).xy * 2.00787 - 1.; return normalize(vec3(q.x, sqrt(max(1. - dot(q, q), .02)), q.y)); }\n` + sh.fragmentShader
       .replace('#include <color_pars_fragment>', 'vec3 vColor;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nvColor = texture2D(ldC, vLd).rgb; vColor *= vColor;').split('normalize(vSn)').join('ldNormal()').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(ldNormal(), 0.)).xyz); vec3 geometryNormal = normal;'); };
+  const prepare = m.onBeforeCompile;
+  m.onBeforeCompile = (sh,renderer) => {
+    prepare(sh,renderer);
+    sh.fragmentShader = sh.fragmentShader.replace('G.n = normalize(mix(G.n,wn,.28*meadow));',`
+      G.n = normalize(mix(G.n,wn,.28*meadow));
+      // Signed canopy cover in the unused channel of the normal map.
+      float drift=texture2D(ldN,vLd).a*2.-1.;
+      float fleck=smoothstep(.44,.82,n2.g*.6+G.h*.4);
+      vec3 fall=mix(vec3(.67,.22,.022),vec3(.88,.33,.46),step(0.,drift));
+      G.col=mix(G.col,fall*(.47+.51*fleck),abs(drift)*rest*(1.-cl)*(.24+.60*fleck));
+      float belt=sin(p.x*.055+sin(p.y*.12)*.86+p.y*.074)+.57*sin(p.x*.18-p.y*.112)+.21*sin(p.y*.57+p.x*.31);
+      float silk=meadow*smoothstep(43.,139.,dist)*smoothstep(-.48,.69,belt)*smoothstep(.57,.96,c.a);
+      G.col=mix(G.col,vec3(.55,.55,.45)*col0,silk*(.16+.26*n2.a));
+    `);
+  };
   m.customProgramCacheKey = () => 'land|' + base; const p = [], ix = []; for (let j = 0; j <= NET; j++) for (let i = 0; i <= NET; i++) { p.push(i, 0, j); if (i && j) { const o = j * (NET + 1) + i, a = o - NET - 2, b = o - NET - 1, c = o - 1; (i + j) % 2 ? ix.push(a, c, b, b, c, o) : ix.push(a, c, o, a, o, b); } }
-  const q = new T.InstancedBufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new T.Float32BufferAttribute(new Float32Array(p.length), 3)); q.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(p.length).fill(1), 3)); q.setIndex(ix); const at = new T.InstancedBufferAttribute(new Float32Array(4 * 700), 4); at.setUsage(T.DynamicDrawUsage); q.setAttribute('node', at); q.instanceCount = 0; const o = new T.Mesh(q, m); o.frustumCulled = false; o.receiveShadow = true; root.add(o);
+  const q = new T.InstancedBufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new T.Float32BufferAttribute(new Float32Array(p.length), 3)); q.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(p.length).fill(1), 3)); q.setIndex(ix); const at = new T.InstancedBufferAttribute(new Float32Array(4 * 700), 4); at.setUsage(T.DynamicDrawUsage); q.setAttribute('node', at); q.instanceCount = 0; const o = new T.Mesh(q, m); o.frustumCulled = false; o.receiveShadow = true; o.renderOrder = 2; root.add(o);
   // how high and low each square reaches, so that hidden ones can be left out
   const box = []; for (let l = 0; l < 4; l++) { const w = NET << l, c = Math.ceil(S / w), a = []; for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { let lo = 1e9, hi = -1e9; if (!l) { for (let z = j * w; z <= Math.min(n - 1, j * w + w); z += 2) for (let x = i * w; x <= Math.min(n - 1, i * w + w); x += 2) { const k = z * n + x; if (!fld.land[k]) continue; const y = H[k]; if (y < lo) lo = y; if (y > hi) hi = y; } } else { const [cc, b] = box[l - 1]; for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const X = i * 2 + x, Y = j * 2 + y; if (X < cc && Y < cc) { const v = b[Y * cc + X]; if (v) { lo = Math.min(lo, v[0]); hi = Math.max(hi, v[1]); } } } } a.push(lo > hi ? 0 : [lo - 1.5, hi + 1.5]); } box.push([c, a]); }
   net = { o, m, ht, nt, at, q, box, eye: un.ldEye }; return m;
@@ -163,7 +233,7 @@ const solid = (x, z, r, top = 1e9) => { const n = Math.ceil((r + 1.4) / 6), i = 
 const NONE = [], near = (x, z) => grid.get(Math.floor(x / 6) * 4096 + Math.floor(z / 6)) || NONE;
 /* Where what grows. wood: how dense the trees stand, from 0 to 1, on the wide grid. Woods have an edge and clearings, meadows stay open, trees thin out high up and on steep ground, and the first look from where you arrive is kept free.
    heath: stony ground with low bushes. Both also drive bushes, flowers, stones and the litter under the trees */
-const COVER = [{ thr: .02, tree: 25, size: 118 }, { thr: .03, tree: 40, size: 104 }, { thr: .05, tree: 17, size: 112 }, { thr: 0, tree: 30, size: 96 }];
+const COVER = [{ thr: -.018, tree: 29, size: 118 }, { thr: -.012, tree: 42, size: 104 }, { thr: .024, tree: 21, size: 112 }, { thr: -.032, tree: 33, size: 96 }];
 const cover = () => {
   const N = LAY.N, G = LAY.G, E = L.E, C = COVER[L.isle], r = FL.seeded(L.seed + 5), a = r(80), b = r(80), wood = new Float32Array(N * N), heath = new Float32Array(N * N), [V, W] = L.view, vx = W[0] - V[0], vz = W[1] - V[1], vl = hyp(vx, vz), lake = L.ponds[1], city = K.joined(), H = E.H, big = L.sites.filter(s => !s.small), tor = L.tor;
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const x = E.x0 + i * G, z = E.z0 + j * G; if (K.inland(x, z) < 2) continue; const o = j * N + i, h = H[o], sx = (H[o + 1] - H[o - 1]) / 2 / G, sz = (H[o + N] - H[o - N]) / 2 / G, sl = Math.sqrt(sx * sx + sz * sz), wx = x + PN(x / 60 + a, z / 60) * 22, wz = z + PN(x / 60 + a + 30, z / 60) * 22, n = LAY.fbm(wx / C.size + a, wz / C.size + b, 3) + .14 * smooth(sl / .45) - .05;
@@ -182,17 +252,54 @@ const plant = pal => {
   const dark = (x, z, rad, k) => { const s = N2 / fld.S, u = (x - fld.x0) * s, v = (z - fld.z0) * s, q = rad * s, m = Math.ceil(q); for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const a = Math.floor(u + i), b = Math.floor(v + j), d = hyp(i, j) / q; if (d < 1 && a >= 0 && b >= 0 && a < N2 && b < N2) { const o = b * N2 + a; shade[o] = Math.min(1, shade[o] + (1 - d * d) * k); } } };
   const clearing = (x, z, pad) => { if (K.inland(x, z) < 2.5 + pad * .5 || trailD(x, z) < 3.2 + pad || hyp(x - K.CAMP.x, z - K.CAMP.z) < 14.5 + pad || hyp(x - pal[0], z - pal[1]) < 4.5 + pad || hyp(x - W.x, z - W.z) < 3 + pad || hyp(x - L.far.x, z - L.far.z) < 3.4 + pad || (city && (hyp(x, z) < 200 + pad || (z < 226 && Math.abs(x - 12) < 26)))) return false; const l = local(den, x, z); if (Math.abs(l[0]) < 4 && l[1] > 0 && l[1] < 22) return false; for (const b of falls) { const [a, f] = local(b, x, z); if (f > 0 && f < 17 && Math.abs(a) < 4 + pad) return false; } return true; };
   const free = (x, z, pad) => { for (const s of L.sites) { const d = (s.small ? s.r * .85 : s.r + .5) + pad; if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < d * d) return false; } return true; };
-  const G = 5.4, leafC = (a, k) => a[Math.floor(r(a.length)) % a.length], tint = (h, a = .03) => { const c = new T.Color(h); c.offsetHSL(r(.012, -.012), 0, r(a, -a)); return c.getHex(); };
-  const tree = (k, x, z, s, young) => { const y = H(x, z), pine = /spruce|fir|pine/.test(k); (trees[k] = trees[k] || []).push([x, y - .12, z, s, s * r(1.1, .92), s, r(.03, -.03), r(TAU), r(.03, -.03), tint(leafC(young ? Q.gold : pine ? Q.pine : Q.leaf))]); solid(x, z, young ? .25 : pine ? .42 * s : .52 * s); small.push([x, z]); dark(x, z, (young ? 1.6 : pine ? 3 : 4.3) * s, .62); return y; };
+  const G = 5.15, leafC = (a, k) => a[Math.floor(r(a.length)) % a.length], tint = (h, a = .03) => { const c = new T.Color(h); c.offsetHSL(r(.012, -.012), 0, r(a, -a)); return c.getHex(); };
+// Keep each stand in one colour family. Fernreach opens onto blossoms on
+  // the east bank and amber woods to the west, with evergreen breaks between.
+  const specials = L.specials = [], groveColors = {
+    sakura: [0xffadbf,0xf38eb0,0xffc2cc,0xf67fa5],
+    amber: [0xffb01e,0xf3920e,0xffbf39,0xf57c11]
+  };
+  const species = (x,z,b) => {
+    const q = PN(x/102+17,z/90+2) + .22*PN(x/27,z/31);
+    if (L.isle===2 || b<.1) return null;
+    if (L.isle===1) return q>-.16 ? 'amber' : null;
+    if (L.isle===3) return q<.23 ? 'sakura' : null;
+    if (z<305 && Math.abs(x-along(z))<52) return x>along(z) ? 'sakura':'amber';
+    return q>.30 ? 'amber' : q<-.32 ? 'sakura' : null;
+  };
+
+  const tree = (k, x, z, s, young) => {
+    const y = H(x,z), pine = /spruce|fir|pine/.test(k);
+    // Change crown aspect without changing trunk radius, collisions or placement seeds.
+    const stretch = groveColors[k] ? 1 + .15*Math.sin(x*3.9+z*.73) : 1;
+    (trees[k] = trees[k] || []).push([x, y - .12, z, s, s * stretch * r(1.1, .92), s, r(.03, -.03), r(TAU), r(.03, -.03), tint(leafC(groveColors[k] || (young ? Q.gold : pine ? Q.pine : Q.leaf)))]); solid(x, z, young ? .25 : pine ? .42 * s : .52 * s); small.push([x, z]); if (groveColors[k]) specials.push([x,y,z,s,k,stretch]); dark(x, z, (young ? 1.6 : pine ? 3 : 4.3) * s, .57); dark(x,z,1.35*s,.42); return y; };
   for (let gz = -R; gz < R; gz += G) for (let gx = -R; gx < R; gx += G) {
     const x = F.x + gx + G * r(.82, .18), z = F.z + gz + G * r(.82, .18), a = r(), b = r(), s = r(1.26, .8), f = woodAt(x, z); if (K.inland(x, z) < 4) continue; const ht = heathAt(x, z), edge = f > .04 && f < .5, lone = f < .04 && a < .022; if (a > f * .86 && !lone && !(edge && a < f + .12)) continue; if (!clearing(x, z, 1.4) || !open(x, z, 1.6)) continue; if (lone && (ht > .5 || steepAt(x, z) > .5)) continue;
-    const mixd = PN(x / 74 + 20, z / 74 + 33) * .5 + .5; let k = Q.kinds[Math.floor((mixd * 1.6 + b * .55) * Q.kinds.length) % Q.kinds.length]; const young = !lone && r() < (edge ? .34 : .09); if (young) k = 'poplar'; const S = lone ? s * 1.12 : edge ? s * .86 : s, y = tree(k, x, z, S, young);
+    const mixd = PN(x / 74 + 20, z / 74 + 33) * .5 + .5; let k = Q.kinds[Math.floor((mixd * 1.6 + b * .55) * Q.kinds.length) % Q.kinds.length]; const young = !lone && r() < (edge ? .34 : .09); if (young) k = 'poplar'; else if (FL.green) k = species(x,z,b) || k; const S = lone ? s * 1.12 : edge ? s * .86 : s, y = tree(k, x, z, S, young);
     if (f > .3 && r() < .8) { const n = 1 + Math.floor(r(2.6)); for (let i = 0; i < n; i++) { const q = r(TAU), d = r(3, .95), X = x + Math.cos(q) * d, Z = z + Math.sin(q) * d, e = r(1.25, .7); if (trailD(X, Z) > 2.4 && wetAt(X, Z)[0] < -.3) ferns.push([X, H(X, Z) - .04, Z, e, e, e, 0, r(TAU), 0, leafC(Q.fern)]); } } if (r() < .2) { const q = r(TAU), X = x + Math.cos(q) * .85 * S, Z = z + Math.sin(q) * .85 * S; caps.push([X, H(X, Z), Z, 1, 1, 1, 0, q, 0, leafC(L.isle === 3 ? [0x8ff0ff, 0xd8a0ff] : L.isle === 2 ? [0xbfe0ff, 0xffffff] : [0xd8452f, 0xe8b070, 0xc98a5a])]); } if (f > .6 && r() < .09 && beam.length < 110) beam.push([x + 2, y, z + 2, r(2.6, 1.2)]);
   }
+// Irregular stands frame the approach. Use the ordinary clearance and
+  // collision tests so the bridge, trails and quest interactions stay free.
+  if (FL.green && L.isle!==2) {
+    const rng=FL.seeded(L.seed+813);
+    for (let j=0;j<25;j++) for (const side of [-1,1]) {
+      const z=(city?231:207)+(city?1:-1)*(j*8.3+rng(3,-3));
+      const x=along(z)+side*rng(13,7);
+      if (rng()<.21 || !clearing(x,z,1.6) || !open(x,z,2) || steepAt(x,z)>.62 ||
+          near(x,z).some(t=>hyp(t[0]-x,t[1]-z)<5.4)) continue;
+      const kind=L.isle===3?'sakura':L.isle===1?'amber':species(x,z,.6);
+      if(kind) tree(kind,x,z,rng(1.12,.78),false);
+    }
+  }
+
+  // Budget light shafts across the whole island, including the approach.
+  const shafts = FL.seeded(L.seed+419);
+  for (const [x,y,z,s] of specials) if (shafts()<.055)
+    beam.push([x+3*s,y,z+1.8*s,shafts(1.65,.72)]);
   const scatter = (n, f) => { for (let i = 0; i < n; i++) { const a = r(TAU), d = Math.sqrt(r()) * R, x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d; if (K.inland(x, z) > 1.5 && !(city && hyp(x, z) < 192)) f(x, z, i); } }, dry = (x, z, w) => wetAt(x, z)[0] < -w;
   const bush = (x, z, s) => { shrubs.push([x, H(x, z) - .08, z, s, s * r(1, .75), s, 0, r(TAU), 0, leafC(Q.shrub)]); dark(x, z, 1.4 * s, .5); }, stone = (x, z, s, sink = .12) => { rocks[Math.floor(r(3)) % 3].push([x, H(x, z) + s * sink, z, s * r(1.25, .9), s * r(.95, .65), s, r(.3, -.3), r(TAU), 0, 0xffffff]); if (s > .6) { solid(x, z, s * .92, H(x, z) + s * .8); dark(x, z, s * 1.7, .5); } };
   // bushes line the woods and gather on the heath, always in groups
-  scatter(1500, (x, z) => { const f = woodAt(x, z), h = heathAt(x, z), e = f > .02 && f < .55 ? .8 : f >= .55 ? .16 : .02 + h * .5; if (r() > e || !clearing(x, z, -.4) || !dry(x, z, 1)) return; const n = 1 + Math.floor(r(3.4)); for (let k = 0; k < n; k++) { const X = x + (k ? r(2.6, -2.6) : 0), Z = z + (k ? r(2.6, -2.6) : 0); if (clearing(X, Z, -.4) && dry(X, Z, 1) && free(X, Z, .3) && steepAt(X, Z) < .9) bush(X, Z, r(1, .5)); } });
+  scatter(2400, (x, z) => { const f = woodAt(x, z), h = heathAt(x, z), e = f > .02 && f < .55 ? .8 : f >= .55 ? .16 : .02 + h * .5; if (r() > e || !clearing(x, z, -.4) || !dry(x, z, 1)) return; const n = 1 + Math.floor(r(3.4)); for (let k = 0; k < n; k++) { const X = x + (k ? r(2.6, -2.6) : 0), Z = z + (k ? r(2.6, -2.6) : 0); if (clearing(X, Z, -.4) && dry(X, Z, 1) && free(X, Z, .3) && steepAt(X, Z) < .9) bush(X, Z, r(1, .5)); } });
   // flowers in drifts on the open meadow
   const flower = (x, z) => { const c = Q.bloom[Math.floor((PN(x * .03, z * .03 + 200) * .5 + .5) * 1.6 * Q.bloom.length) % Q.bloom.length], n = 1 + Math.floor(r(4)); for (let k = 0; k < n; k++) { const X = x + r(1.6, -1.6), Z = z + r(1.6, -1.6), s = r(.34, .2); if (trailD(X, Z) > 2.2 && free(X, Z, 0)) blooms.push([X, H(X, Z) + .02, Z, s, s * r(1.35, .9), s, 0, r(TAU), 0, c]); } };
   scatter(3300, (x, z) => { if (woodAt(x, z) > .35 || PN(x * .045 + 11, z * .045 + 80) < .12 || !clearing(x, z, -1.2) || !dry(x, z, .6) || steepAt(x, z) > .6) return; flower(x, z); });
@@ -207,7 +314,25 @@ const plant = pal => {
   L.streams.forEach(s => s.p.forEach((o, i) => { [-1, 1].forEach(side => { if (r() > .5) return; const q = s.p[Math.min(s.p.length - 1, i + 1)], p = s.p[Math.max(0, i - 1)], l = hyp(q[0] - p[0], q[1] - p[1]) || 1, d = o[3] + r(.7, -.5), x = o[0] - (q[1] - p[1]) / l * d * side, z = o[1] + (q[0] - p[0]) / l * d * side; if (L.ponds.some(w => shore(w, x, z) > -.5) || bridgeTop(x, z) > -9 || K.inland(x, z) < 1) return; if (r() < .6) { const e = r(.72, .22); rocks[i % 3].push([x, H(x, z) + e * .15, z, e * 1.15, e * .8, e, 0, r(TAU), 0, 0xffffff]); } else { const e = r(.9, .5); reeds.push([x, H(x, z) - .05, z, e, e, e, 0, r(TAU), 0, leafC(Q.fern)]); } }); }));
   // where a trail wades through a stream there are flat stones to step on
   L.paths.forEach(({ p, main }) => { for (let k = 0; k < p.length; k++) { const q = wetAt(p[k][0], p[k][1]); if (q[0] < -.6 || bridgeTop(p[k][0], p[k][1]) > -9) continue; for (let e = 0; e < 2; e++) { const x = p[k][0] + r(.3, -.3) + (e ? (p[Math.min(p.length - 1, k + 1)][0] - p[k][0]) / 2 : 0), z = p[k][1] + r(.3, -.3) + (e ? (p[Math.min(p.length - 1, k + 1)][1] - p[k][1]) / 2 : 0), s = r(.72, .52); slabs.push([x, Math.max(H(x, z), q[1] - .06), z, s * r(1.15, .9), .5, s, 0, r(TAU), 0, 0xffffff]); } } });
-  FL.mats.maple; Object.entries(trees).forEach(([k, l]) => crowd(formsOf(k, Q), 460, l, 14, 24)); trees.n = small.length;
+  // Regeneration around mature trees. Run after the other scatter passes
+  // so a saved seed keeps its original clearings, rocks and landmark views.
+  const sapling = FL.seeded(L.seed+2441), parents=small.length;
+  for(let i=0;i<parents;i++){
+    const [px,pz]=small[i];
+    if(sapling()>.67)continue;
+    for(let j=0;j<2;j++){
+      const a=sapling(TAU), d=sapling(10,4);
+      const x=px+Math.cos(a)*d, z=pz+Math.sin(a)*d;
+      const f=woodAt(x,z);
+      if(f<.075 || !clearing(x,z,1.6) || !open(x,z,1.8) || steepAt(x,z)>.68 ||
+         near(x,z).some(t=>hyp(t[0]-x,t[1]-z)<3.15+t[2]))continue;
+      const young=sapling()<.26;
+      const k=young?'poplar':(FL.green && species(x,z,sapling())) || Q.kinds[Math.floor(sapling(Q.kinds.length))];
+      tree(k,x,z,sapling(1.03,.69),young);
+      break;
+    }
+  }
+  FL.mats.maple; Object.entries(trees).forEach(([k, l]) => crowd(formsOf(k, Q), 460, l, 14, 22)); trees.n = small.length;
   const lm = (id, tex, o = {}) => FL.leafy(id, Object.assign({ tex }, o)), one = (g, m, o = {}) => [{ from: 0, to: 1e9, parts: [Object.assign({ g, m }, o)] }]; const st = (k, i) => geo('rock' + i, () => FL.rock(3 + i * 7));
   if (window.ROCKS && ROCKS.ok) { rocks.forEach((l, i) => crowd(stones([0, 1, 2].map(s => [ROCKS.stones('rock', i, s), [15, 55][s]]), 190), 190, l, 1.4)); rocks.length = 0; crowd(stones([[ROCKS.stones('slab'), 14], [ROCKS.stones('slab', 0, 1), 84]], 84), 84, slabs, 1); slabs.length = 0; }
   { const den = L.bluffs.find(b => b.cave); [ferns, shrubs, blooms, caps, reeds].forEach(l => { for (let i = l.length; i--;) { const [a, f] = local(den, l[i][0], l[i][2]); if (Math.abs(a) < 3 && f > -10 && f < 8) l.splice(i, 1); } }); } crowd(one(geo('fern', FL.SMALL.fern), lm('fern', 'fern', { grow: 82 })), 82, ferns, 1); crowd(one(geo('shrub', FL.SMALL.shrub), lm('shrubL', 'leaf', { grow: 135 })), 135, shrubs, 1); crowd(one(geo('bloom', FL.SMALL.bloom), lm('bloomL', 'bloom', { airy: '.3', grow: 95 })), 95, blooms, 1, 14); crowd(one(geo('reed', FL.SMALL.reed), FL.leafy('reedL', { solid: 1, grow: 110 })), 110, reeds, 1.6); crowd(one(geo('cap', FL.SMALL.cap), FL.leafy('capL', { solid: 1, stiff: 1, grow: 58 })), 58, caps, .6); crowd(one(geo('lily', FL.SMALL.lily), FL.leafy('lilyL', { solid: 1, stiff: 1, grow: 125 })), 125, lilies, 1);
@@ -315,8 +440,9 @@ const sights = S => L && L.isle === S.isle ? L.sites.filter(s => !s.small && (S.
 let siteT = 0; const discover = (dt, P) => { if ((siteT -= dt) > 0) return; siteT = .5; const S = K.S; if (!Array.isArray(S.seen)) S.seen = []; for (const s of L.sites) { if (s.small || hyp(P.x - s.x, P.z - s.z) > s.r + 9 || !K.calm()) continue; const id = idOf(s); if (S.seen.includes(id)) continue; S.seen.push(id); if (S.seen.length > 400) S.seen.shift(); K.store(); K.banner(nameOf(s), 'You found a place. It is on your map now', 2.6); break; } };
 
 /* ---------- Places people built ---------- */
-const places = () => { L.built = []; if (!window.SITES || SITES.ready === false) return; L.sites.forEach(s => { const c = Math.cos(s.face), n = Math.sin(s.face), out = (x, z) => [s.x + x * c + z * n, s.z - x * n + z * c]; let b = null; try { b = SITES.build(s.kind, { isle: L.isle, seed: s.seed, low: K.lite, level: s.lv, height: (x, z) => { const q = out(x, z); return sample(q[0], q[1]) || 0; } }); } catch (e) { console.warn('place', s.kind, e.message); } if (!b) return;
-    b.group.position.set(s.x, 0, s.z); b.group.rotation.y = s.face; root.add(b.group); (b.solids || []).forEach(([x, z, r, top]) => { const q = out(x, z); solid(q[0], q[1], r, top); }); (b.decks || []).forEach(d => { const [x, z] = out(d.x, d.z); decks.push({ h: .5, dip: 0, x, y: d.y, z, x0: x, y0: d.y, z0: z, r: d.r, h: d.h || .5, block: d.block }); }); L.built.push(s); }); };
+const roadside = [];
+const places = () => { roadside.length = 0; L.built = []; if (!window.SITES || SITES.ready === false) return; L.sites.forEach(s => { const c = Math.cos(s.face), n = Math.sin(s.face), out = (x, z) => [s.x + x * c + z * n, s.z - x * n + z * c]; let b = null; try { b = SITES.build(s.kind, { isle: L.isle, seed: s.seed, low: K.lite, level: s.lv, height: (x, z) => { const q = out(x, z); return sample(q[0], q[1]) || 0; } }); } catch (e) { console.warn('place', s.kind, e.message); } if (!b) return;
+    b.group.position.set(s.x, 0, s.z); b.group.rotation.y = s.face; root.add(b.group); if(s.small)roadside.push(b.group); (b.solids || []).forEach(([x, z, r, top]) => { const q = out(x, z); solid(q[0], q[1], r, top); }); (b.decks || []).forEach(d => { const [x, z] = out(d.x, d.z); decks.push({ h: .5, dip: 0, x, y: d.y, z, x0: x, y0: d.y, z0: z, r: d.r, h: d.h || .5, block: d.block }); }); L.built.push(s); }); };
 
 /* ---------- The town's own trees, hedges and flower beds ---------- */
 const townPlants = () => { const t = K.joined() && K.townGreen && K.townGreen(); if (!t || !FL.green) return; const Q = hues(), r = FL.seeded(5), by = {}, kinds = ['oak0', 'oak1', 'maple', 'birch', 'oak2'], add = (k, e) => (by[k] = by[k] || []).push(e), leaf = l => new T.Color(l[Math.floor(r(l.length)) % l.length]).offsetHSL(0, 0, r(.03, -.03)).getHex();
@@ -334,7 +460,7 @@ const build = ({ pal, sink }) => {
   trialsUp(); places(); const { shade, beam } = plant(pal); soil(shade); land(sink); waters(); const { mist, glow } = walls(); bridge();
   const giant = geo('giantT', FL.TREES.giant); formsOf.giant = giant; crowd(formsOf('giant', Q), 500, [L.giant], 40); crowd(formsOf('poplar', Q), 300, [L.isletTree, L.skyTree], 8); crowd([{ from: 0, to: 1e9, parts: [{ g: geo('bloom', FL.SMALL.bloom), m: FL.leafy('bloomL', { tex: 'bloom', airy: '.3' }) }] }], 90, isles3.slice(), 1);
   { const moss = rockM.userData.moss.value; Object.entries(kin).forEach(([k, m]) => { m.color.set(k[0] === 'b' ? Q.bark : Q.rock); if (k[0] === 'r') m.userData.moss.value.copy(moss); }); }
-  townPlants(); animals(); flyers(); drift(mist, glow, beam); FL.grass(root); { const first = FL.blades[0].o; first.onBeforeRender = () => FL.shade(K.sun); first.renderOrder = -2; } frame(true);
+  FL.driftLeaves(crowd,L.specials,L.seed); townPlants(); animals(); flyers(); drift(mist, glow, beam); FL.grass(root); { const first = FL.blades[0].o; first.onBeforeRender = () => FL.shade(K.sun); first.renderOrder = -2; } frame(true);
 };
 
 /* ---------- Your feet ---------- */
@@ -378,16 +504,30 @@ const hear = dt => { const A = K.audio(); if (!A.ac) return; if (!snd) { const a
 
 /* ---------- Drawing ---------- */
 const fr = {}, seen = {}; let force = true, allOn = false;
-const see = (v, all = false) => { shown = v; allOn = all; if (!root) return; root.visible = v; force = true; FL.U.whole.value = all ? 1 : 0; if (v && all) { crowds.forEach(c => c.draw(K.P, () => true, 1, true)); FL.blades.forEach(b => { b.o.visible = false; }); [L.beams, L.sparks].forEach(o => { if (o) o.visible = false; }); } };
+const see = (v, all = false) => { // The game polls visibility every 200ms. Reuse the lists until something changes.
+  const changed = shown!==v || allOn!==all;
+  shown = v; allOn = all; if (!root) return; root.visible = v;
+  if (changed || all) force = true; FL.U.whole.value = all ? 1 : 0; if (v && all) { for(const item of roadside)item.visible=true; crowds.forEach(c => c.draw(K.P, () => true, 1, true)); FL.blades.forEach(b => { b.o.visible = false; }); [L.beams, L.sparks].forEach(o => { if (o) o.visible = false; }); } };
 const frame = (now = false) => { // picks what to draw: called once per picture, after the camera has moved
   if (!root || !shown || (allOn && !now)) { if (!allOn) return; } const cam = K.cam, e = cam.position, f = K.scene.fog; FL.light(K.sun, K.hemi, f, K.sunDir, e); WATER.frame(K.sky, K.P, P0.water); if (window.ROCKS) ROCKS.cull(e); const air = window.ATMOS && ATMOS.on ? ATMOS.tier : 'high', aim = K.lite ? .62 : air === 'low' ? .78 : air === 'medium' ? .9 : 1, N = FL.U.near, H = FL.U.thick; if (Math.abs(N.value - aim) > .001) { N.value += clamp(aim - N.value, -.002, .002); H.value += clamp((K.lite ? .6 : 1) - H.value, -.004, .004); force = true; } const foe = FL.U.foe.value; foe.set(K.P.x, K.P.z, aloft() || K.P.jump ? 0 : 1); FL.puffs().uniforms.px.value = K.px() / Math.tan(cam.fov * Math.PI / 360) * .5; if (L.sparks) L.sparks.visible = true;
-  cam.updateMatrixWorld(); const q = cam.quaternion; if (!now && !force && seen.x !== undefined && hyp(e.x - seen.x, e.z - seen.z) < .2 && Math.abs(e.y - seen.y) < .5 && 1 - Math.abs(q.x * seen.q.x + q.y * seen.q.y + q.z * seen.q.z + q.w * seen.q.w) < 6e-6 && seen.fov === cam.fov) return; force = false; Object.assign(seen, { x: e.x, y: e.y, z: e.z, q: q.clone(), fov: cam.fov }); FL.blades.forEach(b => { b.o.visible = true; }); [L.beams, L.sparks].forEach(o => { if (o) o.visible = true; });
+  cam.updateMatrixWorld(); const q = cam.quaternion;
+  const sunMoved = !seen.sun || seen.sun.distanceToSquared(K.sunDir)>.000025;
+  if (!now && !force && !sunMoved && seen.zoom === cam.zoom && seen.aspect === cam.aspect && seen.x !== undefined && hyp(e.x - seen.x, e.z - seen.z) < .2 && Math.abs(e.y - seen.y) < .5 && 1 - Math.abs(q.x * seen.q.x + q.y * seen.q.y + q.z * seen.q.z + q.w * seen.q.w) < 6e-6 && seen.fov === cam.fov) return; force = false;
+  // Only small roadside props have this range. Landmarks, trees and
+  // gameplay interactions stay independent of the detail culler.
+  for(const item of roadside){
+    const d2=item.position.distanceToSquared(e);
+    item.visible=d2<(item.visible ? 192*192 : 182*182);
+  }
+  (seen.sun ||= new T.Vector3()).copy(K.sunDir);
+  (seen.q ||= new T.Quaternion()).copy(q);
+  Object.assign(seen, { x:e.x, y:e.y, z:e.z, fov:cam.fov, zoom:cam.zoom, aspect:cam.aspect }); FL.blades.forEach(b => { b.o.visible = true; }); [L.beams, L.sparks].forEach(o => { if (o) o.visible = true; });
   fr.m = fr.m || new T.Matrix4(); fr.f = fr.f || new T.Frustum(); fr.s = fr.s || new T.Sphere(); fr.f.setFromProjectionMatrix(fr.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const vis = (x, z, r, y) => { fr.s.center.set(x, y === undefined ? sample(x, z) || 0 : y, z); fr.s.radius = r + .8; return fr.f.intersectsSphere(fr.s); }; const k = N.value, s = K.sunDir, sl = Math.hypot(s.x, s.z) || 1, ux = s.z / sl, uz = -s.x / sl, wide = K.sun.shadow.camera.right + 2, P = K.P;
   const cast = (x, z, r) => { const dx = x - P.x, dz = z - P.z; return Math.abs(dx * ux + dz * uz) < wide + r && Math.abs((dx * s.x + dz * s.z) / sl * s.y) < wide + r; }; crowds.forEach(c => c.draw(e, vis, k, false, cast)); L.blades = FL.lay(e, vis, k, K.joined()); L.nets = lay(e, vis); };
 const photo = k => { if (!root) return; FL.light(K.sun, K.hemi, K.scene.fog, K.sunDir, k.position); FL.U.shOn.value = 0; lay(k.position, null, true); force = true; }; // before the map's picture is taken
 const lite = () => { force = true; }; // frame() eases into it, so that nothing vanishes at once
 // forest air: outside the city the light turns greener and the distance softer
-const breathe = (n, fresh) => { night = n; if (!root || K.cave || (!fresh && !K.joined())) return; const Q = hues(), P = K.P, f = K.scene.fog, q = K.joined() ? smooth((hyp(P.x, P.z) - 176) / 50) : 1; fr.c = fr.c || new T.Color(); f.color.lerp(fr.c.set(Q.fog).multiplyScalar(K.joined() ? lerp(.9, .12, n) : 1), Q.haze * q); f.near = lerp(f.near, 22, q); f.far = lerp(f.far, 330, q); };
+const breathe = (n, fresh) => { night = n; if (!root || K.cave || (!fresh && !K.joined())) return; const Q = hues(), P = K.P, f = K.scene.fog, q = K.joined() ? smooth((hyp(P.x, P.z) - 176) / 50) : 1; fr.c = fr.c || new T.Color(); f.color.lerp(fr.c.set(Q.fog).multiplyScalar(K.joined() ? lerp(.9, .12, n) : 1), Q.haze * q); f.near = lerp(f.near, 22, q); f.far = lerp(f.far, 385, q); };
 const tilt = (g, x, z, r = 2) => { // lays an attack marker along the slope
   if (K.cave || !root) return; const e = Math.min(3, Math.max(1, r * .6)), sx = (K.height(x + e, z) - K.height(x - e, z)) / 2 / e, sz = (K.height(x, z + e) - K.height(x, z - e)) / 2 / e; if (Math.abs(sx) + Math.abs(sz) > 1.6) return; const n = new T.Vector3(-sx, 1, -sz).normalize(); g.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), n)); };
 const drawMap = c => { if (!L) return; c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(214,232,240,.4)'; L.paths.forEach(({ p, main }) => { if (main) return; c.lineWidth = 2.4; c.beginPath(); p.forEach(q => c.lineTo(q[0], q[1])); c.stroke(); }); c.fillStyle = c.strokeStyle = 'rgba(120,215,255,.62)'; L.ponds.forEach(p => { c.beginPath(); for (let a = 0; a < 6.3; a += .3) { const d = LAY.rimAt(p, a); c.lineTo(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); } c.closePath(); c.fill(); }); L.streams.forEach(s => { c.lineWidth = s.w * 2; c.beginPath(); s.p.forEach(q => { if (K.inland(q[0], q[1]) > 0) c.lineTo(q[0], q[1]); }); c.stroke(); }); c.restore(); };

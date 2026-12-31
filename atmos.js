@@ -16,6 +16,13 @@ const TIERS = { // ao: slices of contact shade, 0 is none. far, near: sides of t
   high: { sky: 1536, steps: 20, half: 2, many: 1, msaa: 4, ao: 2, far: 2048, near: 3072 }, medium: { sky: 1152, steps: 14, half: 3, many: .65, msaa: 4, ao: 1, far: 2048, near: 2048 }, low: { sky: 768, steps: 8, half: 4, many: .35, msaa: 2, ao: 0, far: 1024, near: 2048 }, classic: null };
 const ORDER = ['high', 'medium', 'low'], KEY = 'skyloom-graphics'; let pick = 'auto', tier = 'high';
 
+// Automatic keeps full-resolution geometry, skies and foliage. Filter high
+// contrast edges in the existing grading pass instead of multisampling HDR.
+const balanced = { ...TIERS.high, msaa: 0, near: 2048, steps: 16, half: 3, ao: 1 };
+const balancedMedium = { ...TIERS.medium, msaa: 0 };
+const quality = () => pick === 'auto' && deep && tier==='high' ? balanced :
+  pick === 'auto' && deep && tier==='medium' ? balancedMedium : TIERS[tier];
+
 /* ---------- The mood of each place ---------- */
 // cover: how much of the sky is cloud. mist: how thick the air is. low: metres the mist reaches up. shaft: strength of the light beams. glow: bloom. from: brightness where bloom starts
 const MOOD = [
@@ -94,7 +101,7 @@ const farShadow = all => { // one step of the far picture. all: everything at on
   const cam = F.cam, sd = K.sunDir, eye = K.P;
   const root = window.WILDS && WILDS.root; if (F.root !== root) { F.root = root; F.pool.forEach(e => { if (e.l) e.l.forEach(o => o.dispose()); }); F.pool.clear(); F.busy = false; all = true; }
   if (!F.busy) {
-    const moved = !F.c || Math.hypot(eye.x - F.px, eye.z - F.pz) > 12, turned = !F.d || F.d.dot(sd) < .9999985; if (!all && !moved && !turned) return;
+    const moved = !F.c || Math.hypot(eye.x - F.px, eye.z - F.pz) > 12, turned = !F.d || F.d.dot(sd) < (quality()===balanced ? .999986 : .9999985); if (!all && !moved && !turned) return;
     basis(sd); F.d = (F.d || new T.Vector3()).copy(sd); F.px = eye.x; F.pz = eye.z; const g = FAR_R * 2 / F.back.width, a = Math.round((eye.x * stV.R.x + eye.z * stV.R.z) / g) * g, b = Math.round((eye.x * stV.U.x + eye.y * stV.U.y + eye.z * stV.U.z) / g) * g, l = eye.x * sd.x + eye.y * sd.y + eye.z * sd.z;
     F.c = (F.c || new T.Vector3()).set(0, 0, 0).addScaledVector(stV.R, a).addScaledVector(stV.U, b).addScaledVector(stV.L, l); cam.position.copy(F.c).addScaledVector(sd, FAR_D * .6); cam.up.set(0, 1, 0); cam.lookAt(F.c); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); F.W0.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     gather(); F.busy = true; F.clear = true; F.i = 0;
@@ -107,7 +114,7 @@ const makeFar = () => { F.cam = new T.OrthographicCamera(-FAR_R, FAR_R, FAR_R, -
   F.cl = pass(CLOUD + 'varying vec2 u; uniform vec3 at, R, U, L; uniform float dark; void main(){ vec2 q = (u - .5) * 2. * float(' + CLOUD_R + '); vec3 p = at + R * q.x + U * q.y; float y = Y0 + 150.; p += L * ((y - p.y) / max(L.y, .1)); p.y = y; float v = puffy(p, .22, 0.); gl_FragColor = vec4(vec3(1. - dark * smoothstep(.02, .55, v)), 1.); }', { nz: CL.nz, cover: CL.cover, w: { value: 0 }, at: { value: new T.Vector3() }, R: { value: new T.Vector3() }, U: { value: new T.Vector3() }, L: { value: new T.Vector3() }, dark: { value: .72 } }); };
 const shadows = (out,updateNear) => { // before each picture
   if (!F.patched || !F.cam) return; const S = K.sun, open = out && on; if (!open) { F.M.copy(F.off); F.ck.x = 0; airU.airK.value.w = 0; airU.farOn.value = 0; return; }
-  if (F.fresh) { F.busy = false; F.fresh = false; F.d = null; farShadow(true); } else farShadow(false);
+  if (F.fresh) { F.busy = false; F.fresh = false; F.d = null; farShadow(true); } else if (!updateNear || quality()!==balanced || F.delay) { F.delay=false; farShadow(false); } else F.delay=true;
   if(updateNear){ S.updateMatrixWorld(); S.target.updateMatrixWorld(); S.shadow.updateMatrices(S); } F.M.copy(S.shadow.matrix).invert().premultiply(F.W); airU.farOn.value = 1;
   const u = F.cl.uniforms, e = F.W.elements; u.w.value = K.time(); basis(F.dl); u.at.value.copy(F.cs); u.R.value.copy(stV.R); u.U.value.copy(stV.U); u.L.value.copy(stV.L); u.dark.value = .72 * clamp(K.sky.k.value * 1.4 - .1) * clamp(K.sunDir.y * 5 - .2, .35, 1); if (F.cloudTime===undefined || Math.abs(u.w.value-F.cloudTime)>.065 || F.cloudBasis!==F.front || !F.ck.x){
     draw(F.cl,F.cloud);F.cloudTime=u.w.value;F.cloudBasis=F.front;
@@ -161,8 +168,14 @@ const DOME = GLSL_AIR + `uniform vec3 s, sunk; uniform float k, cm, stars, tw; u
     vec2 m = n.xz / (1. + max(n.y, -.3)) / ${SPREAD} * .5 + .5; vec4 v = vec4(0.); vec2 ct = .75 / vec2(textureSize(c1, 0)); for (int i = 0; i < 4; i++) { vec2 o = m + vec2(float(i & 1) * 2. - 1., float(i >> 1) * 2. - 1.) * ct; v += mix(texture2D(c0, o), texture2D(c1, o), cm) * .25; } v = mix(vec4(0., 0., 0., 1.), v, smoothstep(-.02, .035, n.y)); c = c * v.a + v.rgb;
     gl_FragColor = vec4(c, 1.);\n#include <encodings_fragment>\n}`;
 const cloudTile = (target, i) => { const n = target.width / TILES, x = i % TILES * n, y = Math.floor(i / TILES) * n; target.scissorTest = true; target.scissor.set(x, y, n, n); target.viewport.set(0, 0, target.width, target.width); draw(march, target); target.scissorTest = false; };
-const clouds = () => {
+const clouds = (defer = false) => {
   const u = CL, k = K.sky.k.value, sd = K.sunDir, q = C.seen; const a = airU.airB.value; u.s.value.copy(sd); u.sc.value.copy(K.sun.color).multiplyScalar(K.sun.intensity); u.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity * 1.15).lerp(K.sky.b.value, .35); u.eye.value.copy(K.cam.position); u.cover.value = mood.cover; u.tint.value.copy(mood.tint);
+  // Spread expensive updates over adjacent frames. Never delay a new sky.
+  if (defer && !C.deferred && !C.fresh && q && q.d.dot(sd)>.99999 && Math.abs(q.k-k)<.02) {
+    C.deferred=true;
+    return;
+  }
+  C.deferred=false;
   // a sudden change of place or hour needs the whole sky at once. Usually that happens behind a loading screen
   if (C.fresh || !q || q.d.dot(sd) < .992 || Math.abs(q.k - k) > .16 || Math.abs(q.a.r - a.r) + Math.abs(q.a.g - a.g) + Math.abs(q.a.b - a.b) > .2) { C.fresh = false; for (let i = 0; i < TILES * TILES; i++) cloudTile(C.t[0], i); C.i = 1; C.cut = 0; C.flat = true; C.seen = { d: sd.clone(), k, a: a.clone() }; }
   // three pictures: two that you see blending into each other, one being drawn
@@ -219,7 +232,7 @@ const makeBloom = () => {
    The curve is Uchimura's from Gran Turismo: straight through the middle, so painted colours stay what they are, with a toe that makes shade deep and a shoulder that keeps clouds and sun from burning out.
    Three parts of it run per colour, one part keeps the hue. Rooms, caves and the menu were lit for the older curve and keep it (old = 1). */
 const makeFinal = () => {
-  final = pass(GLSL_AIR + `varying vec2 u; uniform sampler2D t, v, bm, ao, ev; uniform highp sampler2D dp, zh; uniform vec3 lo, hi, wb, gr; uniform vec4 k; uniform vec3 ln; uniform vec2 vs, zs, nf, one; uniform mat4 iv; uniform float asp, foc, hz, glow, far0, aoK, old, crisp;
+  final = pass(GLSL_AIR + `varying vec2 u; uniform sampler2D t, v, bm, ao, ev; uniform highp sampler2D dp, zh; uniform vec3 lo, hi, wb, gr; uniform vec4 k; uniform vec3 ln; uniform vec2 vs, zs, nf, one; uniform mat4 iv; uniform float asp, foc, hz, glow, far0, aoK, old, crisp, smoothEdges;
     vec3 px(vec2 p){ vec3 v = texture2D(t, p).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p + vec2(.003, 0.)).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p - vec2(.003, 0.)).rgb; return v.r + v.g + v.b >= 0. ? v : vec3(.1); }
     float zl(float z){ return nf.x * nf.y / (nf.y - z * (nf.y - nf.x)); }
     vec4 soft(sampler2D q, vec2 qs, vec2 p, float z){ vec2 g = p * qs - .5, f = fract(g), b = (floor(g) + .5) / qs, o = 1. / qs; vec4 s = vec4(0.); float n = 0.; for (int i = 0; i < 4; i++) { vec2 e = vec2(float(i & 1), float(i >> 1)), c = b + e * o, m = mix(1. - f, f, e); float w = (m.x * m.y + .002) / (.02 + abs(texture2D(zh, c).r - z) / z); s += texture2D(q, c) * w; n += w; } return s / n; }
@@ -228,7 +241,14 @@ const makeFinal = () => {
     vec3 tm(vec3 c){ float l = c.r + c.g + c.b; return c / (1. + l * .5); }
     void main(){ vec2 w0 = lens(u), q = u - .5; float r = dot(q * vec2(asp / 1.5, 1.), q * vec2(asp / 1.5, 1.)); vec3 c = px(w0); if (hz > .002) { vec2 o = vec2(.017, .004) * hz; c = mix(c, (px(w0 + o) + px(w0 - o)) * .5, hz * smoothstep(.004, .12, r)); }
       float sf = foc * smoothstep(.06, .24, r); if (sf > .01) c = mix(c, (px(w0 + vec2(.0022, 0.)) + px(w0 - vec2(.0022, 0.)) + px(w0 + vec2(0., .0034)) + px(w0 - vec2(0., .0034)) + px(w0 + vec2(.0016, .0024)) + px(w0 - vec2(.0016, .0024))) / 6., sf);
-      if (crisp > .01 && hz < .02) { /* sharper where there is little contrast, hardly where there is much already, so edges get no halo (the idea of AMD's CAS) */ vec3 n = tm(px(w0 + vec2(0., one.y))), s = tm(px(w0 - vec2(0., one.y))), e = tm(px(w0 + vec2(one.x, 0.))), w = tm(px(w0 - vec2(one.x, 0.))), m = tm(c); vec3 mn = min(m, min(min(n, s), min(e, w))), mx = max(m, max(max(n, s), max(e, w))); vec3 am = sqrt(clamp(min(mn, 1.6 - mx) / max(mx, 1e-3), 0., 1.)) * -crisp * (1. - sf); vec3 o = clamp((m + (n + s + e + w) * am) / (1. + 4. * am), mn * .85, mx * 1.12); c = max(c * (o + 1e-4) / (m + 1e-4), 0.); }
+      if (crisp > .01 && hz < .02) { /* sharper where there is little contrast, hardly where there is much already, so edges get no halo (the idea of AMD's CAS) */ vec3 n = tm(px(w0 + vec2(0., one.y))), s = tm(px(w0 - vec2(0., one.y))), e = tm(px(w0 + vec2(one.x, 0.))), w = tm(px(w0 - vec2(one.x, 0.))), m = tm(c); vec3 mn = min(m, min(min(n, s), min(e, w))), mx = max(m, max(max(n, s), max(e, w))); vec3 am = sqrt(clamp(min(mn, 1.6 - mx) / max(mx, 1e-3), 0., 1.)) * -crisp * (1. - sf); vec3 o = clamp((m + (n + s + e + w) * am) / (1. + 4. * am), mn * .85, mx * 1.12); if(smoothEdges > .5){
+          vec3 y = vec3(.299,.587,.114);
+          vec2 grad = vec2(dot(e-w,y),dot(n-s,y));
+          float edge = smoothstep(.045,.19,dot(mx-mn,y));
+          vec3 across = mix(n+s,e+w,smoothstep(-.08,.08,abs(grad.x)-abs(grad.y))) * .5;
+          o = mix(o,mix(m,across,.38),edge);
+        }
+        c = max(c * (o + 1e-4) / (m + 1e-4), 0.); }
       if (ln.z > .001 && hz < .02) { vec2 f = q * smoothstep(.10, .55, r) * .0028 * ln.z; if (r > .10) { c.r = mix(c.r, px(w0 + f).r, .85); c.b = mix(c.b, px(w0 - f).b, .85); } }
       float z0 = texture2D(dp, w0).r, z = zl(z0); bool sky = z0 > .9999999;
       if (aoK > .01 && !sky) { vec2 a = soft(ao, zs, w0, z).rg; float br = smoothstep(.15, 1.1, dot(c, vec3(.3, .6, .1))); vec3 m = mix(vec3(1.), vec3(a.r) + (1. - a.r) * min(c, .5) * .5, aoK * (1. - .45 * br)); c *= m * mix(1., a.g, aoK); }
@@ -238,7 +258,7 @@ const makeFinal = () => {
       else { c *= gr.x * texture2D(ev, vec2(.5)).r * wb * vg; c = max(c, 0.); c = .20 * pow(c / .20, vec3(gr.y)); float m = max(c.r, max(c.g, c.b)) + 1e-5; c = mix(c * (gt(vec3(m)).r / m), gt(c), .78); float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, gr.z), 0.); c += lo * (1. - smoothstep(0., .22, l)) * .10; c *= mix(vec3(1.), hi, smoothstep(.2, .85, l) * .6); }
       if (ln.z > .001) { float e = smoothstep(.16, 1.5, dot(q * q, vec2(4.4, 2.6))); vec3 d = c * mix(vec3(1.), c * .35 + vec3(.40, .43, .49), e); c = mix(c, d, ln.z * .9); }
       c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(c, vec3(.41667)) - .055, step(.0031308, c)); c += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5) / 255.; gl_FragColor = vec4(c, 1.); }`,
-    Object.assign({ t: { value: null }, v: { value: null }, dp: { value: null }, zh: { value: null }, ao: { value: null }, ev: { value: null }, bm: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, wb: { value: new T.Vector3(1, 1, 1) }, gr: { value: new T.Vector3(1, 1, 1) }, k: { value: new T.Vector4() }, ln: { value: new T.Vector3() }, vs: { value: new T.Vector2() }, zs: { value: new T.Vector2() }, one: { value: new T.Vector2() }, iv: { value: new T.Matrix4() }, nf: { value: new T.Vector2(.1, 1500) }, asp: { value: 1.6 }, foc: { value: 0 }, hz: { value: 0 }, glow: { value: .6 }, far0: { value: 0 }, aoK: { value: 0 }, old: { value: 0 }, crisp: { value: 0 } }, airU));
+    Object.assign({ t: { value: null }, v: { value: null }, dp: { value: null }, zh: { value: null }, ao: { value: null }, ev: { value: null }, bm: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, wb: { value: new T.Vector3(1, 1, 1) }, gr: { value: new T.Vector3(1, 1, 1) }, k: { value: new T.Vector4() }, ln: { value: new T.Vector3() }, vs: { value: new T.Vector2() }, zs: { value: new T.Vector2() }, one: { value: new T.Vector2() }, iv: { value: new T.Matrix4() }, nf: { value: new T.Vector2(.1, 1500) }, asp: { value: 1.6 }, foc: { value: 0 }, hz: { value: 0 }, glow: { value: .6 }, far0: { value: 0 }, aoK: { value: 0 }, old: { value: 0 }, smoothEdges: { value: 0 }, crisp: { value: 0 } }, airU));
 };
 
 /* ---------- Things that float around you. The graphics card moves them, so a thousand cost almost nothing ---------- */
@@ -354,17 +374,17 @@ let look = null; const sight = (p, cam) => {
 /* ---------- One picture ---------- */
 const peekV = {};
 let main = null, halfs = null, evN = 0; const depthTex = () => { const d = new T.DepthTexture(4, 4, T.UnsignedInt248Type); d.format = T.DepthStencilFormat; d.minFilter = d.magFilter = T.NearestFilter; return d; };
-const size = (w, h) => { W = w; H = h; if (!ok) return; const q = TIERS[tier] || TIERS.low, z = (t, k) => t.setSize(on ? Math.max(2, W / k | 0) : 2, on ? Math.max(2, H / k | 0) : 2); if (main && main.samples !== q.msaa * soft) { main.dispose(); main.samples = q.msaa * soft; } z(main, 1); if (halfs) halfs.forEach(t => z(t, 2)); if (F.front && F.front.width !== q.far) { [F.front, F.back].forEach(t => t.setSize(q.far, q.far)); F.fresh = true; F.busy = false; } mips.forEach((t, i) => z(t, 2 << i)); air.forEach(t => z(t, q.half)); C.t.forEach(t => { const s = on ? q.sky : TILES; if (t.width !== s) { t.setSize(s, s); C.fresh = true; } }); };
+const size = (w, h) => { W = w; H = h; if (!ok) return; const q = quality() || TIERS.low, z = (t, k) => t.setSize(on ? Math.max(2, W / k | 0) : 2, on ? Math.max(2, H / k | 0) : 2); if (main && main.samples !== q.msaa * soft) { main.dispose(); main.samples = q.msaa * soft; } z(main, 1); if (halfs) halfs.forEach(t => z(t, 2)); if (F.front && F.front.width !== q.far) { [F.front, F.back].forEach(t => t.setSize(q.far, q.far)); F.fresh = true; F.busy = false; } mips.forEach((t, i) => z(t, 2 << i)); air.forEach(t => z(t, q.half)); C.t.forEach(t => { const s = on ? q.sky : TILES; if (t.width !== s) { t.setSize(s, s); C.fresh = true; } }); };
 let soft = 1; // 0 once smoothing had to be given up
 const M = { iv: null, s: null };
 const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is in view, haze, focus, lens, exposure }
-  const { scene, cam } = o, view = o.view, p = mood.p || K.place(), out = !view && !p.room && !p.cave, w = K.time(), q = TIERS[tier], FU = out && deep && window.FLORA && FLORA.U, fog = scene.fog, f0 = fog.near, f1 = fog.far; if (!view) sight(p, cam);
+  const { scene, cam } = o, view = o.view, p = mood.p || K.place(), out = !view && !p.room && !p.cave, w = K.time(), q = quality(), FU = out && deep && window.FLORA && FLORA.U, fog = scene.fog, f0 = fog.near, f1 = fog.far; if (!view) sight(p, cam);
   if (out && deep) { fog.near = 1e6; fog.far = 2e6; if (FU && FU.fogN) { FU.fogN.value = 1e6; FU.fogF.value = 2e6; } } 
-  if (!view) { settle(0); if (out && K.skyO.visible) clouds(); const day = K.sun.color, L = K.sun.intensity; [driftM, fxM].forEach(m => { m.uniforms.eye.value.copy(cam.position); m.uniforms.sc.value.copy(day).multiplyScalar(L); m.uniforms.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity); }); const u = driftM.uniforms; u.w.value = w; u.sd.value.copy(p.room ? K.sun.position : K.sunDir); if (p.room) u.sd.value.sub(K.sun.target.position).normalize(); u.night.value = p.isle === 3 ? .9 : p.night; u.ground.value = K.P.y; u.tall.value = p.room ? 4.4 : p.cave ? 9 : 13; u.room.value = p.room ? 1 : 0; u.minw.value = 1.1 * Math.tan(cam.fov * Math.PI / 360) / H * 1.6; fxM.uniforms.w.value = clock; flush(); drift.visible = driftN > 0; fxO.visible = last > clock; }
   // Keep full-size shadow maps. Reuse their exact projection between updates.
   const sh=K.sun.shadow, auto=sh.autoUpdate, now=performance.now();
   const reuse=out && !F.fresh && sh.map && !sh.needsUpdate && M.sunDir && M.sunDir.dot(K.sunDir)>.99999 &&
-    M.eyeShadow.distanceToSquared(K.P)<.09 && now-M.shadowAt<1000/38;
+    M.eyeShadow.distanceToSquared(K.P)<(q===balanced ? .25 : .09) && now-M.shadowAt<1000/(q===balanced ? 25 : 38);
+  if (!view) { settle(0); if (out && K.skyO.visible) clouds(q===balanced && !reuse); const day = K.sun.color, L = K.sun.intensity; [driftM, fxM].forEach(m => { m.uniforms.eye.value.copy(cam.position); m.uniforms.sc.value.copy(day).multiplyScalar(L); m.uniforms.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity); }); const u = driftM.uniforms; u.w.value = w; u.sd.value.copy(p.room ? K.sun.position : K.sunDir); if (p.room) u.sd.value.sub(K.sun.target.position).normalize(); u.night.value = p.isle === 3 ? .9 : p.night; u.ground.value = K.P.y; u.tall.value = p.room ? 4.4 : p.cave ? 9 : 13; u.room.value = p.room ? 1 : 0; u.minw.value = 1.1 * Math.tan(cam.fov * Math.PI / 360) / H * 1.6; fxM.uniforms.w.value = clock; flush(); drift.visible = driftN > 0; fxO.visible = last > clock; }
   if(reuse) sh.autoUpdate=false;
   else if(out){
     M.eyeShadow=(M.eyeShadow||new T.Vector3()).copy(K.P);
@@ -374,7 +394,7 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   if (!view) { shadows(out,!reuse); if (window.FLORA && FLORA.U.shM) { FLORA.shade(K.sun); } } ren.setRenderTarget(main); // Cull whole character rigs before Three traverses their skinned meshes.
   // Leave participants in the sun's shadow volume alone on shadow updates.
   const hidden=M.hidden||(M.hidden=[]);
-  if(out && p.town>0 && window.CITY){
+  if(out){
     const fr=M.visibleFrustum||(M.visibleFrustum=new T.Frustum());
     const sunFr=M.shadowFrustum||(M.shadowFrustum=new T.Frustum());
     const product=M.product||(M.product=new T.Matrix4());
@@ -382,20 +402,52 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
     cam.updateMatrixWorld();
     fr.setFromProjectionMatrix(product.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     if(!reuse)sunFr.setFromProjectionMatrix(product.multiplyMatrices(sh.camera.projectionMatrix,sh.camera.matrixWorldInverse));
-    for(const c of CITY.folk){
-      if(!c.g.visible || c.stayIn)continue;
-      ball.center.copy(c.g.position);ball.center.y+=1.3;
-      if(fr.intersectsSphere(ball)||(!reuse&&sunFr.intersectsSphere(ball)))continue;
-      c.g.visible=false;hidden.push(c.g);
+    // Cull only during the draw. AI, network state and health bars retain
+    // their normal visibility. Include weapons, animations and overhead tags.
+    const cullRigs = (actors, radius) => {
+      ball.radius=radius;
+      for(const c of actors){
+        if(!c.g.visible || c.stayIn || c.boss || c.hp<=0)continue;
+        ball.center.copy(c.g.position);ball.center.y+=1.3;
+        if(fr.intersectsSphere(ball)||(!reuse && sunFr.intersectsSphere(ball)))continue;
+        c.g.visible=false;hidden.push(c.g);
+      }
+    };
+    if(window.CITY && p.isle===0 && K.P.x*K.P.x+K.P.z*K.P.z<235*235)cullRigs(CITY.folk,3.6);
+    cullRigs(K.mobs,5);
+    cullRigs(K.hunters,3.6);
+    if(window.WILDS && WILDS.root?.visible){
+      // A shadow proxy never contributes colour. Skip material binding and
+      // vertex submission altogether on frames that reuse the sun map.
+      if(reuse)for(const batch of WILDS.crowds){
+        if(!batch.sh)continue;
+        for(const mesh of batch.sh)if(mesh.visible){
+          mesh.visible=false;
+          hidden.push(mesh);
+        }
+      }
+      for(const t of WILDS.trials){
+        const chest=t.c?.g;
+        if(!chest?.visible)continue;
+        ball.center.copy(chest.position); ball.radius=2.5;
+        if((fr.intersectsSphere(ball) && ball.center.distanceToSquared(cam.position)<160*160) ||
+           (!reuse && sunFr.intersectsSphere(ball)))continue;
+        chest.visible=false;hidden.push(chest);
+      }
     }
   }
-  try { ren.render(scene, cam); } finally {
+  let batch;
+  try {
+    if(out && q===balanced)batch=K.batchDistant(cam.position,hidden);
+    ren.render(scene, cam);
+  } finally {
+    if(batch)batch.visible=false;
     sh.autoUpdate=auto;
     for(const obj of hidden)obj.visible=true;
     hidden.length=0;
   } fog.near = f0; fog.far = f1; const info = Object.assign({}, ren.info.render); let a = air[2];
   if (deep) { half.uniforms.dp.value = main.depthTexture; half.uniforms.nf.value.set(cam.near, cam.far); draw(half, halfs[0]); M.iv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); }
-  if (!view && deep) { const u = vol.uniforms, S = K.sun; u.open.value = out ? 1 : 0; u.iv.value.copy(M.iv); u.dp.value = main.depthTexture; shadeInto(u); u.eye.value.copy(cam.position); u.sd.value.copy(p.room ? M.s.copy(S.position).sub(S.target.position).normalize() : K.sunDir); u.sc.value.copy(S.color).multiplyScalar(S.intensity); u.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity); u.fogc.value.copy(scene.fog.color); if (p.cave) { u.fogc.value.set(p.glow).multiplyScalar(.5); u.amb.value.multiplyScalar(.6); } u.w.value = w; u.mist.value = mood.mist; u.low.value = mood.low; u.base.value = K.P.y; u.shaft.value = mood.shaft * (p.cave ? 0 : lerp(3.6, 2.2, p.night)); u.far.value = p.room ? 14 : p.town > .2 ? 78 : 64; u.cover.value = mood.cover; u.out1.value = out ? 1 : 0; u.n.value = TIERS[tier].steps;
+  if (!view && deep) { const u = vol.uniforms, S = K.sun; u.open.value = out ? 1 : 0; u.iv.value.copy(M.iv); u.dp.value = main.depthTexture; shadeInto(u); u.eye.value.copy(cam.position); u.sd.value.copy(p.room ? M.s.copy(S.position).sub(S.target.position).normalize() : K.sunDir); u.sc.value.copy(S.color).multiplyScalar(S.intensity); u.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity); u.fogc.value.copy(scene.fog.color); if (p.cave) { u.fogc.value.set(p.glow).multiplyScalar(.5); u.amb.value.multiplyScalar(.6); } u.w.value = w; u.mist.value = mood.mist; u.low.value = mood.low; u.base.value = K.P.y; u.shaft.value = mood.shaft * (p.cave ? 0 : lerp(3.6, 2.2, p.night)); u.far.value = p.room ? 14 : p.town > .2 ? 78 : 64; u.cover.value = mood.cover; u.out1.value = out ? 1 : 0; u.n.value = q.steps;
     const ls = K.lamps(LAMPS, cam.position), kl = p.room ? .012 : p.cave ? .022 : .045; for (let i = 0; i < LAMPS; i++) { const l = ls[i], q = u.lp.value[i]; if (l) { q.set(l.x, l.y, l.z, l.r); u.lc.value[i].copy(l.c).multiplyScalar(l.k * kl); } else q.set(0, 0, 0, 0); }
     draw(vol, air[0]); const b = blurV.uniforms; b.t.value = air[0].texture; b.zh.value = halfs[0].texture; b.px.value.set(1 / air[0].width, 1 / air[0].height); draw(blurV, air[1]); a = air[1];
     if (q.ao) { const o = aoP.uniforms, e = cam.projectionMatrix.elements; o.zh.value = halfs[0].texture; o.pj.value.set(1 / e[0], 1 / e[5]); o.sv.value.copy(u.sd.value).transformDirection(cam.matrixWorldInverse); o.slices.value = q.ao; o.rad.value = p.room ? .45 : .9; o.cw.value.copy(cam.matrixWorld); draw(aoP, halfs[1]); aoB.uniforms.t.value = halfs[1].texture; aoB.uniforms.px.value.set(1 / halfs[1].width, 1 / halfs[1].height); draw(aoB, halfs[2]); } }
@@ -403,7 +455,7 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   if (out) { const e = eyeP.uniforms, c = cam.position, far = !M.e || M.e.distanceTo(c) > 9 || Math.abs(w - M.t) > 3; e.t.value = main.texture; e.was.value = tones[evN].texture; e.k.value = far ? 1 : 1 - Math.exp(-Math.min(.1, Math.max(0, w - M.t)) / .9); M.e = (M.e || new T.Vector3()).copy(c); M.t = w; e.top.value = lerp(1.4, 1, p.night); draw(eyeP, tones[1 - evN]); evN = 1 - evN; }
   first.uniforms.t.value = main.texture; first.uniforms.v.value = a.texture; first.uniforms.d.value.set(1 / W, 1 / H); first.uniforms.from.value = view ? 1.1 : mood.from; draw(first, mips[0]); for (let i = 1; i < 6; i++) { down.uniforms.t.value = mips[i - 1].texture; down.uniforms.d.value.set(1 / mips[i - 1].width, 1 / mips[i - 1].height); draw(down, mips[i]); }
   const was = ren.autoClear; ren.autoClear = false; for (let i = 5; i > 0; i--) { up.uniforms.t.value = mips[i].texture; up.uniforms.d.value.set(1 / mips[i].width, 1 / mips[i].height); up.uniforms.k.value = .82; draw(up, mips[i - 1]); } ren.autoClear = was;
-  const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.crisp.value = view ? 0 : q.many > .5 ? .064 : .04;
+  const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.smoothEdges.value = !q.msaa ? 1 : 0; f.crisp.value = view ? 0 : q.many > .5 ? .064 : .04;
   if (out) { f.gr.value.set(look.exp, look.con, look.sat * (1 - .45 * o.haze)); f.wb.value.copy(look.wb); f.lo.value.copy(look.lo); f.hi.value.copy(look.hi); } else { f.lo.value.set(g[0]); f.hi.value.set(g[1]); }
   f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .34 : .5) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; draw(final, null); return info;
 };
@@ -416,9 +468,11 @@ const init = k => { K = k; T = k.T; ren = k.ren; try { pick = localStorage.getIt
   try { quad = new T.Mesh(new T.PlaneGeometry(2, 2)); quad.frustumCulled = false; qs = new T.Scene(); qs.add(quad); qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); tc.v = new T.Color(); M.iv = new T.Matrix4(); M.s = new T.Vector3(); ['sc', 'amb', 'tint'].forEach(q => { CL[q].value = new T.Color(); }); ['s', 'eye'].forEach(q => { CL[q].value = new T.Vector3(); });
     main = rt(4, 4, { depthBuffer: true, stencilBuffer: true, samples: 4, depthTexture: depthTex() }); deep = testDepth(); if (!deep) { main.dispose(); main.samples = 0; soft = 0; deep = testDepth(); if (!deep) { main.dispose(); main.samples = 4; soft = 1; } }
     halfs = [rt(4, 4, { type: T.FloatType, format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter }), rt(4, 4, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }), rt(4, 4, { type: T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter })]; makeNoise(); CL.nz.value = noise.texture; makeSky(); makeFar(); makeAir(); air = [rt(), rt(), rt(2, 2)]; air[2].setSize = () => {}; C.t = [0, 1, 2].map(() => rt(TILES, TILES)); makeBloom(); makeFinal(); makeDrift(); makeFx(); ok = true; apply(); } catch (e) { console.warn('atmos', e); ok = on = false; if (skyM && oldSky) skyM.fragmentShader = oldSky; } return on; };
-return { init, tick, render, size, burst, strike, shed, puff, ring, pillar, shards, rise, emit, apply,
+return {
+  get shadowDue() { return quality()===balanced && performance.now()-M.shadowAt >= 39; },
+  init, tick, render, size, burst, strike, shed, puff, ring, pillar, shards, rise, emit, apply,
   set: v => { pick = v in TIERS ? v : 'auto'; if (pick === 'auto') tier = 'high'; try { localStorage.setItem(KEY, pick); } catch (e) {} apply(); }, next: () => { const l = ['auto', 'high', 'medium', 'low', 'classic']; ATMOS.set(l[(l.indexOf(pick) + 1) % l.length]); },
   lower: () => { const i = ORDER.indexOf(tier); if (!on || pick !== 'auto' || i < 0 || i > 1) return false; tier = ORDER[i + 1]; apply(); return true; }, // one step down when the game runs slowly
   peek: at => { if (!on) return; const c = mood.cover, t = mood.tint, p = peekV.p || (peekV.p = new T.Vector3()), q = peekV.t || (peekV.t = new T.Color(TOWN.tint)); mood.cover = TOWN.cover; mood.tint = q; p.copy(K.cam.position); K.cam.position.set(at.x, 1.6, at.z); clouds(); K.cam.position.copy(p); mood.cover = c; mood.tint = t; }, // the sky over town, for the windows of the stores
-  hide: v => { if (ok) { drift.visible = !v && on; fxO.visible = !v && on; } }, dev: { TIERS, get dome() { return DOME; }, run: (t, k) => { T = t; K = k; noise = { texture: null }; tc.v = new T.Color(); patch(t); makeSky(); makeFar(); makeAir(); makeFinal(); return ATMOS.dev.all(); }, all: () => ({ march, sky: skyM, vol, aoP, aoB, final, eyeP, blurV, half, cl: F.cl }) }, TOWNL, fresh: () => { C.fresh = true; F.fresh = true; }, patch, LIGHT, GLSL_AIR, airU, F, get far() { return F.patched ? airU : null; }, get near() { return on && TIERS[tier] ? TIERS[tier].near : 0; }, get on() { return on; }, get able() { return ok; }, get pick() { return pick; }, get tier() { return tier; }, get deep() { return deep; }, get label() { const l = pick === 'auto' ? 'automatic' : pick; return l[0].toUpperCase() + l.slice(1); }, mood, MOOD, TOWN, CAVE, ROOM, C, get dbg() { return { main, air, mips, vol, final, march, noise, CL, driftM, fxM }; } };
+  hide: v => { if (ok) { drift.visible = !v && on; fxO.visible = !v && on; } }, dev: { TIERS, get dome() { return DOME; }, run: (t, k) => { T = t; K = k; noise = { texture: null }; tc.v = new T.Color(); patch(t); makeSky(); makeFar(); makeAir(); makeFinal(); return ATMOS.dev.all(); }, all: () => ({ march, sky: skyM, vol, aoP, aoB, final, eyeP, blurV, half, cl: F.cl }) }, TOWNL, fresh: () => { C.fresh = true; F.fresh = true; }, patch, LIGHT, GLSL_AIR, airU, F, get far() { return F.patched ? airU : null; }, get near() { return on && TIERS[tier] ? quality().near : 0; }, get on() { return on; }, get able() { return ok; }, get pick() { return pick; }, get tier() { return tier; }, get deep() { return deep; }, get label() { const l = pick === 'auto' ? 'automatic' : pick; return l[0].toUpperCase() + l.slice(1); }, mood, MOOD, TOWN, CAVE, ROOM, C, get dbg() { return { main, air, mips, vol, final, march, noise, CL, driftM, fxM }; } };
 })();

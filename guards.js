@@ -122,17 +122,9 @@ window.WATCH = (() => {
 
   /* ---------- called by the game when a blade lands ---------- */
   const struck = (c, from) => { // false when the blow does nothing
+    if (c.hunterNPC) return false;
     arm(c);
     if (from !== P) return !!c.foe;
-    if (c.hunterNPC) {
-      if (c.prey) c.prey.hunter = null;
-      c.prey = null;
-      c.foe = true;
-      c.mode = 'hostile';
-      c.stag = Math.max(c.stag, .3);
-      c.g.rotation.set(0,c.face,0);
-      return true;
-    }
     if (armed(c) && !c.by) {
       if (!c.foe) enlist(c);
       crime(c);

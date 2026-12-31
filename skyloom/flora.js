@@ -135,49 +135,163 @@ let blades = [];
 // Layers that lie over each other. A blade never makes way for another one: each stands in its own place, and walking only adds finer ones between them, one by one
 // Blender ribbon profiles, from Meadow and Lantern.blend. X spans the blade, Y is height, Z is natural curl.
 const meadowProfiles = [{"v":[[-1.0,0.0,0.0],[1.0,0.0,0.0],[0.0,1.0,0.09]],"i":[0,1,2]},{"v":[[-1.0,0.0,0.0],[1.0,0.0,0.0],[-0.83,0.56,0.02],[0.83,0.56,0.02],[0.0,1.0,0.15]],"i":[0,1,2,1,3,2,2,3,4]},{"v":[[-1.0,0.0,0.0],[1.0,0.0,0.0],[-0.94,0.39,0.026],[0.94,0.39,0.026],[-0.63,0.76,0.1],[0.63,0.76,0.1],[0.0,1.0,0.23]],"i":[0,1,2,1,3,2,2,3,4,3,5,4,4,5,6]}];
+// Silvergrass. The same three Blender profiles cover close stems, middle
+// sprays and distant seed heads. Root positions are stable in world space.
+const silk = R => shader(`
+ attribute vec4 blade, tuft;
+ attribute vec2 off;
+ uniform sampler2D hm, cm;
+ uniform vec4 field;
+ uniform vec3 foe;
+ uniform float thick, near;
+ varying float vF;
+ varying vec3 vC, vSilk;
+ void main(){
+   vec2 g=off+blade.xy;
+   vec2 uv0=(g-field.xy)*field.z;
+   float d=distance(g,eye.xz), rn=blade.w, t=position.y;
+   float reach=${R.b.toFixed(1)}*(.5+.5*near);
+   float fade=(1.-smoothstep(.64*reach,reach,d))*${R.k===5?'smoothstep(16.,39.,d)':'1.'};
+   float belt=sin(g.x*.055+sin(g.y*.12)*.86+g.y*.074)+.57*sin(g.x*.18-g.y*.112)+.21*sin(g.y*.57+g.x*.31);
+   float patchiness=smoothstep(-.48,.69,belt);
+   vec4 soil=texture2D(cm,uv0);
+   float density=smoothstep(.57,.96,soil.a)*patchiness;
+   if(rn>density*thick || fade<.001 || min(uv0.x,uv0.y)<0. || max(uv0.x,uv0.y)>1.){
+     gl_Position=vec4(0.,0.,2.,1.); vSilk=vC=vec3(0.); vF=0.; return;
+   }
+   float gy=texture2D(hm,uv0).r;
+   vec2 wind=gust(g), to=g-foe.xy;
+   float r=fract(rn*81.134), seed=fract(tuft.x+sin(dot(off,vec2(.3,.82)))*8.), push=(1.-smoothstep(.1,1.,length(to)))*foe.z;
+   vec2 bend=vec2(.8,.55)*(.04+(.54+.38*r)*wind.x+.08*wind.y)+tuft.zw*.24+push*to/max(.07,length(to));
+   float h=(.67+.31*r+.29*seed)*(.69+.31*patchiness)*(1.-push*.48);
+   vec2 right=normalize(vec2(eye.z-g.y,g.x-eye.x)+.0001);
+   vec2 axis=g+bend*h*t*t+vec2(.8,.55)*position.z;
+   axis+=right*(r-.5)*.34*smoothstep(.59,1.,t)*t;
+   float scale=fade*smoothstep(0.,.14,density-rn+.055);
+   float width=position.x*h*(.55+.33*seed+.012*d)*scale;
+   vec3 p=vec3(axis.x,gy-.035+h*t*inversesqrt(1.+.62*dot(bend,bend)*t*t),axis.y);
+   p.xz+=right*width;
+   float light=lit(p+vec3(0.,.07,0.));
+   float translucency=pow(max(0.,dot(normalize(p-eye),sunD)),3.);
+   vec3 key=sunC*light*(.56+.28*sunD.y+.43*translucency+.12*wind.x);
+   vec3 down=mix(vec3(.42,.46,.49),vec3(.87,.83,.69),seed);
+   vec3 hue=mix(soil.rgb*soil.rgb*.76,down,smoothstep(.61,.73,t));
+   vC=hue*(key+hemA*.73)*(.45+.55*t)*(.86+.17*r);
+   vSilk=vec3(sign(position.x),t,r);
+   vF=haze(p);
+   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+ }`,`
+ varying float vF;
+ varying vec3 vC, vSilk;
+ void main(){
+   float x=abs(vSilk.x), t=vSilk.y;
+   float barb=t-(.058+.055*vSilk.z)*x+.011*sin(t*42.+vSilk.z*19.)*x+.017*vSilk.x+vSilk.z;
+   float fiber=sin(barb*183.)*.19+sin(barb*313.)*.14+sin(barb*757.)*.10;
+   float detail=1.-smoothstep(.006,.044,fwidth(t));
+   float fringe=.78+detail*(fiber+.085*sin(barb*957.+x*11.));
+   if(t>.625 && x>fringe)discard;
+   gl_FragColor=vec4(vC*(.88+detail*.38*fiber+.15*x+.065*vSilk.x),1.);
+   ${END}
+ }`,{side:T.DoubleSide});
+
+// One instanced trail of spiralling petals per forest, attached to real crowns.
+const driftLeaves = (crowd, trees, seed) => {
+  if(!trees.length) return;
+  const items=trees.map(([x,y,z,s,k,stretch])=>[x,y,z,s,s*stretch,s,0,(x+z)*1.57,0,k==='sakura'?0xffb4ce:0xffa42b]);
+  if(!driftLeaves.geo){
+    const r=seeded(692), a=[], b=[], verts=[], idx=[];
+    for(let i=0;i<11;i++){
+      const q=[r(3,-3),r(),r(3,-3),r(.087,.036)], cycle=r();
+      for(let j=0;j<6;j++){ a.push(...q); b.push(cycle); }
+      verts.push(0,1,0,-.62,.1,.22,-.31,-.7,0,0,-1,0,.55,-.35,.15,.57,.32,.29);
+      for(const j of [0,1,5,1,2,5,2,4,5,2,3,4])idx.push(6*i+j);
+    }
+    const g=driftLeaves.geo=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+    g.setAttribute('spray',new T.Float32BufferAttribute(a,4));
+    g.setAttribute('cycle',new T.Float32BufferAttribute(b,1));
+    g.setIndex(idx);
+  }
+  const m=mats.driftLeaves || (mats.driftLeaves=shader(`
+    uniform float whole,near; attribute vec4 spray; attribute float cycle; varying float vF; varying vec3 vC;
+    void main(){
+      vec4 at=instanceMatrix*vec4(spray.x,0.,spray.z,1.);
+      at.w=length(instanceMatrix[1].xyz)*mix(9.,6.7,step(.25,instanceColor.b));
+      vec4 life=vec4(spray.y,spray.w,0.,fract(cycle+instanceMatrix[3].x*.24));
+      float d=distance(eye.xz,at.xz);
+      d/=near;
+      if(d>75. || whole>.5){gl_Position=vec4(0.,0.,2.,1.);vF=0.;vC=vec3(0.);return;}
+      float t=fract(w*(.087+.046*life.w)+life.x), ph=w*2.3+life.w*41.;
+      vec2 breeze=gust(at.xz);
+      vec3 p=at.xyz;
+      p.y+=at.w*(1.-t)+.16*sin(ph);
+      p.xz+=vec2(.8,.55)*(t*5.3+breeze.x)+vec2(cos(ph*.71),sin(ph*.71))*.71;
+      float size=life.y*(1.-smoothstep(45.,75.,d))*smoothstep(0.,.09,t)*(1.-smoothstep(.90,1.,t));
+      vec3 ax=vec3(cos(ph),0.,sin(ph)),ay=vec3(-sin(ph)*sin(ph*1.4),cos(ph*1.4),cos(ph)*sin(ph*1.4));
+      p+=size*(ax*position.x+ay*position.y+cross(ax,ay)*position.z);
+      vC=instanceColor*(hemA*.83+sunC*lit(p)*.94);
+      vF=haze(p);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    }`,
+    `varying float vF; varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); ${END} }`,{side:T.DoubleSide}));
+  crowd([{from:0,to:1e9,parts:[{g:driftLeaves.geo,m}]}],75,items,14,20);
+};
+
 const RINGS = [
-  {s:5,n:104,k:2,b:10}, {s:6.5,n:42,k:1,b:21}, {s:12,n:16,k:0,b:40},
-  {s:13,n:6,k:0,b:68}, {s:24,n:3.2,k:0,b:114},
+  {s:3.5,n:104,k:2,b:10}, {s:5.5,n:42,k:1,b:21}, {s:8,n:16,k:0,b:40},
+  {s:9,n:6,k:0,b:68}, {s:15,n:2.85,k:0,b:114},
   // Sparse, broader tufts beyond the main field. The shader and tile culler share the same radius.
-  {s:32,n:.85,k:0,b:188}, {s:52,n:.29,k:0,b:310}
+  {s:24,n:.78,k:0,b:188}, {s:42,n:.26,k:0,b:344},
+  {s:5,n:5.4,k:3,b:28}, {s:10,n:1.8,k:4,b:65}, {s:20,n:.48,k:5,b:154}
 ];
 // Blades stand in clumps: every blade leans to the middle of its clump, and the clump decides how tall, how pale and which way. tuft: [the clump's own number, how far out the blade stands, towards x, z]
 const patch = R => { const r = seeded(R.s), N = Math.round(R.n * R.s * R.s), S = R.s, p = [], b = [], u = [], ix = [], mid = Array.from({ length: Math.round(S * S * Math.min(1.7,R.n*.35)) }, () => [r(S / 2, -S / 2), r(S / 2, -S / 2), r()]);
   for (let i = 0; i < N; i++) { let x = r(S / 2, -S / 2), z = r(S / 2, -S / 2), bd = 1e9, c = null; const a = r(TAU), h = (i + r()) / N, o = p.length / 3; for (const q of mid) { let dx = q[0] - x, dz = q[1] - z; dx -= Math.round(dx / S) * S; dz -= Math.round(dz / S) * S; const d = dx * dx + dz * dz; if (d < bd) { bd = d; c = [dx, dz, q[2]]; } } const pull = r(.55, .05); x += c[0] * pull; z += c[1] * pull; const l = Math.hypot(c[0], c[1]) * (1 - pull), ux = c[0] / (Math.hypot(c[0], c[1]) || 1), uz = c[1] / (Math.hypot(c[0], c[1]) || 1);
     // Alternate two close silhouettes. Middle and far rings keep simple tips.
-    const profile=meadowProfiles[R.k===2 ? (i%3===0 ? 2 : 1) : R.k===1 && i%3!==0 ? 0 : R.k];
+    const profile=R.k>=3 ? GROVE_ART.silk[R.k-3] : meadowProfiles[R.k===2 ? (i%3===0 ? 2 : 1) : R.k===1 && i%3!==0 ? 0 : R.k];
     for(const v of profile.v){
       p.push(v[0],v[1],v[2]); b.push(x,z,a,h);
       u.push(c[2],Math.min(1,l*2),-ux,-uz);
     }
     for(const j of profile.i) ix.push(o+j);
   }
-  const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('blade', new T.Float32BufferAttribute(b, 4)); g.setAttribute('tuft', new T.Float32BufferAttribute(u, 4)); g.setIndex(ix); const off = new T.InstancedBufferAttribute(new Float32Array(384), 2); off.setUsage(T.DynamicDrawUsage); g.setAttribute('off', off); g.instanceCount = 0; return { g, off, per: ix.length }; };
+  const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('blade', new T.Float32BufferAttribute(b, 4)); g.setAttribute('tuft', new T.Float32BufferAttribute(u, 4)); g.setIndex(ix); const off = new T.InstancedBufferAttribute(new Float32Array(640), 2); off.setUsage(T.DynamicDrawUsage); g.setAttribute('off', off); g.instanceCount = 0; return { g, off, per: ix.length }; };
 // What grows where comes from three slow noises: short lawn, meadow, tall grass gone to seed, dry straw. Patches are turned by quarters so that they never look alike
-const grass = parent => { blades = RINGS.map((R, i) => { const q = patch(R), m = shader(`attribute vec4 blade, tuft; attribute vec2 off; uniform sampler2D hm, cm, nz; uniform vec4 field; uniform vec3 foe, tipC, straw; uniform float thick, tall, near; varying vec3 vC, vG; varying float vF, vX;
+// The terrain textures are shared uniforms. Keep the ten reusable grass
+// meshes across travel instead of rebuilding and recompiling every floor.
+const grass = parent => {
+  if (blades?.length) {
+    for (const b of blades) { b.o.visible=true; parent.add(b.o); }
+    return blades;
+  }
+  blades = RINGS.map((R, i) => { const q = patch(R), m = R.k>=3 ? silk(R) : shader(`attribute vec4 blade, tuft; attribute vec2 off; uniform sampler2D hm, cm, nz; uniform vec4 field; uniform vec3 foe, tipC, straw; uniform float thick, tall, near; varying vec3 vC, vG; varying float vF, vX;
     void main(){ vec2 ha = fract(sin(vec2(dot(off, vec2(12.99, 78.23)), dot(off, vec2(39.35, 11.14)))) * 43758.5); vec2 rt = ha.x < .25 ? vec2(1., 0.) : ha.x < .5 ? vec2(0., 1.) : ha.x < .75 ? vec2(-1., 0.) : vec2(0., -1.); mat2 tn = mat2(rt.x, rt.y, -rt.y, rt.x);
-      vec2 g = off + tn * blade.xy, f = (g - field.xy) * field.z; float gy = texture2D(hm, f).r, d = distance(g, eye.xz), t = position.y, rn = blade.w, r2 = fract(rn * 71.3), r3 = fract(rn * 313.7), r4 = fract(rn * 1571.9), cl = fract(tuft.x + ha.y); vec4 c = texture2D(cm, f); vec3 col = c.rgb * c.rgb;
+      vec2 g = off + tn * blade.xy, f = (g - field.xy) * field.z; float d = distance(g, eye.xz), t = position.y, rn = blade.w, r2 = fract(rn * 71.3), r3 = fract(rn * 313.7), r4 = fract(rn * 1571.9), cl = fract(tuft.x + ha.y);
       float end = ${R.b.toFixed(1)} * ${i>=5?'(.5+.5*near)':'near'} * mix(.78, 1., sqrt(fract(rn * 37.7))), fade = 1. - smoothstep(end * .72, end, d);
       // Reject empty terrain before sampling wind, shadow and variation maps.
-      if (fade < .001 || rn > c.a * 1.08 || r3 > thick) {
+      if (fade < .001 || r3 > thick || min(f.x,f.y)<0. || max(f.x,f.y)>1.) {
+        gl_Position=vec4(0.,0.,2.,1.); vC=vG=vec3(0.); vF=vX=0.; return;
+      }
+      vec4 c=texture2D(cm,f);
+      if (rn > c.a * 1.08) {
         gl_Position=vec4(0.,0.,2.,1.); vC=vG=vec3(0.); vF=vX=0.; return;
       }
       float n1 = texture2D(nz, g * .0065).r, n2 = texture2D(nz, g * .017 + .3).g, n3 = texture2D(nz, g * .011 + .6).b; float lush = smoothstep(.28, .58, n1 * .65 + n2 * .35), rank = smoothstep(.56, .68, n2 * .6 + n3 * .4) * lush, dry = smoothstep(.58, .76, n3 * .7 + cl * .3), bare = 1. - smoothstep(.40, .62, n1 * .4 + n2 * .3 + cl * .4);
       float on = step(rn, c.a * 1.08 * mix(1., .72, bare * (1. - lush) * .62)) * step(0., min(f.x, f.y)) * step(max(f.x, f.y), 1.);
       if (on < .5) { gl_Position = vec4(0., 0., 2., 1.); vC = vG = vec3(0.); vF = vX = 0.; return; }
-      float stalk = step(.93 - rank * .16, r4) * smoothstep(.25, .6, lush), h = mix(.265, .495, lush) * mix(.6, 1.25, r2) * mix(.74, 1.24, cl) * (1. - tuft.y * .35) * (1. + rank * .49) * mix(1., 1.48, stalk) * mix(.5, 1., c.a) * fade * tall, a = blade.z;
+      float gy=texture2D(hm,f).r; vec3 col=c.rgb*c.rgb;
+      float stalk = step(.93 - rank * .16, r4) * smoothstep(.25, .6, lush), h = mix(.34, .574, lush) * mix(.6, 1.25, r2) * mix(.74, 1.24, cl) * (1. - tuft.y * .35) * (1. + rank * .49) * mix(1., 1.48, stalk) * mix(.5, 1., c.a) * fade * tall, a = blade.z;
       vec2 gu = gust(g), side = vec2(cos(a), sin(a)), out2 = tn * tuft.zw; vec2 lean = vec2(-side.y, side.x) * mix(.1, .55, r3) * (1. - stalk * .6) + out2 * tuft.y * .55 + vec2(cos(cl * 40.), sin(cl * 40.)) * .22;
       vec2 to = normalize(eye.xz - g + 1e-3), pr = vec2(-to.y, to.x); side = normalize(side + pr * sign(dot(side, pr) + 1e-3) * .55); // never quite edge-on
-      vec2 bend = lean + vec2(.78, .5) * (gu.x * .32 + .025 + gu.y * .045) * (1. + rank * .4); vec2 pu = g - foe.xy; float pd = length(pu), pk = (1. - smoothstep(.25, 1.05, pd)) * foe.z; bend += pu / max(pd, .05) * pk * 1.5; float sag = 1. - .36 * dot(bend, bend) * t * t; h *= 1. - pk * .45;
-      float wd = (.0104 + .00148 * max(d - 2.5, 0.)) * mix(.7, 1.3, r3) * mix(1., .55, stalk), shape = mix(1. - t * t * .38, .35 + 1.9 * smoothstep(.66, .74, t) * (1. - smoothstep(.86, 1., t)), stalk);
+      vec2 bend = lean + vec2(.78, .5) * (gu.x * .61 + .032 + gu.y * .074) * (1. + rank * .4); vec2 pu = g - foe.xy; float pd = length(pu), pk = (1. - smoothstep(.25, 1.05, pd)) * foe.z; bend += pu / max(pd, .05) * pk * 1.5; float sag = inversesqrt(1. + dot(bend, bend) * t * t); h *= 1. - pk * .45;
+      float wd = (.0134 + .00159 * max(d - 2.5, 0.)) * mix(.7, 1.3, r3) * mix(1., .55, stalk), shape = mix(1. - t * t * .38, .35 + 1.9 * smoothstep(.66, .74, t) * (1. - smoothstep(.86, 1., t)), stalk);
       vec3 p = vec3(g.x, gy - .025, g.y); p.xz += side * position.x * wd * shape + bend * h * t * t + out2 * (position.z * h); p.y += h * t * max(sag, .3);
-      vec3 n = normalize(vec3(bend.x * .5 + lean.x * .7 * t, 1., bend.y * .5 + lean.y * .7 * t)); float l = lit(vec3(g.x, gy + .15, g.y)), deep = mix(.39, 1., smoothstep(.0, .68, t)); deep = mix(deep, .93, smoothstep(12., 82., d));
+      vec3 n = normalize(vec3(bend.x * .5 + lean.x * .7 * t, 1., bend.y * .5 + lean.y * .7 * t)); float l = lit(vec3(g.x, gy + .15, g.y)), deep = mix(.29, 1., smoothstep(.0, .68, t)); deep = mix(deep, .93, smoothstep(12., 82., d));
       vec3 hue = mix(vec3(1.), mix(vec3(.80, .93, .86), vec3(1.22, 1.06, .78), cl), .75) * mix(vec3(.9, .96, .92), vec3(1.12, 1.03, .96), r2); vec3 k = mix(col * 1.05, tipC, t * (.44 + .29 * r2) * (.7 + .3 * lush)) * hue; k = mix(k, straw * mix(.75, 1.15, r2), clamp(dry * (.08 + .34 * t) * step(.55, r4 + dry * .3) + stalk * smoothstep(.35, .7, t) * .7, 0., 1.)); k *= mix(.86, 1.1, fract(rn * 17.));
-      vec3 v = normalize(p - eye), hv = normalize(sunD - v); vec3 sky = mix(hemB, hemA, n.y * .5 + .5); float nl = clamp((dot(n, sunD) + .2) / 1.2, 0., 1.);
+      k *= 1. + .22 * (gu.x - .45) * t; vec3 v = normalize(p - eye), hv = normalize(sunD - v); vec3 sky = mix(hemB, hemA, n.y * .5 + .5); float nl = clamp((dot(n, sunD) + .2) / 1.2, 0., 1.);
       vC = k * deep * (sky * mix(vec3(.76, .93, 1.07), vec3(1.13, 1.19, .91), t) + sunC * nl * l) + k * vec3(1.45, 1.19, .59) * sunC * l * t * (pow(max(dot(v, sunD), 0.), 4.) * 1.1 + .10); vec3 bn = normalize(vec3(lean.x, .35, lean.y) + 1e-3); vG = (sunC * l * pow(abs(dot(bn, hv)), 18.) * .13 + sky * .03) * t * (1. - stalk) * (1. - smoothstep(14., 45., d)) * (.6 + gu.x * .8);
       vX = position.x; vF = haze(p); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    `varying vec3 vC, vG; varying float vF, vX; void main(){ float x = abs(vX); gl_FragColor = vec4(vC * (${R.k > 1 ? '1.10 - .30 * smoothstep(.0, .28, x) + .24 * x' : '1.'}) + vG, 1.); ${END} }`, { side: T.DoubleSide }, { nz: { value: K.TX('world') }, straw: U.straw }); const o = new T.Mesh(q.g, m); o.frustumCulled = false; o.renderOrder = 1; parent.add(o); return Object.assign({ R, o }, q); }); return blades; };
-const lay = (eye, see, scale, city=false) => { let n = 0; blades.forEach(({ R, off, g, per }, i) => { const b = R.b * (i>=5 ? .5+.5*scale : scale), a = 0, S = R.s, k = Math.ceil(b / S), cx = Math.round(eye.x / S), cz = Math.round(eye.z / S), h = S * .71; let c = 0; for (let j = -k; j <= k; j++) for (let q = -k; q <= k; q++) { const x = (cx + q) * S, z = (cz + j) * S, d = Math.hypot(x - eye.x, z - eye.z); if ((city && x*x+z*z < (165-h)*(165-h)) || d - h > b || d + h < a || c >= off.count || !see(x, z, h + .6)) continue; off.array[c * 2] = x; off.array[c * 2 + 1] = z; c++; } g.instanceCount = c; off.updateRange.count = c * 2; off.needsUpdate = true; n += c * per / 3; }); return n; };
+    `varying vec3 vC, vG; varying float vF, vX; void main(){ float x = abs(vX); gl_FragColor = vec4(vC * (${R.k > 1 ? '1.10 - .30 * smoothstep(.0, .28, x) + .24 * x' : '1.'}) + vG, 1.); ${END} }`, { side: T.DoubleSide }, { nz: { value: K.TX('world') }, straw: U.straw }); q.g.userData.keep=true; const o = new T.Mesh(q.g, m); o.frustumCulled = false; o.renderOrder = 1; parent.add(o); return Object.assign({ R, o }, q); }); return blades; };
+const lay = (eye, see, scale, city=false) => { let n = 0; blades.forEach(({ R, off, g, per }, i) => { const b = R.b * (i>=5 ? .5+.5*scale : scale), a = R.k===5 ? 16 : 0, S = R.s, k = Math.ceil(b / S), cx = Math.round(eye.x / S), cz = Math.round(eye.z / S), h = S * .71; let c = 0; for (let j = -k; j <= k; j++) for (let q = -k; q <= k; q++) { const x = (cx + q) * S, z = (cz + j) * S, d = Math.hypot(x - eye.x, z - eye.z); if ((city && x*x+z*z < (136-h)*(136-h)) || d - h > b || d + h < a || c >= off.count || !see(x, z, h + .6)) continue; off.array[c * 2] = x; off.array[c * 2 + 1] = z; c++; } g.instanceCount = c; off.updateRange.count = c * 2; off.needsUpdate = true; n += c * per / 3; }); return n; };
 
 /* ---------- Crowds of plants: sorted into squares, each drawn near, middle or far depending on its distance ---------- */
 class Crowd {
@@ -187,9 +301,64 @@ class Crowd {
     this.cells = Object.values(sq).map(l => { const i0 = i; let x = 0, y = 0, z = 0; l.forEach(e => { D.position.set(e[0], e[1], e[2]); D.scale.set(e[3], e[4], e[5]); D.rotation.set(e[6] || 0, e[7] || 0, e[8] || 0, 'YXZ'); D.updateMatrix(); D.matrix.toArray(this.M, i * 16); c.set(e[9] === undefined ? 0xffffff : e[9]).toArray(this.C, i * 3); x += e[0]; y += e[1]; z += e[2]; i++; }); x /= l.length; y /= l.length; z /= l.length; let r = 0; const R = this.size || 1; l.forEach(e => { r = Math.max(r, Math.hypot(e[0] - x, e[2] - z) + R * Math.max(e[3], e[4])); }); return { x, y, z, r, i0, n: l.length }; });
     const make = parts => { let one = null; return parts.map(p => { const o = new T.InstancedMesh(p.g, p.m, one ? 0 : n); if (one) { o.instanceMatrix = one.instanceMatrix; o.instanceColor = one.instanceColor; } else { one = o; o.instanceMatrix.setUsage(T.DynamicDrawUsage); o.instanceColor = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); o.instanceColor.setUsage(T.DynamicDrawUsage); } o.frustumCulled = false; o.receiveShadow = !!p.recv; if (p.depth) o.customDepthMaterial = p.depth; o.count = 0; this.parent.add(o); return o; }); }; // bark and leaves share one list of places
     this.forms.forEach(f => { f.o = make(f.parts); }); const s = this.shade; if (s) { this.sh = make(s); this.sh.forEach(o => { let was = 0; o.castShadow = true; o.onBeforeRender = () => { was = o.count; o.count = 0; }; o.onAfterRender = () => { o.count = was; }; }); } return this; }
-  clear() { this.forms.forEach(f => { (f.o || []).forEach(o => { this.parent.remove(o); o.dispose(); }); f.o = null; }); (this.sh || []).forEach(o => { this.parent.remove(o); o.dispose(); }); this.sh = null; this.cells = []; this.n = 0; }
+  clear() { this.forms.forEach(f => { (f.o || []).forEach(o => { this.parent.remove(o); o.dispose(); }); f.o = null; }); (this.sh || []).forEach(o => { this.parent.remove(o); o.dispose(); }); this.sh = null; this.batches=null; this.cells = []; this.n = 0; }
+  // The shader blends by trunk distance. Restrict each submission to that
+  // same interval, keeping the larger crown radius only for frustum tests.
+  drawTrees(eye, see, k, cast) {
+    const forms=this.forms, M=this.M, C=this.C;
+    if(!this.batches){
+      this.batches=[...forms.map(f=>f.o),this.sh].map(parts=>({
+        parts, ids:new Int32Array(this.n).fill(-1), count:0, dirty:false
+      }));
+    }
+    const batches=this.batches, shadow=batches[forms.length];
+    for(const b of batches){b.count=0;b.dirty=false;}
+    const append=(b,i)=>{
+      const j=b.count++;
+      if(b.ids[j]===i)return;
+      b.ids[j]=i; b.dirty=true;
+      const obj=b.parts[0], dst=obj.instanceMatrix.array;
+      for(let a=0;a<16;a++)dst[j*16+a]=M[i*16+a];
+      if(b!==shadow){
+        const rgb=obj.instanceColor.array;
+        for(let a=0;a<3;a++)rgb[j*3+a]=C[i*3+a];
+      }
+    };
+    const far=this.far*k+1;
+    for(const c of this.cells){
+      const dx=c.x-eye.x,dz=c.z-eye.z;
+      const visible=dx*dx+dz*dz<(far+c.r)**2 && see(c.x,c.z,c.r,c.y);
+      const inSun=!cast || cast(c.x,c.z,c.r);
+      if(!visible && !inSun)continue;
+      for(let i=c.i0;i<c.i0+c.n;i++){
+        const m=i*16,x=M[m+12],y=M[m+13],z=M[m+14];
+        const radius=this.size*Math.max(Math.abs(M[m+5]),Math.sqrt(M[m]**2+M[m+2]**2));
+        if(inSun && (!cast || cast(x,z,radius)))append(shadow,i);
+        if(!visible)continue;
+        const d=Math.sqrt((x-eye.x)**2+(z-eye.z)**2);
+        if(d>far || !see(x,z,radius,y))continue;
+        for(let j=0;j<forms.length;j++){
+          const f=forms[j];
+          if(d>=f.from*k-.5 && d<=f.to*k+.5)append(batches[j],i);
+        }
+      }
+    }
+    for(const b of batches){
+      for(const o of b.parts){o.count=b.count;o.visible=b.count>0;}
+      if(!b.dirty)continue;
+      const o=b.parts[0], m=o.instanceMatrix;
+      m.updateRange.count=b.count*16; m.needsUpdate=true;
+      if(b!==shadow){o.instanceColor.updateRange.count=b.count*3;o.instanceColor.needsUpdate=true;}
+    }
+  }
   // cast(x, z, r): does something here throw a shadow you could see? Shadows are drawn apart from the trees, also for the ones behind you
-  draw(eye, see, k, all, cast) { if (!this.n) return; const cs = this.cells, fill = (o, pick, tint) => { const M = o.instanceMatrix, C = tint && o.instanceColor; const ids = o.userData.visibleCells || (o.userData.visibleCells = new Int32Array(cs.length).fill(-1));
+  draw(eye, see, k, all, cast) { if (!this.n) return;
+    if(this.sh && this.forms.length===3 && !this.mapped){
+      if(!all)return this.drawTrees(eye,see,k,cast);
+      this.batches=null; // the atlas photo rewrites the same instance buffers
+      for(const f of this.forms)f.o[0].userData.visibleCells=null;
+    }
+    const cs = this.cells, fill = (o, pick, tint) => { const M = o.instanceMatrix, C = tint && o.instanceColor; const ids = o.userData.visibleCells || (o.userData.visibleCells = new Int32Array(cs.length).fill(-1));
       let n=0, changed=false, j=0;
       for (const c of cs) {
         if (!pick(c)) continue;
@@ -239,11 +408,11 @@ const light = (sun, hemi, fog, dir, eye) => { if (G) { const d = window.ATMOS &&
 const shade = sun => { const m = sun.shadow.map; U.shOn.value = m ? 1 : 0; if (m) { U.sh.value = m.texture; U.shM.value.copy(sun.shadow.matrix); } }; // called while drawing, after the shadows are done
 // the colours of leaves and grass on each floor, laid over LOOKS in wilds.js. Real leaves are duller than you think: the light does the rest
 const HUES = [
-  { grass: [0x719f39, 0x9ac64a, 0x377a42], tip: 0xd8dc6c, straw: 0xe7c977, leaf: [0x397b39, 0x579335, 0x216345, 0x779837], gold: [0x96ae37, 0x7a9e3f], pine: [0x40592f, 0x4a6236, 0x374f30], shrub: [0x587330, 0x6a7d36, 0x4c6a30], fern: [0x5a7d30, 0x4c7034], bloom: [0xf4f2ea, 0xe8c24a, 0x8d86c8, 0xd48aa8], kinds: ['oak0', 'birch0', 'tall0', 'spruceP0', 'oak1', 'spruceP1', 'oak2', 'birch1', 'spruce1', 'tall1'] },
-  { grass: [0xaa803a, 0xc99c50, 0x777335], tip: 0xf5ce75, straw: 0xc8a55e, leaf: [0xa9481f, 0xc06a22, 0x8d2f22, 0xc08a2c, 0x9c5524], gold: [0xc79a2c, 0xc27a26], pine: [0x4a5a2c, 0x59622e], shrub: [0x9a5226, 0x8a7030, 0x6d6a30], fern: [0x9a6c2a, 0x7d6a2c], bloom: [0xd88a3a, 0xc8603a, 0xe6d2a0], kinds: ['oak0', 'tall0', 'birch0', 'oak2', 'oak1', 'spruceP0', 'birch1', 'tall1', 'spruce0'] },
+  { grass: [0x579036, 0x95bb45, 0x246743], tip: 0xc8db69, straw: 0xe7c977, leaf: [0x347c42, 0x5b9b35, 0x1e6548, 0x81a635], gold: [0x96ae37, 0x7a9e3f], pine: [0x40592f, 0x4a6236, 0x374f30], shrub: [0x587330, 0x6a7d36, 0x4c6a30], fern: [0x5a7d30, 0x4c7034], bloom: [0xf4f2ea, 0xe8c24a, 0x8d86c8, 0xd48aa8], kinds: ['oak0', 'birch0', 'tall0', 'spruceP0', 'oak1', 'spruceP1', 'oak2', 'birch1', 'spruce1', 'tall1'] },
+  { grass: [0xaa803a, 0xc99c50, 0x777335], tip: 0xf5ce75, straw: 0xc8a55e, leaf: [0xc64c1d, 0xdd8820, 0xad371e, 0xeba12a, 0xc86117], gold: [0xc79a2c, 0xc27a26], pine: [0x4a5a2c, 0x59622e], shrub: [0x9a5226, 0x8a7030, 0x6d6a30], fern: [0x9a6c2a, 0x7d6a2c], bloom: [0xd88a3a, 0xc8603a, 0xe6d2a0], kinds: ['oak0', 'tall0', 'birch0', 'oak2', 'oak1', 'spruceP0', 'birch1', 'tall1', 'spruce0'] },
   { grass: [0x9fb0ae, 0xbccac8, 0x86a09c], tip: 0xd8e4e4, straw: 0xb0a88c, leaf: [0xa9b8bc, 0xb6c2c4, 0x98a9b2], gold: [0xb8c4c8, 0xaebcc4], pine: [0x4a625a, 0x587066, 0x3e5652], shrub: [0xa8b6ba, 0x94a6ac], fern: [0x8a9a86, 0xa0aa92], bloom: [0xe8eef4, 0xa9c0e0, 0xb8a8d0], kinds: ['spruce0', 'spruce1', 'spruceP0', 'spruce1', 'birch0', 'spruce0', 'spruceP1', 'spruce1', 'dead0'] },
-  { grass: [0x2f7068, 0x4c8c7c, 0x35557a], tip: 0x97e0bc, straw: 0x8a7ab0, leaf: [0x9c4f78, 0xa8688c, 0x7a4a8c, 0x6a559c], gold: [0x3f8f88, 0x5aa39a], pine: [0x2c5a60, 0x2c4c66, 0x3a5a70], shrub: [0x3f7f78, 0x7a4a7c], fern: [0x2f7a6c, 0x3a6480], bloom: [0xc070a0, 0x9080d0, 0xc8c0e0, 0x60b8c8], kinds: ['oak0', 'tall0', 'oak1', 'birch0', 'oak2', 'tall1', 'spruce0', 'birch1', 'spruceP0'] },
+  { grass: [0x2f7068, 0x4c8c7c, 0x35557a], tip: 0x97e0bc, straw: 0x8a7ab0, leaf: [0xd8618b, 0xe592ad, 0x985aa0, 0x7053a1], gold: [0x3f8f88, 0x5aa39a], pine: [0x2c5a60, 0x2c4c66, 0x3a5a70], shrub: [0x3f7f78, 0x7a4a7c], fern: [0x2f7a6c, 0x3a6480], bloom: [0xc070a0, 0x9080d0, 0xc8c0e0, 0x60b8c8], kinds: ['oak0', 'tall0', 'oak1', 'birch0', 'oak2', 'tall1', 'spruce0', 'birch1', 'spruceP0'] },
 ];
 const load = async (ren, t, o) => { if (!G) return; await G.load(ren, t, o); if (!G.ready) return; Object.assign(SMALL, G.SMALL); TREES.giant = () => G.tree('giant', 0); };
-return { HUES, load, get green() { return G && G.ready ? G : null; }, init, melting, light, shade, U, seeded, paint, maker, rgb, TREES, SMALL, rock, islet, leafy, cutout, mossy, grass, lay, Crowd, water, falls, puffs, beams, wings, sky, mats, get blades() { return blades; } };
+return { HUES, driftLeaves, load, get green() { return G && G.ready ? G : null; }, init, melting, light, shade, U, seeded, paint, maker, rgb, TREES, SMALL, rock, islet, leafy, cutout, mossy, grass, lay, Crowd, water, falls, puffs, beams, wings, sky, mats, get blades() { return blades; } };
 })();
