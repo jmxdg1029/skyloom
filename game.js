@@ -2340,7 +2340,7 @@ const TUTOR = window.TUTOR, teach = (k, again, town) => { if (!TUTOR || (!again 
 // the first visit to a town opens a window about it. A new town needs NAME, SUB and CARD like CITY has, and a line in townNow
 const townNow = () => inTown() ? CITY : null, greet = () => { const t = townNow(); return !!t && !!t.CARD && !indoors() && teach('town', false, t); }; let townT = 0;
 if (TUTOR) TUTOR.init({ town: greet, close: grab => resume(grab), sound: k => { if (k === 'tick') tone(1900, .05, 'sine', .035); else if (k === 'done') sfx.level(); else { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); } } });
-const begin = fresh => { TITLE.end(); firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); if (!fresh || !teach('hello')) lock(); };
+const begin = fresh => { TITLE.end(); firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); if (!fresh || !teach('hello', !online())) lock(); };
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
   if (PALS && (a === 'mates' || a.startsWith('m-'))) return void PALS.act(a); if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a.slice(4)); if (a === 's-bye') return parting(); if (a.startsWith('s-')) return soulAct(a); if (a === 'shop') return shop(); if (a.startsWith('t-')) return townAct(a); if (a === 'town') return travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); });
@@ -2354,7 +2354,7 @@ $('panel').onclick = ev => {
   if (a === 'view') { const was = FPV.on; setFP(!FPV.on); ev.target.textContent = was && FPV.on ? 'In combat: first person only' : `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
   if (a === 'gfx') { AIR.next(); ev.target.textContent = 'Graphics: ' + AIR.label; }
   if (a === 'goods') return tamGoods();
-  if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh' && online()) PALS.leave(true); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave({ den: S.den, spots: S.spots }); SUPPLIES.reset(); enter(0, true); drawArts(); resume(); firstTime(); arrive(); });
+  if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh' && online()) PALS.leave(true); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave({ den: S.den, spots: S.spots }); SUPPLIES.reset(); enter(0, true); drawArts(); resume(false); firstTime(); arrive(); }).then(() => { if (state === 'play' && !teach('hello', true)) lock(); });
 };
 const mute = () => say(SOUND.toggle() ? 'Sound on.' : `Sound off. Press ${KL('KeyN')} to turn it back on.`, 2.5); // N
 const bindInput = () => {
