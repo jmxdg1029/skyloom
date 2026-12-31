@@ -53,6 +53,14 @@ const bagView = () => { const all = items(), l = all.filter(i => kind === 'all' 
     if (up && up.heal > q.heal) tip = `<p class="dim">At your level you can buy ${up.name}, which restores ${up.heal}.</p>`;
     b = btn('use-' + q.id, `<i></i>${!no ? q.kind === 'potion' ? 'Drink one' : 'Eat one' : no === 'soon' ? `Ready in ${left} second${left === 1 ? '' : 's'}` : q.kind === 'food' && SUPPLIES.meal ? `Still eating, ${Math.ceil(SUPPLIES.meal.left)} seconds left` : no.replace(/\.$/, '')}`, !no, !no); }
   if (it.gear) b = btn('use-' + it.id, `<i>${it.on ? 'E' : ''}</i>${it.on ? 'Equipped' : 'Equip'}`, !it.on, !it.on);
+  const offer = !it.on && TRADE.goods(S).find(q => q.id === it.id);
+  if (offer) {
+    const label = num(offer.cost) + (offer.cost === 1 ? ' coin' : ' coins');
+    if (sure === 'sell:' + it.id) {
+      b = btn('cancel', 'Cancel') + btn('confirm-' + it.id, 'Sell for ' + label, true);
+      tip += '<p class="dim">Sell ' + (it.sup ? 'one ' : '') + it.name + '?' + (it.gear && it.gear.drop ? ' Shops cannot replace this drop.' : '') + '</p>';
+    } else b += btn('sell-' + it.id, (it.sup ? 'Sell one' : 'Sell') + ' · ' + label);
+  } else if (it.gear && !it.on && !it.gear.cost) tip += '<p class="dim">Starter gear cannot be sold.</p>';
   return [L, pane(it.gear ? `<b style="font-weight:inherit;color:${rar(it.id)}">${it.name}</b>` : it.name, `<div class="big">${it.pic}</div><p class="kind">${it.gear ? DROPS.tag(it.id) + ' ' + it.type.toLowerCase() : it.type}${it.gear && it.gear.drop ? it.kind === 'a' ? `, ${DROPS.SETS[it.gear.floor]}` : `, dropped by ${K.ISLES[it.gear.floor].boss.name}` : ''}${it.sup ? `, you have ${it.n} of ${SUPPLIES.cap(it.id)}` : ''}</p><p>${it.info}.</p>${cmp ? `<dl>${cmp}</dl>` : ''}${tip}`, '', b)]; };
 
 const WEAPON = { sword: ['Sword', 'Quick three-cut combos up close'], spear: ['Spear', 'Thrusts and sweeps from a step further back'], hammer: ['Hammer', 'Slower swings that hit hardest'] };
@@ -101,14 +109,20 @@ const frame = dt => { if (!open) return; now += dt; const id = tab === 'allies' 
 const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; if (t === 'skills') HOTBAR.fresh(); open = true; tab = t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); if (window.TUTOR) TUTOR.page(tab); };
 const hide = () => { if (!open) return; HOTBAR.stop(); home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
 const go = t => { if (t === tab) return; HOTBAR.stop(); tab = t; sure = ''; if (t === 'skills') HOTBAR.fresh(); if (t === 'bag') { kind = 'all'; pick = ''; } draw(); if (window.TUTOR) TUTOR.page(tab); };
-const press = a => { const [k, v] = a.split('-'); sure = k === 'part' ? v : ''; if (k === 'bye') K.part(v);
+const press = a => { const [k, v] = a.split('-'); const previous = sure;
+  sure = k === 'part' ? v : '';
+  if (tab === 'bag' && v === pick && (k === 'sell' || k === 'confirm')) {
+    if (k === 'sell') sure = 'sell:' + v;
+    else if (previous === 'sell:' + v) K.sell(v);
+    return draw();
+  } if (k === 'bye') K.part(v);
   if (k === 'kind') { kind = v; if (tab !== 'bag') { tab = 'bag'; const g = K.gear(); pick = v === 'w' ? 'w' + g.wi : 'a' + g.ai; } } if (k === 'item') pick = v; if (k === 'ally') ally = v; if (k === 'skills') return go('skills'); if (tab === 'skills' || k === 'slot') HOTBAR.press(k, +v);
   if (k === 'use' && K.use(v)) act = /^w\d/.test(v) ? { key: 's1', t: 0, dur: .47 } : { t: 0, dur: 1.3 };
   draw(); };
 const key = e => { const c = e.code; if (e.repeat && !/^Arrow/.test(c)) return; if (c === 'Escape' || c === 'KeyP') { e.preventDefault(); return K.close(c !== 'Escape'); }
   const t = { KeyC: 'char', KeyI: 'bag', KeyK: 'skills' }[c]; if (t) return tab === t ? K.close(true) : go(t); if ((tab === 'skills' || tab === 'bag') && HOTBAR.key(c)) return draw(); if (c === 'KeyM') return K.map();
   const f = document.activeElement; if (/^Arrow/.test(c) && f && f.dataset.t) { const i = TABS.findIndex(q => q[0] === tab), n = TABS[(i + (c === 'ArrowLeft' || c === 'ArrowUp' ? TABS.length - 1 : 1)) % TABS.length][0]; go(n); $('cmT').querySelector(`[data-t=${n}]`).focus(); } };
-const init = k => { K = k; HOTBAR.onChoose(id => { if (tab === 'bag' && SUPPLIES.count(K.S, id)) { if (kind !== 'all') kind = 's'; pick = id; } }); $('cmT').innerHTML = TABS.map(([i, t]) => `<button role="tab" data-t="${i}"><i>${sign(i)}</i>${t}</button>`).join(''); $('cmG').innerHTML = `<button data-g="map"><i>${sign('map')}</i>Map</button>`; $('cmT').onclick = e => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); }; $('cmG').onclick = e => { const b = e.target.closest('[data-g]'); if (b) K[b.dataset.g](); }; $('cmX').onclick = () => K.close(true); $('bagB').onclick = () => K.open('bag');
+const init = k => { K = k; HOTBAR.onChoose(id => { if (tab === 'bag' && SUPPLIES.count(K.S, id)) { sure = ''; if (kind !== 'all') kind = 's'; pick = id; } }); $('cmT').innerHTML = TABS.map(([i, t]) => `<button role="tab" data-t="${i}"><i>${sign(i)}</i>${t}</button>`).join(''); $('cmG').innerHTML = `<button data-g="map"><i>${sign('map')}</i>Map</button>`; $('cmT').onclick = e => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); }; $('cmG').onclick = e => { const b = e.target.closest('[data-g]'); if (b) K[b.dataset.g](); }; $('cmX').onclick = () => K.close(true); $('bagB').onclick = () => K.open('bag');
   $('cmL').onclick = $('cmR').onclick = e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) press(b.dataset.a); };
   $('cmPrev').onclick = () => { turn -= .6; }; $('cmNext').onclick = () => { turn += .6; }; const s = $('cmS'); let x = null; s.onpointerdown = e => { if (e.target !== s) return; x = e.clientX; s.setPointerCapture(e.pointerId); }; s.onpointermove = e => { if (x === null) return; turn -= (e.clientX - x) * .011; x = e.clientX; }; s.onpointerup = s.onpointercancel = () => { x = null; }; };
 return { init, show, hide, key, frame, behind, refresh: () => draw(), demo: (key, dur) => { act = { key, t: 0, dur }; }, get isOpen() { return open; }, get scene() { return stage; }, get cam() { return cam; } };

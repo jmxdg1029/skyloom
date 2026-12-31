@@ -108,7 +108,11 @@ const GROUNDED = `#include <color_fragment>
   float col0 = mix(.78, 1.22, n1.b * .55 + n0.r * .45) * mix(.9, 1.1, n2.a); vec3 hue = mix(vec3(1.1, 1., .84), vec3(.9, 1.01, 1.08), n0.g * .6 + n1.a * .4), tint = clamp(vColor / gdM, .35, 1.7); tint = mix(vec3(1.), tint, gdP.w * (1. - path * .55)); G.col *= col0 * hue * tint;
   // The meadow continues underneath the blades at the far fade.
   float meadow = rest*(1.-bare)*(1.-cl)*(1.-gdP.y);
-  G.col = mix(G.col,vColor*col0*1.14,.42*meadow);
+  // Carry the field's light and dark swathes through the blade fade and over distant slopes.
+  float fieldFade = smoothstep(14.,105.,dist);
+  float ripple = smoothstep(.28,.74,n2.g*.43+n1.r*.39+n0.b*.18);
+  vec3 tuftTint = mix(vec3(.87,1.02,.94),vec3(1.48,1.36,.79),ripple);
+  G.col = mix(G.col,vColor*col0*tuftTint*(1.07+.25*fieldFade),(.56+.32*fieldFade)*meadow);
   G.n = normalize(mix(G.n,wn,.28*meadow));
   float snow = gdP.y * smoothstep(.34, .62, G.h * .55 + n2.b * .5 + n1.r * .25 - path * .24 - shore * .5) * smoothstep(.45, .8, G.n.y); G.col = mix(G.col, vec3(.8, .84, .9) * col0, snow * .92 * (1. - rest * (1. - bare)));
   gdWet = smoothstep(.12, .6, c.b + (n2.a - .5) * .25); float level = smoothstep(.985, .995, wn.y) * path * gdP.x * smoothstep(.56, .74, n1.b * .5 + n2.g * .5 + .08), pool = smoothstep(.0, .1, level * .62 - G.h * .6 + .02) * smoothstep(0., .1, level); gdWet = max(gdWet, smoothstep(0., .5, level) * .7);
@@ -134,6 +138,39 @@ void main(){ ivec2 b = ivec2(gl_FragCoord.xy) * 4, m = textureSize(t, lod) - 1; 
   o = uvec4(A0 | A1 << 8 | lw, hw, q0 | q1 << 16, ci); }`;
 const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('a surface picture did not open')); i.src = src; });
 let bytes = 0, packed = false;
+ // Painted timber. Long tapered strokes and sparse knots follow the existing timber UVs.
+ function paintedWood(planks){
+   const canvas=n=>{const c=document.createElement('canvas');c.width=c.height=n;return c};
+   const tile=canvas(1024),ctx=tile.getContext('2d'),pack=canvas(128),maps=pack.getContext('2d');
+   let seed=planks?142:91;
+   const random=()=>((seed=seed*16807%2147483647)/2147483647);
+   ctx.fillStyle='#b67e54';ctx.fillRect(0,0,1024,1024);
+   for(let i=0;i<180;i++){
+     const u=random()*1024,v=random()*1024,w=i<42?10+random()*24:1+random()*5,len=65+random()*520;
+     const bend=(random()-.5)*22,lit=random()<.46;
+     ctx.fillStyle=lit?'#ffd997':'#622f20';ctx.globalAlpha=.07+.15*random();
+     for(let x of [u,u-1024,u+1024])for(let y of [v,v-1024]){
+       ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+w,y+len*.17,x+bend+w,y+len*.62,x+bend,y+len);
+       ctx.bezierCurveTo(x+bend+w*.16,y+len*.64,x,y+len*.36,x,y);ctx.fill();
+     }
+   }
+   for(let i=0;i<8;i++){
+     const x=36+random()*952,y=90+random()*844;
+     for(let j=0;j<3;j++){
+       ctx.beginPath();ctx.ellipse(x+j*2,y,4+j*5,13+j*24,.04,.14,Math.PI*(j?1.45:2.1));
+       ctx.globalAlpha=.31-j*.06;ctx.strokeStyle='#6c3222';ctx.lineWidth=3-j*.6;ctx.stroke();
+     }
+   }
+   if(planks)for(let i=0;i<8;i++){
+     ctx.fillStyle='#55281c';ctx.globalAlpha=.56;ctx.fillRect(i*128,0,4,1024);
+     ctx.fillStyle='#ffe3aa';ctx.globalAlpha=.35;ctx.fillRect(i*128+4,0,3,1024);
+   }
+   maps.fillStyle='#808080';maps.fillRect(0,0,128,128);
+   maps.fillStyle='#dbdbdb';maps.fillRect(64,64,32,32);
+   maps.fillStyle='#fafafa';maps.fillRect(96,64,32,32);
+   const result=[tile,pack];result.mean=new T.Vector3(.46,.205,.09);return result;
+ }
+
 const load = async (ren, o = {}) => { // o.side: 512 on slow computers and phones. o.plain: don't pack
   if (ready) return; const A = window.SURF_ART || {}, gl = ren.getContext(), N = LAYERS.length, G = gl; const s3 = !o.plain && gl.getExtension('WEBGL_compressed_texture_s3tc'), an = gl.getExtension('EXT_texture_filter_anisotropic'); side = o.side || (Math.min(screen.width, screen.height) < 600 || !s3 ? 512 : 1024);
   const prog = fs => { const p = gl.createProgram(), sh = [[G.VERTEX_SHADER, VS], [G.FRAGMENT_SHADER, fs]].map(([k, t]) => { const s = gl.createShader(k); gl.shaderSource(s, t); gl.compileShader(s); gl.attachShader(p, s); return s; }); gl.linkProgram(p); if (!gl.getProgramParameter(p, G.LINK_STATUS)) throw new Error('surfaces: ' + sh.map(s => gl.getShaderInfoLog(s)).join(' ')); sh.forEach(s => gl.deleteShader(s)); return { p, u: k => gl.getUniformLocation(p, k) }; };
@@ -143,8 +180,8 @@ const load = async (ren, o = {}) => { // o.side: 512 on slow computers and phone
   const va = gl.createVertexArray(), split = prog(SPLIT), pk = s3 && prog(PACK), was = ren.getRenderTarget(), ta = mk(4), tb = mk(2), one = flat(side, G.RGBA8, levels), box = s3 && flat(side / 4, G.RGBA32UI, 1), fb = gl.createFramebuffer(), fp = s3 && gl.createFramebuffer(), buf = s3 && gl.createBuffer(), mean = [], cu = [split.u('c'), split.u('d'), split.u('n'), split.u('what')], pu = s3 && [pk.u('t'), pk.u('lod'), pk.u('w')];
   if (s3) { gl.bindBuffer(G.PIXEL_PACK_BUFFER, buf); gl.bufferData(G.PIXEL_PACK_BUFFER, side * side, G.STREAM_COPY); gl.bindBuffer(G.PIXEL_PACK_BUFFER, null); }
   const up = im => { const t = gl.createTexture(); gl.bindTexture(G.TEXTURE_2D, t); gl.texImage2D(G.TEXTURE_2D, 0, G.RGBA8, G.RGBA, G.UNSIGNED_BYTE, im); gl.texParameteri(G.TEXTURE_2D, G.TEXTURE_MIN_FILTER, G.LINEAR); gl.texParameteri(G.TEXTURE_2D, G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE); gl.texParameteri(G.TEXTURE_2D, G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE); return t; };
-  const grab = i => { const a = A[LAYERS[i]]; return a ? Promise.all([img(a.c), img(a.d)]) : null; }, ahead = []; // opens a few pictures at a time, all at once would take half a gigabyte
-  for (let i = 0; i < N; i++) { for (let k = i; k < Math.min(N, i + 4); k++) if (!ahead[k]) ahead[k] = grab(k); const p = await ahead[i], a = A[LAYERS[i]]; ahead[i] = 1; mean.push(a ? new T.Vector3(...a.mean) : new T.Vector3(.2, .2, .2)); start(); gl.activeTexture(G.TEXTURE0); const t = p ? p.map(up) : null;
+  const grab = i => { if(['beam','plank'].includes(LAYERS[i]))return paintedWood(LAYERS[i]==='plank'); const a = A[LAYERS[i]]; return a ? Promise.all([img(a.c), img(a.d)]) : null; }, ahead = []; // opens a few pictures at a time, all at once would take half a gigabyte
+  for (let i = 0; i < N; i++) { for (let k = i; k < Math.min(N, i + 4); k++) if (!ahead[k]) ahead[k] = grab(k); const p = await ahead[i], a = A[LAYERS[i]]; ahead[i] = 1; mean.push(p && p.mean ? p.mean : a ? new T.Vector3(...a.mean) : new T.Vector3(.2, .2, .2)); start(); gl.activeTexture(G.TEXTURE0); const t = p ? p.map(up) : null;
     for (let w = 0; w < 2; w++) { gl.bindFramebuffer(G.FRAMEBUFFER, fb); gl.framebufferTexture2D(G.FRAMEBUFFER, G.COLOR_ATTACHMENT0, G.TEXTURE_2D, one, 0); gl.viewport(0, 0, side, side); if (t) { gl.useProgram(split.p); gl.uniform1i(cu[0], 0); gl.uniform1i(cu[1], 1); gl.uniform1f(cu[2], side); gl.uniform1i(cu[3], w); gl.activeTexture(G.TEXTURE1); gl.bindTexture(G.TEXTURE_2D, t[1]); gl.activeTexture(G.TEXTURE0); gl.bindTexture(G.TEXTURE_2D, t[0]); gl.drawArrays(G.TRIANGLES, 0, 3); } else gl.clearBufferfv(G.COLOR, 0, w ? [.8, .5, 1, .5] : [.48, .48, .48, .5]);
       gl.bindTexture(G.TEXTURE_2D, one); gl.generateMipmap(G.TEXTURE_2D); const to = w ? tb : ta;
       for (let l = 0; l < levels; l++) { const s = side >> l; if (!s3) { gl.framebufferTexture2D(G.FRAMEBUFFER, G.COLOR_ATTACHMENT0, G.TEXTURE_2D, one, l); gl.bindTexture(G.TEXTURE_2D_ARRAY, to); gl.copyTexSubImage3D(G.TEXTURE_2D_ARRAY, l, 0, 0, i, 0, 0, s, s); continue; }

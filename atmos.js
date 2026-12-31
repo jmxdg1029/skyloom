@@ -19,7 +19,7 @@ const ORDER = ['high', 'medium', 'low'], KEY = 'skyloom-graphics'; let pick = 'a
 /* ---------- The mood of each place ---------- */
 // cover: how much of the sky is cloud. mist: how thick the air is. low: metres the mist reaches up. shaft: strength of the light beams. glow: bloom. from: brightness where bloom starts
 const MOOD = [
-  { cover: .42, mist: .0021, low: 9, shaft: .96, glow: .64, from: 1.52, tint: 0xfff2e3 },
+  { cover: .42, mist: .00155, low: 9, shaft: .96, glow: .52, from: 1.52, tint: 0xfff2e3 },
   { cover: .46, mist: .0024, low: 6, shaft: .6, glow: .62, from: 1.6, tint: 0xffffff },
   { cover: .52, mist: .0016, low: 6, shaft: .8, glow: .45, from: 1.9, tint: 0xffffff },
   { cover: .48, mist: .0034, low: 5, shaft: .8, glow: .85, from: 1.1, tint: 0xffffff },
@@ -27,7 +27,7 @@ const MOOD = [
 /* The light of each floor. sun: [colour, strength, height in degrees, direction in degrees]. sky: overhead and at the horizon. ring: the glow around the sun. sky2: light from the sky, its strength. ground: light thrown back by the sunny ground
    air: [how much the distance fills in per metre, metres of height over which the air thins out, colour that gets lost on the way: red, green, blue]. grade: [exposure, contrast, saturation, white balance, tint of the shadows, tint of the light parts] */
 const LIGHT = [
-  { sun: [0xffd39a, 2.08, 29, 55], sky: [0x5789c6, 0xffdfb3], ring: [0xffcb86, .72], sky2: [0xa4c4f4, .66], ground: [0x8a8450, .8], air: [.00042, 355, .73, .93, 1.26], grade: [.96, 1.03, 1.08, [1.055, 1, .948], 0x28334e, 0xffefd3], stars: 0 },
+  { sun: [0xffd39a, 2.08, 29, 55], sky: [0x5789c6, 0xffdfb3], ring: [0xffcb86, .72], sky2: [0xa4c4f4, .66], ground: [0x8a8450, .8], air: [.00029, 423, .64, .84, 1.18], grade: [.99, 1.105, 1.16, [1.055, 1, .948], 0x28334e, 0xffefd3], stars: 0 },
   { sun: [0xffb066, 2.1, 19, 38], sky: [0x3c629c, 0xf6c698], ring: [0xffa860, 1.1], sky2: [0xb4b4dc, .68], ground: [0xa87a48, .8], air: [.00042, 380, .8, 1.0, 1.3], grade: [.96, 1.08, 1.03, [1.04, 1, .95], 0x1c1c40, 0xffe6c4], stars: 0 },
   { sun: [0xfff0da, 1.35, 27, 62], sky: [0x2a62b0, 0xc4dcf0], ring: [0xfff2e0, .55], sky2: [0x9cc0f8, .54], ground: [0xa8bcd4, .72], air: [.00034, 460, .62, .95, 1.5], grade: [.90, 1.12, 1.06, [1.0, 1, 1.02], 0x10244c, 0xfff6ec], stars: 0 },
   { sun: [0xff9a80, 1.5, 14, 48], sky: [0x101a50, 0x94588e], ring: [0xff7c62, 1.25], sky2: [0x8a98e4, .80], ground: [0x5a5a8c, .8], air: [.00060, 260, .9, 1.05, 1.2], grade: [1.12, 1.06, 1.06, [1.02, .98, 1.04], 0x1a1450, 0xffe0e4], stars: 1.7 },
@@ -105,11 +105,13 @@ const farShadow = all => { // one step of the far picture. all: everything at on
 };
 const makeFar = () => { F.cam = new T.OrthographicCamera(-FAR_R, FAR_R, FAR_R, -FAR_R, 0, FAR_D); F.sc = new T.Scene(); F.sc.matrixWorldAutoUpdate = false; F.sc.matrixAutoUpdate = false; F.copy = pass('varying vec2 u; uniform highp sampler2D t; void main(){ gl_FragColor = vec4(1.); gl_FragDepth = texture2D(t, u).r; }', { t: { value: F.back.depthTexture } }, { depthTest: true, depthWrite: true, depthFunc: T.AlwaysDepth });
   F.cl = pass(CLOUD + 'varying vec2 u; uniform vec3 at, R, U, L; uniform float dark; void main(){ vec2 q = (u - .5) * 2. * float(' + CLOUD_R + '); vec3 p = at + R * q.x + U * q.y; float y = Y0 + 150.; p += L * ((y - p.y) / max(L.y, .1)); p.y = y; float v = puffy(p, .22, 0.); gl_FragColor = vec4(vec3(1. - dark * smoothstep(.02, .55, v)), 1.); }', { nz: CL.nz, cover: CL.cover, w: { value: 0 }, at: { value: new T.Vector3() }, R: { value: new T.Vector3() }, U: { value: new T.Vector3() }, L: { value: new T.Vector3() }, dark: { value: .72 } }); };
-const shadows = out => { // before each picture
+const shadows = (out,updateNear) => { // before each picture
   if (!F.patched || !F.cam) return; const S = K.sun, open = out && on; if (!open) { F.M.copy(F.off); F.ck.x = 0; airU.airK.value.w = 0; airU.farOn.value = 0; return; }
   if (F.fresh) { F.busy = false; F.fresh = false; F.d = null; farShadow(true); } else farShadow(false);
-  S.updateMatrixWorld(); S.target.updateMatrixWorld(); S.shadow.updateMatrices(S); F.M.copy(S.shadow.matrix).invert().premultiply(F.W); airU.farOn.value = 1;
-  const u = F.cl.uniforms, e = F.W.elements; u.w.value = K.time(); basis(F.dl); u.at.value.copy(F.cs); u.R.value.copy(stV.R); u.U.value.copy(stV.U); u.L.value.copy(stV.L); u.dark.value = .72 * clamp(K.sky.k.value * 1.4 - .1) * clamp(K.sunDir.y * 5 - .2, .35, 1); draw(F.cl, F.cloud); F.ck.x = 1; airU.airK.value.w = 1;
+  if(updateNear){ S.updateMatrixWorld(); S.target.updateMatrixWorld(); S.shadow.updateMatrices(S); } F.M.copy(S.shadow.matrix).invert().premultiply(F.W); airU.farOn.value = 1;
+  const u = F.cl.uniforms, e = F.W.elements; u.w.value = K.time(); basis(F.dl); u.at.value.copy(F.cs); u.R.value.copy(stV.R); u.U.value.copy(stV.U); u.L.value.copy(stV.L); u.dark.value = .72 * clamp(K.sky.k.value * 1.4 - .1) * clamp(K.sunDir.y * 5 - .2, .35, 1); if (F.cloudTime===undefined || Math.abs(u.w.value-F.cloudTime)>.065 || F.cloudBasis!==F.front || !F.ck.x){
+    draw(F.cl,F.cloud);F.cloudTime=u.w.value;F.cloudBasis=F.front;
+  } F.ck.x = 1; airU.airK.value.w = 1;
 };
 
 /* ---------- A block of 3D noise, drawn once by the graphics card ---------- */
@@ -345,7 +347,7 @@ let look = null; const sight = (p, cam) => {
   // Low sun warms lit surfaces while the shadows retain a cool violet bounce.
   look.wb.x += .07*low; look.wb.z -= .07*low;
   look.lo.lerp(c.set(0x513147),.52*low); look.hi.lerp(c.set(0xffcd95),.45*low);
-  look.con -= .04*low;
+  look.con -= .018*low;
   const s = skyM.uniforms; s.stars.value = p.isle ? L.stars : n * 1.1; s.tw.value = K.time(); s.sunk.value.copy(K.sun.color).multiplyScalar(K.sun.intensity * .55);
 };
 
@@ -359,7 +361,39 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   const { scene, cam } = o, view = o.view, p = mood.p || K.place(), out = !view && !p.room && !p.cave, w = K.time(), q = TIERS[tier], FU = out && deep && window.FLORA && FLORA.U, fog = scene.fog, f0 = fog.near, f1 = fog.far; if (!view) sight(p, cam);
   if (out && deep) { fog.near = 1e6; fog.far = 2e6; if (FU && FU.fogN) { FU.fogN.value = 1e6; FU.fogF.value = 2e6; } } 
   if (!view) { settle(0); if (out && K.skyO.visible) clouds(); const day = K.sun.color, L = K.sun.intensity; [driftM, fxM].forEach(m => { m.uniforms.eye.value.copy(cam.position); m.uniforms.sc.value.copy(day).multiplyScalar(L); m.uniforms.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity); }); const u = driftM.uniforms; u.w.value = w; u.sd.value.copy(p.room ? K.sun.position : K.sunDir); if (p.room) u.sd.value.sub(K.sun.target.position).normalize(); u.night.value = p.isle === 3 ? .9 : p.night; u.ground.value = K.P.y; u.tall.value = p.room ? 4.4 : p.cave ? 9 : 13; u.room.value = p.room ? 1 : 0; u.minw.value = 1.1 * Math.tan(cam.fov * Math.PI / 360) / H * 1.6; fxM.uniforms.w.value = clock; flush(); drift.visible = driftN > 0; fxO.visible = last > clock; }
-  if (!view) { shadows(out); if (window.FLORA && FLORA.U.shM) { FLORA.shade(K.sun); } } ren.setRenderTarget(main); ren.render(scene, cam); fog.near = f0; fog.far = f1; const info = Object.assign({}, ren.info.render); let a = air[2];
+  // Keep full-size shadow maps. Reuse their exact projection between updates.
+  const sh=K.sun.shadow, auto=sh.autoUpdate, now=performance.now();
+  const reuse=out && !F.fresh && sh.map && !sh.needsUpdate && M.sunDir && M.sunDir.dot(K.sunDir)>.99999 &&
+    M.eyeShadow.distanceToSquared(K.P)<.09 && now-M.shadowAt<1000/38;
+  if(reuse) sh.autoUpdate=false;
+  else if(out){
+    M.eyeShadow=(M.eyeShadow||new T.Vector3()).copy(K.P);
+    M.sunDir=(M.sunDir||new T.Vector3()).copy(K.sunDir);
+    M.shadowAt=now;
+  } else M.shadowAt=-Infinity;
+  if (!view) { shadows(out,!reuse); if (window.FLORA && FLORA.U.shM) { FLORA.shade(K.sun); } } ren.setRenderTarget(main); // Cull whole character rigs before Three traverses their skinned meshes.
+  // Leave participants in the sun's shadow volume alone on shadow updates.
+  const hidden=M.hidden||(M.hidden=[]);
+  if(out && p.town>0 && window.CITY){
+    const fr=M.visibleFrustum||(M.visibleFrustum=new T.Frustum());
+    const sunFr=M.shadowFrustum||(M.shadowFrustum=new T.Frustum());
+    const product=M.product||(M.product=new T.Matrix4());
+    const ball=M.actorBall||(M.actorBall=new T.Sphere(new T.Vector3(),3.6));
+    cam.updateMatrixWorld();
+    fr.setFromProjectionMatrix(product.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    if(!reuse)sunFr.setFromProjectionMatrix(product.multiplyMatrices(sh.camera.projectionMatrix,sh.camera.matrixWorldInverse));
+    for(const c of CITY.folk){
+      if(!c.g.visible || c.stayIn)continue;
+      ball.center.copy(c.g.position);ball.center.y+=1.3;
+      if(fr.intersectsSphere(ball)||(!reuse&&sunFr.intersectsSphere(ball)))continue;
+      c.g.visible=false;hidden.push(c.g);
+    }
+  }
+  try { ren.render(scene, cam); } finally {
+    sh.autoUpdate=auto;
+    for(const obj of hidden)obj.visible=true;
+    hidden.length=0;
+  } fog.near = f0; fog.far = f1; const info = Object.assign({}, ren.info.render); let a = air[2];
   if (deep) { half.uniforms.dp.value = main.depthTexture; half.uniforms.nf.value.set(cam.near, cam.far); draw(half, halfs[0]); M.iv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); }
   if (!view && deep) { const u = vol.uniforms, S = K.sun; u.open.value = out ? 1 : 0; u.iv.value.copy(M.iv); u.dp.value = main.depthTexture; shadeInto(u); u.eye.value.copy(cam.position); u.sd.value.copy(p.room ? M.s.copy(S.position).sub(S.target.position).normalize() : K.sunDir); u.sc.value.copy(S.color).multiplyScalar(S.intensity); u.amb.value.copy(K.hemi.color).multiplyScalar(K.hemi.intensity); u.fogc.value.copy(scene.fog.color); if (p.cave) { u.fogc.value.set(p.glow).multiplyScalar(.5); u.amb.value.multiplyScalar(.6); } u.w.value = w; u.mist.value = mood.mist; u.low.value = mood.low; u.base.value = K.P.y; u.shaft.value = mood.shaft * (p.cave ? 0 : lerp(3.6, 2.2, p.night)); u.far.value = p.room ? 14 : p.town > .2 ? 78 : 64; u.cover.value = mood.cover; u.out1.value = out ? 1 : 0; u.n.value = TIERS[tier].steps;
     const ls = K.lamps(LAMPS, cam.position), kl = p.room ? .012 : p.cave ? .022 : .045; for (let i = 0; i < LAMPS; i++) { const l = ls[i], q = u.lp.value[i]; if (l) { q.set(l.x, l.y, l.z, l.r); u.lc.value[i].copy(l.c).multiplyScalar(l.k * kl); } else q.set(0, 0, 0, 0); }

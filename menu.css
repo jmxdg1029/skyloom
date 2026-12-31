@@ -54,3 +54,8 @@
 @media(prefers-reduced-motion:reduce){#cmL,#cmR{animation:none}}
 /* rarity: the word and a colored edge, see drops.js */
 #cmenu .rar{font-weight:600}#cmenu .eq span>span{display:inline;padding:0}#cmenu button.slot.rare::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--r)}#cmenu button.slot.rare{outline:2px solid var(--r);outline-offset:-2px}
+
+#cmenu.v-bag #cmR .foot{gap:4px;flex-wrap:wrap}
+#cmenu.v-bag #cmR .foot button{font-size:15px;padding:4px 10px;min-height:38px}
+#cmenu.v-bag #cmR .foot button[data-a^="sell-"]{color:#81460d;background:#fff1d7;border:1px solid #e3b26b}
+#cmenu.v-bag #cmR .foot button[data-a^="confirm-"]{background:#a04b13;color:white}

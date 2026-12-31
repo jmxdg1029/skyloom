@@ -524,6 +524,11 @@ function makeFolk(o) {
   const part = (p, k, f, def = 'cloth', sx = 1, sz = sx) => SK && OWN.test(k) ? null : ink(add(p, sculpt(K + k, f, def), vc, 0, 0, 0, sx, 1, sz));
   const jt = (n, p, x, y, z) => { const q = group(p, x, y, z); q.rotation.order = 'YXZ'; q.t = [0, 0, 0]; J[n] = q; return q; };
   const wd = o.wide || 1, coat = o.coat, hi = tint(coat, 1.25), lea = o.leather || 0x5a3a2a, leh = tint(lea, 1.4), brass = 0xc79a4a, sk = o.skin, sh = new T.Color(sk).multiply(new T.Color(1, .8, .74)).getHex(), hr = o.hair, hh = tint(hr, 1.16), hd0 = tint(hr, .6);
+  // Skip hidden NPC hierarchies during the scene's automatic matrix walk.
+  // Explicit updates for attachment and pose queries still work.
+  if(SK) g.updateMatrixWorld = function(force) {
+    if(this.visible || !this.parent) T.Object3D.prototype.updateMatrixWorld.call(this,force);
+  };
   const hp = jt('hp', b, 0, .9, 0); part(hp, 'hips', ({ loft }) => loft([[0, -.1, 0, .1, .09], [0, -.03, 0, .15 * wd, .115], [0, .06, 0, .148 * wd, .11], [0, .12, 0, .14 * wd, .105]], o.legs, o.legs, 18), 'cloth', .86);
   const sp = jt('sp', hp, 0, .1, 0);
   part(sp, 'torso', ({ loft, ell }) => {
@@ -643,7 +648,7 @@ function makeFolk(o) {
     scarf.forEach(p => { const i = p.i; p.rotation.x = (i ? .07 : .14) + fl * (i ? .1 : .95) + Math.sin(time * 5.5 - i * .9 + p.q) * (.04 + fl * .15); p.rotation.z = Math.sin(time * 3.1 - i * .7 + p.q * 2) * (.05 + fl * .08) + (i ? 0 : p.q * .12); }); pony.forEach((p, i) => { p.rotation.x = (i ? .03 : .22) + fl * (i ? .08 : .4) + Math.sin(ph - i * .7) * .14 * fl + Math.sin(time * 2 - i) * .025; p.rotation.z = Math.sin(ph * .5 - i * .6) * .16 * fl; });
     const ns = s > 0 ? 1 : -1, hit = ns !== stepS && r > .5 && !A; stepS = ns; return hit;
   };
-  return o.id === 'hero' && window.makeHero && window.HERO_DATA ? wearHero({ g, b }) : { g, b, pose, tip, base, mats, skin };
+  return o.id === 'hero' && window.makeHero && window.HERO_DATA ? wearHero({ g, b }) : { g, b, pose, tip, base, mats, skin, markerHead: hd };
 }
 // The main character (hero.js) has his own body and plays his own moves; the jointed body above is only the fallback when his files are missing.
 function wearHero({ g, b }) {
@@ -1728,7 +1733,12 @@ const mapPhoto = (half, N, cx = 0, cz = 0) => { // the map's picture is the real
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), lut = Array.from({ length: 256 }, (_, i) => { const v = i / 255; return (v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055) * 255; });
   for (let r = 0; r < N; r++) for (let q = 0, a = (N - 1 - r) * N * 4, b = r * N * 4; q < N * 4; q += 4) { im.data[b + q] = lut[px[a + q]]; im.data[b + q + 1] = lut[px[a + q + 1]]; im.data[b + q + 2] = lut[px[a + q + 2]]; im.data[b + q + 3] = 255; } x.putImageData(im, 0, 0); return cv;
 };
-const selling = again => ({ goods: TRADE.goods(S), sell: (id, n) => { if (!TRADE.sell(S, id, n)) return sfx.no(); sfx.coin(); store(); again(); } }); // the shop screen's Sell side, the same with every shopkeeper (trade.js)
+const sellItem = (id, n = 1) => {
+  const paid = TRADE.sell(S, id, n);
+  if (!paid) { sfx.no(); return false; }
+  store(); sfx.coin(); return true;
+};
+const selling = again => ({ goods: TRADE.goods(S), sell: (id, n) => { if (sellItem(id,n)) again(); } }); // the shop screen's Sell side, the same with every shopkeeper (trade.js)
 const SHOP = window.SKYSHOP, tamGoods = () => { // what Tam sells: items only. Rest, travel and parting ways are on his own card, honing is Dorn's work
   $('panel').hidden = true; SHOP.show({ name: "Tam's stall", coins: S.coin, items: SUPPLIES.LIST.filter(q => q.kind === 'potion' || q.tam).map(q => SUPPLIES.ware(S, q.id, q.id)).sort((a, b) => a.lock - b.lock || a.lvl - b.lvl),
   act: (id, n) => { if (!SUPPLIES.buy(S, id, n)) return sfx.no(); sfx.coin(); store(); tamGoods(); }, ...selling(tamGoods) });
@@ -1913,7 +1923,7 @@ const start = async d => {
   HOTBAR.init({ TREES, TRAITS, TRAIT_RANKS, canGrow, grow, now: () => ({ hp: maxHp(), atk: atk(), en: maxEn(), def: guarded(gear().def), crit: critical(), rest: enRate() }), ARTS, ICONS, RANKS, label: KL, points, canLearn, power, cdOf, linkHeal, learn, get S() { return S; }, changed: () => { sfx.coin(); store(); drawArts(); }, refresh: () => MENU.refresh(), no: () => sfx.no(), demo: i => { const k = i === 4 ? 'link' : 'art' + i; MENU.demo(k, MOVES[k].dur); } });
   SHOP.init({ close: grab => resume(grab), no: () => sfx.no() });
   MENU.init({ part: id => leave(id), T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, q: {} }, party: () => party,
-    face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), enRate: (g = 0) => enRate() / (1 + gear().en) * (1 + g), link: P.link, crit: critical(), prot: guarded, up, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, open: openMenu, close: grab => resume(grab), map: () => { resume(false); openMap(); } });
+    face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), enRate: (g = 0) => enRate() / (1 + gear().en) * (1 + g), link: P.link, crit: critical(), prot: guarded, up, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, sell: sellItem, open: openMenu, close: grab => resume(grab), map: () => { resume(false); openMap(); } });
   await LOAD.step(.22); load(d); size(); enter(S.isle, S.town); await LOAD.step(.42); bindInput(); requestAnimationFrame(frame); loaded().then(() => LOAD.step(.5)).then(() => ready(v => LOAD.step(.5 + .5 * v))).then(() => { TITLE.ready({ save: hasSave, lvl: S.lvl, xp: S.xp / need() }); });
   if (location.hash === '#debug') window.dbg = { get online() { return online(); }, get target() { return target; }, spawnBoss, goTo, together, tick, frame, damage, get stop() { return stop; }, goRoom, goStreet, sleepTill, travel, sun, hemi, frameNow: () => present(), T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, atkDown, atkUp, jump, art, block, hurt, hazard, addPoise, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, SUPPLIES, useSlot, maxHp, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
 };

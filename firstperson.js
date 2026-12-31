@@ -10,7 +10,7 @@ window.FPV = (() => {
   const BEAT = p([-.10, 1.45, .68], [.80, .52, .30], [.22, 1.30, .40], [.02, .02, .35]), FLING = p([-.40, 1.62, .50], [-.30, .92, .24], [.26, 1.22, .36], [-.03, -.05, -.45]); // a parry: punch into the blow, then beat it up and away
   const CHEER = p([-.26, 1.66, .46], [.10, .98, .10], [.32, 1.45, .42]), ROLL = p([-.16, 1.30, .36], [.75, .55, .30], [.17, 1.30, .36]), HURT = p([-.30, 1.22, .36], [.40, .60, .50], [.26, 1.26, .36]);
   // putting the sword away: down across the body to the left hip, let go, then both hands hang free. EMPTY hands stay out of sight, also when you run (Jm: "don't make it show")
-  const HIP = p([.0, 1.40, .50], [.93, .20, .30], [.30, 1.20, .30], [0, .01]), DOWN = p([.10, 1.30, .46], [.62, -.72, .30], [.30, 1.22, .36], [.02, .02]), HILT = p([.13, 1.08, .32], [.30, -.78, -.55], [.27, 1.08, .30], [.03, .02]), EMPTY = p([-.34, 1.04, .22], [-.10, .40, .90], [.34, 1.04, .22], [0, 0], [.10, .40, .90]), SWAP = .8;
+  const HIP = p([-.34, 1.50, .45], [-.12, .92, .22], [.30, 1.20, .30], [0, .01]), DOWN = p([-.39, 1.68, .15], [.40, -.55, -.78], [.30, 1.22, .36], [.02, .02]), HILT = p([-.24, 1.48, -.14], [.55, -.78, -.20], [.27, 1.08, .30], [.03, .02]), EMPTY = p([-.34, 1.04, .22], [-.10, .40, .90], [.34, 1.04, .22], [0, 0], [.10, .40, .90]), SWAP = .8;
   // each move: [time, pose]. The blade crosses the middle of the view at the moment the move lands its hit
   const M = {
     s1: [[0, p([-.31, 1.44, .42], [-.12, .90, .32], [.24, 1.20, .38], [0, -.01, -.15])], [.055, p([-.43, 1.56, .32], [-.50, .80, -.20], [.20, 1.26, .43], [-.012, -.045, -.50])], [.095, p([-.50, 1.59, .24], [-.62, .45, -.62], [.19, 1.27, .44], [-.018, -.07, -.75])], [.138, p([-.34, 1.54, .50], [-.90, .42, .05], [.25, 1.21, .36], [-.004, -.03, -.15])], [.17, p([-.05, 1.45, .65], [.0, .32, .95], [.32, 1.12, .22], [.020, .025, .40])], [.198, p([.22, 1.40, .57], [.82, .04, .58], LOW, [.032, .065, .72])], [.23, p([.44, 1.37, .38], [.90, -.08, -.42], LOW, [.034, .085, .95])], [.27, p([.55, 1.33, .20], [.62, -.22, -.76], LOW, [.026, .080, 1.05])], [.33, p([.49, 1.22, .19], [.72, -.05, -.68], LOW, [.012, .05, .85])], [.42, p([.20, 1.17, .34], [.80, .45, .35], LOW, [.002, .015, .40])], [.54, FIGHT]],
@@ -33,7 +33,7 @@ window.FPV = (() => {
     for (let i = 0; i < ix.count; i += 3) { const a = ix.array[i], b = ix.array[i + 1], c = ix.array[i + 2]; if (keep[a] && keep[b] && keep[c]) out.push(a, b, c); } if (!out.length) return null;
     const n = new T.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(new T.BufferAttribute(new ix.array.constructor(out), 1)); return n; };
   const build = h => { // runs again if new clothes were added
-    built = built || { h, seen: new Set(), list: [] }; for (const k in h.parts) { if (built.seen.has(k)) continue; built.seen.add(k); const part = h.parts[k], src = part.children.slice(), names = src[0] && src[0].skeleton ? src[0].skeleton.bones.map(b => b.name) : null; if (!names) continue;
+    built = built || { h, seen: new Set(), list: [] }; for (const k in h.parts) { if (built.seen.has(k)) continue; built.seen.add(k); const part = h.parts[k], src = part.children.slice(), names = src[0] && src[0].skeleton ? src[0].skeleton.bones.map(b => b.name.startsWith('digit') ? 'h'+b.name[5] : b.name) : null; if (!names) continue;
       const geos = k === 'head' || k === 'hair' ? {} : { arm: cutOut(src[0], names, h.look && (k === 't1' || k === 'under') ? /^[eh][LR]$/ : ARM, .5), leg: cutOut(src[0], names, LEG, .75) }, cuts = [];
       for (const m of src) for (const w in geos) if (geos[w]) { const s = new T.SkinnedMesh(geos[w], m.material); s.frustumCulled = false; s.receiveShadow = m.receiveShadow; s.bind(m.skeleton, m.bindMatrix); cuts.push([s, w]); }
       built.list.push({ part, src, cuts }); } };
@@ -44,7 +44,7 @@ window.FPV = (() => {
 
   /* ---------- The sword on his hip. Works in both views ---------- */
   const hang = h => { // copies of the blades, worn on the belt while the real ones leave the hand
-    hung = hung || {}; for (const k in h.blades) { const look = h.blades[k].userData.look; if (hung[k] && hung[k].userData.look === look) continue; if (hung[k]) hung[k].removeFromParent(); const o = h.blades[k].clone(), m = k === 'R' ? -1 : 1; o.visible = false; o.position.set(m * .175, .085, .075); o.quaternion.setFromUnitVectors(v3([0, 1, 0]), v3([m * .16, -.72, -.68]).normalize()); h.bones.hp.add(o); hung[k] = o; } };
+    hung = hung || {}; for (const k in h.blades) { const look = h.blades[k].userData.look; if (hung[k] && hung[k].userData.look === look) continue; if (hung[k]) hung[k].removeFromParent(); const o = h.blades[k].clone(), m = k === 'R' ? -1 : 1; o.visible = false; o.position.set(m * .175, .085, .075); o.quaternion.setFromUnitVectors(v3([0, 1, 0]), v3([m * .16, -.72, -.68]).normalize()); if(h.mountBack)h.mountBack(o,k);else h.bones.hp.add(o); hung[k] = o; } };
   const holster = () => { const h = K.hero().model; if (!h) return; hang(h); const hip = swapT > 0 ? away === swapT < SWAP * (away ? .32 : .68) : away; for (const k in h.blades) { const worn = (k === 'S') === (h.tier !== 'full'); h.blades[k].visible = worn && !hip; hung[k].visible = worn && hip; } };
   const sheathe = (v, quick) => { if (v === away) return; away = v; swapT = quick ? 0 : SWAP; if (T) holster(); };
 

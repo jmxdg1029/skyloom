@@ -3,7 +3,7 @@
 (() => {
 const GREEN = [.1, .78, .22], RED = [.73, .03, .07], W = .08, HT = .11, HB = .25, MAX = 200, TOPS = { warlord: 5.35, ox: 5.35, horns: 7.2, crown: 6.9 }; // how tall each guardian stands
 const HEADS = { boar: 2.1, wolf: 2.04, lizard: 2.25, bones: 2.22 }, PERSON = 1.78; // top of the head above the feet. A guard's helmet adds a little
-let T, mesh, pos, tint, v, was = 0; const mem = new WeakMap();
+let crown, T, mesh, pos, tint, v, was = 0; const mem = new WeakMap();
 const VS = `attribute vec4 spot; attribute vec4 tint; attribute vec3 fn; varying vec3 n, c; varying float g;
 void main() {
   if (projectionMatrix[3][3] > .5 || spot.w <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; } // the map's photo from above leaves them out
@@ -13,7 +13,7 @@ void main() {
 void main() { float l = .5 + .5 * dot(normalize(n), normalize(vec3(.5, .62, .6))); gl_FragColor = vec4(mix(c, vec3(.96) + c * .04, pow(clamp(g, 0., 1.), 1.7) * .82) * mix(.8, 1.12, l), 1.); } // strong colour across the widest part, fading to nearly white at both tips
 `;
 const init = k => {
-  T = k.T; v = new T.Vector3(); const p = [], fn = [], ring = [[W, 0], [0, W], [-W, 0], [0, -W]];
+  T = k.T; crown = new T.Vector3(); v = new T.Vector3(); const p = [], fn = [], ring = [[W, 0], [0, W], [-W, 0], [0, -W]];
   for (let i = 0; i < 4; i++) [1, -1].forEach(u => { // eight facets
     const a = ring[i], b = ring[(i + 1) % 4], t = [[0, u > 0 ? HT : -HB, 0], [a[0], 0, a[1]], [b[0], 0, b[1]]]; if (u > 0) t.reverse();
     const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, l = Math.hypot(x, z), H = u > 0 ? HT : HB, q = Math.hypot(H, l); t.forEach(c => { p.push(...c); fn.push(x / l * H / q, u * l / q, z / l * H / q); });
@@ -27,18 +27,26 @@ const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return
 const head = (c, foe) => foe && !c.duel && !c.foe ? c.boss ? TOPS[c.B.top] || c.tall : HEADS[c.k] || c.tall : PERSON + (c.name === 'Guard' ? .1 : 0);
 // where the diamond's lower tip goes: just over the head, or resting on the name or health bar while one shows. Both are pulled down close to the head too
 const lift = (c, foe) => {
-  const h = head(c, foe);
+  let h = head(c, foe);
+  const scale = c.g.scale.y || 1;
+  if (!foe && c.markerHead) {
+    // The chin follows hip height, seated poses, leaning and child scale.
+    c.markerHead.updateWorldMatrix(true,false);
+    crown.set(0,.27 + (c.name === 'Guard' ? .10 : 0),0).applyMatrix4(c.markerHead.matrixWorld);
+    h = (crown.y-v.y)/scale;
+    v.x=crown.x; v.z=crown.z;
+  }
   if (c.bar && c.bar.b.visible) c.bar.b.position.y = h + .14;
-  if (c.tag && c.tag.visible) { const k = c.tag.scale.y / .3375; c.tag.position.y = h + .05 + .15 * k; return c.tag.position.y + .12 * k; }
-  return (c.bar && c.bar.b.visible ? h + .27 : h + .08) * (c.small || 1);
+  if (c.tag && c.tag.visible) { const k = c.tag.scale.y / .3375; c.tag.position.y = h + .05 + .15 * k; return (c.tag.position.y + .12 * k + (foe ? 0 : .065)) * scale; }
+  return (c.bar && c.bar.b.visible ? h + .27 : h + (foe ? .08 : .145)) * (foe ? (c.small || 1) : scale);
 };
 const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
   if (!mesh) return; const dt = Math.min(.1, Math.max(0, o.time - was)), cp = o.cam.position; was = o.time; let n = 0; mesh.visible = !o.cine; if (o.cine) return;
   const put = (c, foe, on) => {
     if (n >= MAX || !c || !c.g || !seen(c.g)) return; const p = c.g.position; if (c.g.parent && c.g.parent !== o.scene && c.deep) c.g.getWorldPosition(v); else { v.x = p.x; v.y = p.y; v.z = p.z; }
     const d = Math.hypot(v.x - cp.x, v.z - cp.z, v.y + 2 - cp.y), far = foe ? c.boss ? 90 : 50 : 34; if (d > far) return;
-    const y = lift(c, foe); let m = mem.get(c); if (!m) mem.set(c, m = { y, s: on ? 1 : 0, a: n * 1.7 }); const k = Math.min(1, dt * 9); m.y += (y - m.y) * k; m.s += ((on ? 1 : 0) - m.s) * Math.min(1, dt * 12); if (m.s < .02) return;
-    const near = Math.min(1, Math.max(0, (d - .5) / 1.2)), s = m.s * near * Math.min(1, (far - d) / 6) * Math.min(1.35, Math.max(1, d / 14)) * (c.boss ? 3.2 : foe ? 1.15 : .65 * (c.small || 1)), i = n++ * 4, q = foe ? RED : GREEN;
+    const y = lift(c, foe); let m = mem.get(c); if (!m) mem.set(c, m = { y, s: on ? 1 : 0, a: n * 1.7 }); const k = Math.min(1, dt * 9); m.y += (y - m.y) * k; if (!foe) m.y = Math.max(m.y,y-.015); m.s += ((on ? 1 : 0) - m.s) * Math.min(1, dt * 12); if (m.s < .02) return;
+    const near = Math.min(1, Math.max(0, (d - .5) / 1.2)), s = m.s * near * Math.min(1, (far - d) / 6) * Math.min(1.35, Math.max(1, d / 14)) * (c.boss ? 3.2 : foe ? 1.15 : .35 * (c.small || 1)), i = n++ * 4, q = foe ? RED : GREEN;
     pos.array[i] = v.x; pos.array[i + 1] = v.y + m.y + HB * s + Math.sin(o.time * 2.2 + m.a) * .02 * s; pos.array[i + 2] = v.z; pos.array[i + 3] = s; tint.array[i] = q[0]; tint.array[i + 1] = q[1]; tint.array[i + 2] = q[2]; tint.array[i + 3] = o.time * 1.7 + m.a;
   };
   const free = c => c !== o.talking && !(c.bubble && c.bubble.visible);

@@ -31,5 +31,5 @@ window.HERO_GEAR = (T, h) => {
   const gear0 = h.gear; h.gear = k => { gear0(k); show(); };
   const put = async (s, k) => { want[s] = k; if (k) try { await fetch1(from(k)); await build(k).ready; } catch (e) { if (want[s] === k) want[s] = null; k = null; } if (want[s] === k && on[s] !== k) { on[s] = k; show(); } };
   HERO_GEAR.file = fetch1;
-  return { on, wear: (a, w) => Promise.all([put('a', a === 'a0' ? null : a || null), put('w', w || null)]) };
+  return { on, wear: (a, w) => Promise.all([put('a', a === 'a0' ? null : a || null), put('w', h.parts.neck && w === 'w0' ? null : w || null)]) };
 };
