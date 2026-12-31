@@ -1428,7 +1428,7 @@ const ROSTER = [
 let party = [], npcs = [], duel = null, duelC = null, duelRing = null, pend = null, nearNpc = null, talking = null;
 const standing = () => party.filter(c => !c.out); // companions who are not knocked out
 const byId = id => ROSTER.find(r => r.id === id), talk = (t, s, aloud) => { const c = standing()[0]; say((c ? c.d.name + ': ' : '') + t, s, aloud && c ? c.d.id : '', t); }, names = () => party.map(c => c.d.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
-const makeAlly = d => { const c = makeFolk(d); scene.add(c.g); return Object.assign(c, { d, name: d.name, x: 0, z: 0, face: Math.PI, spd: 0, cd: rand(1.5), at: 0, dur: .5, key: 's1', roll: 0, rcd: 0, cheer: 0, sw: 0, fl: 0, seen: 0, hp: maxHp(), out: 0, ko: 0, inv: 0, calm: 9, rad: .35, tall: 2, bar: allyBar(c.g) }); };
+const makeAlly = d => { const c = makeFolk(d); scene.add(c.g); return Object.assign(c, { entityType: d.weapon || d.kit?.sword ? 'NPC Player' : 'NPC', d, name: d.name, x: 0, z: 0, face: Math.PI, spd: 0, cd: rand(1.5), at: 0, dur: .5, key: 's1', roll: 0, rcd: 0, cheer: 0, sw: 0, fl: 0, seen: 0, hp: maxHp(), out: 0, ko: 0, inv: 0, calm: 9, rad: .35, tall: 2, bar: allyBar(c.g) }); };
 const allyBar = g => { const b = bar(g, 2.35); b.c.material.color.set(0x5fd01e); return b; };
 const standUp = (c, k = 1) => { if (FX) FX.revive(c); c.out = c.ko = 0; c.inv = 1.5; c.calm = 9; c.hp = Math.round(maxHp() * k); c.bar.b.visible = false; };
 const hurtAlly = (c, d) => { // true when it landed
@@ -1609,7 +1609,8 @@ function tickHunters(dt) {
           c.bar.b.removeFromParent();
           WATCH.arm(c);
         }
-        c.tag = CITY.label(c.role, 'Lv. ' + c.lvl, c.role === 'Veteran' ? '#ffd49b' : '#d6f0c0');
+        c.entityType = 'NPC Player';
+        c.tag = CITY.label(c.role, 'Lv. ' + c.lvl + '  NPC Player', c.role === 'Veteran' ? '#ffd49b' : '#d6f0c0');
         c.g.add(c.tag);
         place(c,x,z,a+Math.PI);
         hunters.push(c);

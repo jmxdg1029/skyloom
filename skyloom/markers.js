@@ -43,6 +43,7 @@ const lift = (c, foe) => {
 const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
   if (!mesh) return; const dt = Math.min(.1, Math.max(0, o.time - was)), cp = o.cam.position; was = o.time; let n = 0; mesh.visible = !o.cine; if (o.cine) return;
   const put = (c, foe, on) => {
+    if (!foe && c && (c.entityType === 'NPC Player' || c.cityWeapon || c.d?.weapon || c.d?.kit?.sword || /Adventurer|Veteran/.test(c.tagN || c.role || ''))) return;
     if (n >= MAX || !c || !c.g || !seen(c.g)) return; const p = c.g.position; if (c.g.parent && c.g.parent !== o.scene && c.deep) c.g.getWorldPosition(v); else { v.x = p.x; v.y = p.y; v.z = p.z; }
     const d = Math.hypot(v.x - cp.x, v.z - cp.z, v.y + 2 - cp.y), far = foe ? c.boss ? 90 : 50 : 34; if (d > far) return;
     const y = lift(c, foe); let m = mem.get(c); if (!m) mem.set(c, m = { y, s: on ? 1 : 0, a: n * 1.7 }); const k = Math.min(1, dt * 9); m.y += (y - m.y) * k; if (!foe) m.y = Math.max(m.y,y-.015); m.s += ((on ? 1 : 0) - m.s) * Math.min(1, dt * 12); if (m.s < .02) return;
