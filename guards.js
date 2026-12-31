@@ -86,8 +86,8 @@ window.WATCH = (() => {
     return d; };
   const show = (c, dt, act) => { // puts them where they now are
     if (c.kx || c.kz) { c.x += c.kx * dt * .6; c.z += c.kz * dt * .6; const k = Math.exp(-9 * dt); c.kx *= k; c.kz *= k; if (Math.abs(c.kx) + Math.abs(c.kz) < .05) c.kx = c.kz = 0; K.collide(c, .3); }
-    c.y = K.height(c.x, c.z); c.g.position.set(c.x, c.y, c.z); c.g.rotation.y = c.face; c.g.visible = true; c.fl = Math.max(0, c.fl - dt * 4); if (c.fl > 0) act.flinch = Math.max(act.flinch || 0, c.fl); act.drawWeapon = !!(c.foe || c.hot); c.pose(c.spd, dt, act); K.flash(c, dt);
-    const b = c.bar; b.b.visible = c.hp > 0 && (c.hp < c.max || !!c.foe || !!c.hot); if (c.tag) { c.tag.visible = c.held !== 'home' && far(c, P) < 16 && (!c.foe || far(c, P) > 2.9); const k = clamp(far(c, P) / 7, .5, 1.5); c.tag.scale.set(1.35 * k, .3375 * k, 1); c.tag.position.y = 2.36 + .2 * k; }
+    c.y = K.height(c.x, c.z); c.g.position.set(c.x, c.y, c.z); c.g.rotation.y = c.face; c.g.visible = true; c.fl = Math.max(0, c.fl - dt * 4); if (c.fl > 0) act.flinch = Math.max(act.flinch || 0, c.fl); act.drawWeapon = !!(c.foe || c.hot || c.prey); c.pose(c.spd, dt, act); K.flash(c, dt);
+    const b = c.bar; b.b.visible = c.hp > 0 && (c.hunterNPC ? !!(c.prey || c.foe) : c.hp < c.max || !!c.foe || !!c.hot); if (c.tag) { c.tag.visible = c.held !== 'home' && far(c, P) < 16 && (!c.foe || far(c, P) > 2.9); const k = clamp(far(c, P) / 7, .5, 1.5); c.tag.scale.set(1.35 * k, .3375 * k, 1); c.tag.position.y = 2.36 + .2 * k; }
     if (b.b.visible) { let f = clamp(c.hp / c.max, 0, 1); if (b.n) {
       const remaining = f * c.bars;
       const index = Math.min(c.bars - 1, Math.max(0, Math.ceil(remaining) - 1));
@@ -124,6 +124,15 @@ window.WATCH = (() => {
   const struck = (c, from) => { // false when the blow does nothing
     arm(c);
     if (from !== P) return !!c.foe;
+    if (c.hunterNPC) {
+      if (c.prey) c.prey.hunter = null;
+      c.prey = null;
+      c.foe = true;
+      c.mode = 'hostile';
+      c.stag = Math.max(c.stag, .3);
+      c.g.rotation.set(0,c.face,0);
+      return true;
+    }
     if (armed(c) && !c.by) {
       if (!c.foe) enlist(c);
       crime(c);
@@ -145,7 +154,13 @@ window.WATCH = (() => {
     c.burstDamage += applied;
     return applied;
   };
-  const fell = c => { if (c.by) { c.hp = 1; c.mute = K.time() + .6; return; } hold(c, 'dead'); c.hp = 0; c.foe = false; c.gone = .001; c.ko = .001; c.bar.b.visible = false; K.clear(c); K.drop(c); K.faint(c); if (isGuard(c)) { slain++; call = Math.min(call, 3); } panic(24, 12); };
+  const fell = c => {
+    if (c.hunterNPC) {
+      if (c.prey) c.prey.hunter = null;
+      c.prey = null; c.foe = false; c.hp = 0; c.out = 1;
+      c.bar.b.visible = false; K.clear(c);
+      return;
+    } if (c.by) { c.hp = 1; c.mute = K.time() + .6; return; } hold(c, 'dead'); c.hp = 0; c.foe = false; c.gone = .001; c.ko = .001; c.bar.b.visible = false; K.clear(c); K.drop(c); K.faint(c); if (isGuard(c)) { slain++; call = Math.min(call, 3); } panic(24, 12); };
   const cry = () => {}; // people have no recorded grunts
   const infront = a => { let b = null, m = 1; for (const c of marks()) { const d = far(c, P); if (d > 3) continue; const q = Math.abs(diff(Math.atan2(c.x - P.x, c.z - P.z), a)); if (q < m) { m = q; b = c; } } return b; };
 
@@ -164,7 +179,7 @@ window.WATCH = (() => {
     if (c.wind > 0) { c.wind -= dt; c.spd = 0; act = K.swing(c.key, .2 * clamp(1 - c.wind / c.w0, 0, 1)); if (c.wind <= 0) { c.sw = attack.recovery; K.sfx.swing(); if (c.key === 'art1') { c.kx = Math.sin(c.face) * 7; c.kz = Math.cos(c.face) * 7; } } return show(c, dt, act); }
     if (c.sw > 0) { c.spd = 0; return show(c, dt, K.swing(c.key, 1 - clamp(c.sw - attack.recovery + .4, 0, .4) / .4 * .75)); }
     if (!on) { c.spd = 0; return show(c, dt, act); }
-    if (!K.inTown()) { const post = { x: clamp(P.x, -3, 3), z: 150 }; if (far(c, post) > 3) go(c, post, RUN, dt); else { c.spd = 0; c.face += diff(a, c.face) * Math.min(1, dt * 6); } return show(c, dt, act); }
+    if (!c.hunterNPC && !K.inTown()) { const post = { x: clamp(P.x, -3, 3), z: 150 }; if (far(c, post) > 3) go(c, post, RUN, dt); else { c.spd = 0; c.face += diff(a, c.face) * Math.min(1, dt * 6); } return show(c, dt, act); }
     if (d > attack.range || !open(c, P)) { go(c, P, d > 30 ? RUN + 1.5 : RUN, dt); }
     else { c.face += diff(a, c.face) * Math.min(1, dt * 9);
       if (c.cd <= 0 && gap <= 0) { gap = .5; c.key = attack.key; c.wind = c.w0 = attack.wind; c.cd = c.wind + attack.recovery + rnd(.35, .7); c.face = a; c.spd = 0; const h = { x: c.x, z: c.z, a, src: c, dmg: Math.round((isGuard(c) ? DMG(c.lvl) : 8 + 1.6 * c.lvl) * (c.fullArmor && !isGuard(c) ? 1.25 : 1)), t: c.w0 }; K.hazard(Object.assign(h, attack.shape)); }
@@ -201,5 +216,5 @@ window.WATCH = (() => {
 
   const CSS = '#watch{position:absolute;left:50%;top:86px;transform:translateX(-50%);display:grid;justify-items:center;gap:5px;color:#fff;text-align:center;white-space:nowrap;text-shadow:0 0 3px rgba(20,26,32,.95),0 1px 3px rgba(20,26,32,.9)}#watch[hidden]{display:none}#watch b{font-size:20px;font-weight:600}#watch i{display:block;width:210px;height:4px;background:var(--ui-track,rgba(188,212,240,.4));overflow:hidden}#watch i u{display:block;height:100%;background:var(--ui-gold,#ffd23c);transform-origin:0 50%}#watch.hot i u{background:var(--ui-red,#f0221c)}#watch span{font-size:16px}.cine #watch{visibility:hidden}@media(max-width:700px){#watch{top:178px}#watch b{font-size:17px}#watch i{width:150px}}@media(max-height:500px){#watch{top:58px}}';
   const init = k => { K = k; P = k.P; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); el = document.createElement('div'); el.id = 'watch'; el.hidden = true; el.setAttribute('role', 'status'); el.innerHTML = '<b></b><i><u></u></i><span></span>'; k.root.append(el); };
-  return { pack, mirror, quiet, felt, shaken, at, told: (k, c, v) => tell(k, c, v), theirs: () => folk().filter(c => c.hot && c.hp > 0), init, tick, reset, struck, limitDamage, fell, cry, foes, marks, infront, LINES, WARN, get mode() { return mode; }, get why() { return why; }, get left() { return left; }, set left(v) { left = v; }, get lost() { return lost; }, get warden() { return warden; }, get hot() { return mode === 'hunt'; }, isGuard, safe };
+  return { arm, show, fight, pack, mirror, quiet, felt, shaken, at, told: (k, c, v) => tell(k, c, v), theirs: () => folk().filter(c => c.hot && c.hp > 0), init, tick, reset, struck, limitDamage, fell, cry, foes, marks, infront, LINES, WARN, get mode() { return mode; }, get why() { return why; }, get left() { return left; }, set left(v) { left = v; }, get lost() { return lost; }, get warden() { return warden; }, get hot() { return mode === 'hunt'; }, isGuard, safe };
 })();

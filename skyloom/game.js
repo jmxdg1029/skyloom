@@ -1139,7 +1139,7 @@ const PALS = window.MATES, online = () => !!PALS && PALS.on, live = () => online
 // // net.js: playing with friends. afar: a friend runs this enemy, you only see it
 const closest = (x, z) => online() ? PALS.closest(x, z) : Math.hypot(P.x - x, P.z - z), preyOf = e => online() ? PALS.prey(e) : e.hunter && !e.hunter.out && e.hunter.g.visible && !e.playerHit ? e.hunter : P; // the distance to the nearest player, and who an enemy is after
 const fightOn = () => !!(boss && boss.awake) && (!online() || Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 19.5); // you are in a guardian's fight. A friend can have one going while you are elsewhere in the cave
-const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : [...foes.filter(e => e.hp > 0 && (!e.boss || e.awake)), ...WATCH.foes()], inReach = () => WILDS.aloft() && !P.jump ? [] : [...alive(), ...WATCH.marks()].filter(e => !P.jump || P.y - height(e.x, e.z) < 2.6); // inReach: also the people of the city, see guards.js
+const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : [...foes.filter(e => e.hp > 0 && (!e.boss || e.awake)), ...WATCH.foes(), ...hunters.filter(c=>c.foe && c.hp>0 && c.g.visible)], inReach = () => WILDS.aloft() && !P.jump ? [] : [...alive(), ...WATCH.marks(), ...hunters.filter(c=>!c.foe && c.hp>0 && c.g.visible && dist(c,P)<9)].filter(e => !P.jump || P.y - height(e.x, e.z) < 2.6); // inReach: also the people of the city, see guards.js
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const nearest = (r, from = P) => { let b = null, bd = r; for (const e of alive()) { const d = dist(e, from) - e.rad; if (d < bd) { bd = d; b = e; } } return b; };
 const collide = (o, rad) => {
@@ -1265,7 +1265,7 @@ const addPoise = (e, n) => { if (afar(e)) return PALS.poise(e, n); if (e.stag > 
 const damage = (e, mult, from, heavy) => {
   if (e.hp <= 0 || (e.folk || !e.k && !e.boss) && !WATCH.struck(e, from)) return; let block = false; if (from === P) { const k = P.key === 'link' ? 4 : /^art\d$/.test(P.key) ? +P.key[3] : -1; if (k >= 0) mult *= power(S.skills[k] || 1); }
   if (e.F && e.F.shield && !heavy && e.stag <= 0 && e.wind <= 0 && Math.abs(angDiff(Math.atan2(from.x - e.x, from.z - e.z), e.face)) < 1.1) { mult *= .3; block = true; if (from === P) { number(e.x, e.y + e.tall + .3, e.z, 'Blocked'); tone(520, .12, 'square', .07, 300); } }
-  const crit = Math.random() < (from === P ? critical() : .12); let d = Math.max(1, Math.round((from.hunterNPC ? 18 * SCALE[S.isle] : atk()) * mult * rand(1.12, .9) * (crit ? 1.6 : 1) * (e.stag > 0 ? 1.5 : 1)));
+  const crit = Math.random() < (from === P ? critical() : .12); let d = Math.max(1, Math.round((from.hunterNPC ? 8 + 1.6 * from.lvl : atk()) * mult * rand(1.12, .9) * (crit ? 1.6 : 1) * (e.stag > 0 ? 1.5 : 1)));
   if (e.B) d = BOSSES.take(e, d); if (!d) { if (from === P && time > (e.no || 0)) { e.no = time + .5; number(e.x, e.y + e.tall * .8, e.z, 'Immune'); tone(520, .12, 'square', .07, 300); } return; }
   if (e.folk && !afar(e)) d = WATCH.limitDamage(e, d);
   if (!d) return;
@@ -1597,10 +1597,20 @@ function tickHunters(dt) {
     if (prey) {
       const a = rand(6.28), x = prey.x+Math.sin(a)*7, z = prey.z+Math.cos(a)*7;
       if (hunterGround(x,z)) {
-        const kit = ['a1','a3','a5'].map(id=>KIT.LOOKS[id]).find(k=>!hunters.some(h=>h.d.id===k.look.id));
+        const kit = pick(['a1','m3','a3','a5'].map(id=>KIT.LOOKS[id]).filter(k=>!hunters.some(h=>h.d.id===k.look.id)));
         const c = makeAlly({...kit.look,cityFighter:true});
-        Object.assign(c,{hunterNPC:true,mode:'sky',timer:rand(6,1),hp:rand(155,70)*SCALE[S.isle],swing:0});
-        c.max = c.hp;
+        Object.assign(c,{hunterNPC:true,cityWeapon:kit.look.weapon || kit.look.kit.sword,lvl:Math.max(1,MOBLVL[S.isle]+rand(4,-2)|0),fullArmor:!!(kit.look.kit.chest==='plate'&&kit.look.kit.arms&&kit.look.kit.legs),mode:'sky',timer:rand(6,1),swing:0});
+        c.bar.b.removeFromParent();
+        WATCH.arm(c);
+        c.role = kit.role === 'Veteran' ? 'Veteran' : 'Adventurer';
+        if (c.role === 'Veteran') {
+          c.lvl += 5;
+          c.folk = 0;
+          c.bar.b.removeFromParent();
+          WATCH.arm(c);
+        }
+        c.tag = CITY.label(c.role, 'Lv. ' + c.lvl, c.role === 'Veteran' ? '#ffd49b' : '#d6f0c0');
+        c.g.add(c.tag);
         place(c,x,z,a+Math.PI);
         hunters.push(c);
       }
@@ -1619,6 +1629,10 @@ function tickHunters(dt) {
     }
     c.timer -= dt;
     c.inv -= dt;
+    if (c.foe) {
+      if (dist(c,P)>60) { c.foe=false; clearHaz(c); wanderAfterFight(c); }
+      else { WATCH.fight(c,dt); continue; }
+    }
     c.fl = Math.max(0,c.fl-dt*4);
     if (c.prey && (c.prey.hp<=0 || !foes.includes(c.prey) || c.timer<=0 || dist(c,c.prey)>33)) wanderAfterFight(c);
     if (c.mode === 'roam' && c.fl <= .9) {
@@ -1678,10 +1692,15 @@ function tickHunters(dt) {
       c.g.rotateX(-Math.PI/2);
       c.g.position.y += .14;
     }
-    c.pose(speed,dt,act);
+    c.spd = speed;
+    WATCH.show(c,dt,act);
+    c.g.rotation.set(0,c.face,0);
+    if(act.grassRest) {
+      c.g.rotateX(-Math.PI/2);
+      c.g.position.y += .14;
+    }
   }
 }
-
 const tickAlly = (c, i, dt) => {
   const mx = maxHp(); c.inv -= dt; c.calm += dt; c.fl = Math.max(0, c.fl - dt * 4);
   if (c.out) { c.ko = Math.min(1, c.ko + dt * 1.9); c.pose(0, dt, { ko: c.ko }); if (state === 'play' && (c.out -= dt) <= 0) { standUp(c, .7); c.x = P.x - Math.sin(P.face + i) * 2; c.z = P.z - Math.cos(P.face + i) * 2; collide(c, .3); place(c, c.x, c.z, P.face); burst(c.x, height(c.x, c.z) + 1, c.z, 20, c.d.glow, 5); sfx.coin(); say(`${c.name} is back.`, 2); } return; }
@@ -1768,6 +1787,7 @@ const tickDuelist = (e, dt) => {
 
 /* ---------- Simulation ---------- */
 const tick = dt => {
+  if (state === 'play' && !indoors() && !cave && !going) MAPS.explore(dt);
   if (cine && (cine.t += dt * (cine.k === 'fall' ? 2.2 : 1)) >= cine.dur) endCine();
   time += dt; windU.value = time; const mh = maxHp();
   if (state === 'play' && !cine) { SUPPLIES.tick(dt); potTip(); }
@@ -2224,7 +2244,7 @@ const start = async d => {
     stand: (x, z, a) => { const b = a - .55; P.x = x + Math.sin(b) * 1.75; P.z = z + Math.cos(b) * 1.75; P.face = b + Math.PI; P.pf = undefined; standing().forEach((c, k) => { const q = b - .75 - k * .55; place(c, x + Math.sin(q) * 2.5, z + Math.cos(q) * 2.5, q + Math.PI); }); } });
   await LOAD.step(0.2);
   WAY.init({ T, G, stone: c => W_M(c, 'rock', .55) });
-  MAPS.init({ get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing: () => online() ? [...standing(), ...PALS.ghosts()] : standing(), small: () => touch || lite, get S() { return S; }, get foes() { return [...foes, ...WATCH.foes(), ...WATCH.theirs()]; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
+  MAPS.init({ save: store, get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing: () => online() ? [...standing(), ...PALS.ghosts()] : standing(), small: () => touch || lite, get S() { return S; }, get foes() { return [...foes, ...WATCH.foes(), ...WATCH.theirs()]; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
   HOTBAR.init({ TREES, TRAITS, TRAIT_RANKS, canGrow, grow, now: () => ({ hp: maxHp(), atk: atk(), en: maxEn(), def: guarded(gear().def), crit: critical(), rest: enRate() }), ARTS, ICONS, RANKS, label: KL, points, canLearn, power, cdOf, linkHeal, learn, get S() { return S; }, changed: () => { sfx.coin(); store(); drawArts(); }, refresh: () => MENU.refresh(), no: () => sfx.no(), demo: i => { const k = i === 4 ? 'link' : 'art' + i; MENU.demo(k, MOVES[k].dur); } });
   SHOP.init({ close: grab => resume(grab), no: () => sfx.no() });
   MENU.init({ part: id => leave(id), T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, q: {} }, party: () => party,

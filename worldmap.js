@@ -73,6 +73,96 @@ const corner = (c, P) => {
 /* ---------- Full map ---------- */
 let open = false, list = [], sel = null, view = { x: 0, z: 0, k: 1 }, fit = 1, half = 200, pic = null, hits = [], w = 0, h = 0, pr = 1; const pics = {};
 let mid = { x: 0, z: 0 };
+const cellSize = 10, sight = 35, townRadius = 172;
+let lastCell = '', lastSave = null, dirty = false, saveIn = 0;
+const cellId = (x,z) => Math.round(x/cellSize) + ',' + Math.round(z/cellSize);
+function explore(dt) {
+  const save = K.S, floor = save.isle, {x,z} = K.P;
+  if (K.cave || !Number.isFinite(x+z)) return;
+  if (lastSave !== save) {
+    lastCell = '';
+    lastSave = save;
+    dirty = false;
+    saveIn = 0;
+  }
+  const id = cellId(x,z);
+  if (lastCell !== floor + '/' + id) {
+    lastCell = floor + '/' + id;
+    if (!K.joined() || Math.hypot(x,z) > townRadius) {
+      save.explored ??= {};
+      const visited = save.explored[floor] ??= {};
+      if (!visited[id]) {
+        visited[id] = true;
+        dirty = true;
+      }
+    }
+  }
+  saveIn -= dt;
+  if (dirty && saveIn <= 0) {
+    K.save();
+    saveIn = 5;
+    dirty = false;
+  }
+}
+function discovered(point) {
+  if (K.cave || point.x === undefined || (K.joined() && Math.hypot(point.x,point.z) <= townRadius)) return true;
+  const visited = K.S.explored?.[K.S.isle];
+  if (!visited) return false;
+  const x = Math.round(point.x/cellSize), z = Math.round(point.z/cellSize);
+  for (let i=x-4;i<=x+4;i++) for (let j=z-4;j<=z+4;j++) {
+    if (visited[i+','+j] && Math.hypot(point.x-i*cellSize,point.z-j*cellSize) <= sight) return true;
+  }
+  return false;
+}
+let mist;
+function foggedMap(base) {
+  if (K.cave) return base;
+  if (!mist) {
+    mist = document.createElement('canvas');
+    mist.width = mist.height = 768;
+    const brush = mist.getContext('2d');
+    brush.fillStyle = '#a4b6c6';
+    brush.fillRect(0,0,768,768);
+    let seed = 47;
+    const random = () => (seed = seed*16807%2147483647)/2147483647;
+    for (let i=0;i<2100;i++) {
+      const x=random()*768, y=random()*768, r=8+random()*65;
+      const puff=brush.createRadialGradient(x,y,0,x,y,r);
+      puff.addColorStop(0,i%4 ? 'rgba(244,249,253,.26)' : 'rgba(65,91,121,.26)');
+      puff.addColorStop(1,'rgba(201,222,240,0)');
+      brush.fillStyle=puff;
+      brush.fillRect(x-r,y-r,r*2,r*2);
+    }
+  }
+  const fog=document.createElement('canvas');
+  fog.width=fog.height=1024;
+  const ctx=fog.getContext('2d');
+  ctx.drawImage(mist,0,0,1024,1024);
+  ctx.globalCompositeOperation='destination-out';
+  ctx.scale(512/half,512/half);
+  ctx.translate(half-mid.x,half-mid.z);
+  function clearArea(x,z,r) {
+    const edge=r+10;
+    const fade=ctx.createRadialGradient(x,z,r,x,z,edge);
+    fade.addColorStop(0,'black');
+    fade.addColorStop(1,'transparent');
+    ctx.fillStyle=fade;
+    ctx.fillRect(x-edge,z-edge,edge*2,edge*2);
+  }
+  if (K.joined()) clearArea(0,0,townRadius);
+  for (const key of Object.keys(K.S.explored?.[K.S.isle] || {})) {
+    const [x,z]=key.split(',').map(Number);
+    clearArea(x*cellSize,z*cellSize,sight);
+  }
+  const result=document.createElement('canvas');
+  result.width=result.height=base.width;
+  const c=result.getContext('2d');
+  c.drawImage(base,0,0);
+  c.globalCompositeOperation='source-atop';
+  c.drawImage(fog,0,0,result.width,result.height);
+  return result;
+}
+
 const photo = () => {
   if (K.cave) { half = K.CAVES.SPAN / 2; mid = { x: 0, z: K.CAVES.CAVE_Z - 58 }; return K.CAVES.picture(); }
   const J = K.joined(), id = 'floor' + K.S.isle, was = pics[id], seen = K.found(); half = J ? 500 : 346; mid = { x: K.F.x, z: J ? 292 : K.F.z }; if (was && was.world === K.world && was.seen === seen) return was;
@@ -85,7 +175,7 @@ const draw = () => {
   if (!open) return; const cv = $('wmC'), c = cv.getContext('2d'), k = view.k, X = x => (x - view.x) * k + w / 2, Y = z => (z - view.z) * k + h / 2, r = Math.min(w, h) < 420 ? 10.5 : 15;
   c.setTransform(pr, 0, 0, pr, 0, 0); c.fillStyle = '#0c2440'; c.fillRect(0, 0, w, h); c.imageSmoothingQuality = 'high'; c.drawImage(pic, X(mid.x - half), Y(mid.z - half), half * 2 * k, half * 2 * k);
   const dot = (o, q, f) => { c.beginPath(); c.arc(X(o.x), Y(o.z), q, 0, TAU); c.fillStyle = f; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#10151c'; c.stroke(); };
-  K.foes.forEach(e => { if (!e.boss && e.hp > 0 && !!e.den === K.cave) dot(e, 4.5, '#ff4a3d'); }); K.standing().forEach(a => dot(a, 5, '#8cf04a'));
+  K.foes.forEach(e => { if (!e.boss && e.hp > 0 && !!e.den === K.cave && discovered(e)) dot(e, 4.5, '#ff4a3d'); }); K.standing().filter(discovered).forEach(a => dot(a, 5, '#8cf04a'));
   hits = spread(list.filter(m => m.x !== undefined).map(m => ({ m, px: X(m.x), py: Y(m.z) })), r * 2.1);
   hits.forEach(q => { const x = X(q.m.x), y = Y(q.m.z); if (Math.hypot(q.px - x, q.py - y) > r * .7) { c.beginPath(); c.moveTo(q.px, q.py); c.lineTo(x, y); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke(); c.beginPath(); c.arc(x, y, 2.5, 0, TAU); c.fillStyle = '#fff'; c.fill(); } });
   hits.forEach(q => { if (q.m !== sel) icon(c, q.m, q.px, q.py, r); });
@@ -99,7 +189,7 @@ const zoom = (f, x = w / 2, y = h / 2) => { const a = view.x + (x - w / 2) / vie
 const measure = first => { const cv = $('wmC'), b = cv.parentElement.getBoundingClientRect(), z = view.k / fit; w = b.width; h = b.height; pr = Math.min(devicePixelRatio || 1, 2); cv.width = w * pr; cv.height = h * pr; fit = Math.min(w, h) / (half * 2); view.k = first ? fit : fit * z; limit(); draw(); };
 const listing = () => { const box = $('wmL'); box.textContent = ''; ['Quests', 'Waystones', 'Shops', 'Fighters', 'Exits', 'Places'].forEach(g => { const l = list.filter(m => m.group === g || (g === 'Quests' && m.quest && m.group !== 'Quests')); if (!l.length) return; const t = document.createElement('h3'); t.textContent = g; box.append(t);
   l.forEach(m => { const b = document.createElement('button'), cv = document.createElement('canvas'), d = document.createElement('div'), s = document.createElement('small'), q = g === 'Quests' && m.quest; b.dataset.i = list.indexOf(m); cv.width = cv.height = 60; const c = cv.getContext('2d'); icon(c, q ? { quest: m.quest } : Object.assign({}, m, { quest: 0 }), 30, 30, q ? 21 : 24); d.textContent = q && m.job || m.name; s.textContent = q && m.jobSub || m.sub; d.append(s); b.append(cv, d); b.setAttribute('aria-pressed', false); b.onclick = () => pick(m, true); box.append(b); }); }); };
-const show = () => { pic = photo(); open = true; list = marks(); sel = null; $('wmT').textContent = K.cave ? 'Cave of ' + K.ISLES[K.S.isle].boss.name : `Floor ${K.S.isle + 1}: ` + (K.joined() ? K.CITY.NAME + ' and ' : '') + K.ISLES[K.S.isle].name; view = { x: mid.x, z: mid.z, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); if (half > 400) { view.k = fit * 2.2; view.x = 0; view.z = K.inTown() ? 10 : K.F.z - 20; limit(); draw(); } $('wmap').focus({ preventScroll: true }); };
+const show = () => { explore(5); pic = foggedMap(photo()); open = true; list = marks().filter(discovered); sel = null; $('wmT').textContent = K.cave ? 'Cave of ' + K.ISLES[K.S.isle].boss.name : `Floor ${K.S.isle + 1}: ` + (K.joined() ? K.CITY.NAME + ' and ' : '') + K.ISLES[K.S.isle].name; view = { x: mid.x, z: mid.z, k: 1 }; $('wmap').hidden = false; $('wmL').scrollTop = 0; listing(); measure(true); if (half > 400) { view.k = fit * 2.2; view.x = 0; view.z = K.inTown() ? 10 : K.F.z - 20; limit(); draw(); } $('wmap').focus({ preventScroll: true }); };
 const hide = () => { open = false; $('wmap').hidden = true; };
 const key = e => { const k = e.code, step = 40 / view.k, mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k]; if (k === 'Tab' || k === 'Enter' || k === 'Space') return; e.preventDefault(); if ((k === 'KeyM' || k === 'Escape') && !e.repeat) return K.close(k !== 'Escape'); if (k === 'Equal' || k === 'NumpadAdd') zoom(1.4); if (k === 'Minus' || k === 'NumpadSubtract') zoom(1 / 1.4); if (mv) { view.x += mv[0] * step; view.z += mv[1] * step; limit(); draw(); } };
 const init = k => {
@@ -110,5 +200,5 @@ const init = k => {
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), ...at(e)); }, { passive: false });
   $('wmIn').onclick = () => zoom(1.6); $('wmOut').onclick = () => zoom(1 / 1.6); $('wmMe').onclick = () => { view.k = Math.max(view.k, fit * 2.2); view.x = K.P.x; view.z = K.P.z; limit(); draw(); }; $('wmX').onclick = () => K.close(true); $('map').onclick = $('mapB').onclick = () => K.open(); addEventListener('resize', () => open && measure());
 };
-return { init, show, hide, key, corner, ground, arrow, icon, marks, get isOpen() { return open; }, get list() { return list; }, get hits() { return hits; }, get view() { return view; } };
+return { init, explore, show, hide, key, corner, ground, arrow, icon, marks, get isOpen() { return open; }, get list() { return list; }, get hits() { return hits; }, get view() { return view; } };
 })();
