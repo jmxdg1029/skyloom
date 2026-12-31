@@ -21,15 +21,16 @@ window.HITS = (() => {
   };
   const shove = (a, m) => { vx = Math.sin(a) * m * FADE; vz = Math.cos(a) * m * FADE; };
   const jolt = (a, n) => { if (K.calm) return; const q = a - K.yaw(); k.vp += -Math.cos(q) * 1.0 * n; k.vr += -Math.sin(q) * 1.5 * n; };
-  const land = (h, src, guarded) => { // called by hurt() once the damage is taken
+  const land = (h, src, guarded, forcedStun = 0) => { // called by hurt() once the damage is taken
     if (P.hp <= 0) return clear(); const a = away(h, src), f = a - P.face; dir = [Math.sin(f), Math.cos(f)];
-    if (guarded === 'broken') { now = 'stun'; broke = true; t = window.BLOCK.STUN; rest = REST; daze = 1; quick = 0; wish = null; P.mv = null; P.queue = P.dodge = P.guard = P.combo = 0; P.inv = 1; shove(a, 2.2); jolt(a, 1.2); K.jar(.12, .8); K.thump(2); K.word('Block broken'); return; }
+    if (guarded === 'broken') { now = 'stun'; broke = true; t = forcedStun || window.BLOCK.STUN; rest = REST; daze = 1; quick = 0; wish = null; P.mv = null; P.queue = P.dodge = P.guard = P.combo = 0; P.inv = 1; shove(a, 2.2); jolt(a, 1.2); K.jar(.12, .8); K.thump(2); K.word('Block broken'); return; }
+    if (broke && forcedStun && !guarded) t = Math.max(t, forcedStun);
     if (broke) { const q = KIND[src && src.boss ? 'heavy' : 'light']; shove(a, q.push * .6); jolt(a, q.kick); K.jar(q.stop, q.shake); K.thump(0); P.inv = Math.max(P.inv, q.out + SAFE); return; } // the long stun runs its full time
     if (guarded) { shove(a, .8); jolt(a, .35); K.thump(0); return; }
-    now = kind(h, src); const q = KIND[now], skill = P.mv && !/^s\d$/.test(P.key), firm = now === 'light' && (quick > 0 || skill); // skills and quick counterattacks push through ordinary mob hits
+    now = forcedStun ? 'stun' : kind(h, src); const q = KIND[now], duration = forcedStun || q.out, skill = P.mv && !/^s\d$/.test(P.key), firm = now === 'light' && (quick > 0 || skill); // skills and quick counterattacks push through ordinary mob hits
     shove(a, firm ? .5 : q.push); jolt(a, firm ? .4 : q.kick); K.jar(q.stop, firm ? .25 : q.shake); K.thump(now === 'stun' ? 2 : now === 'heavy' ? 1 : 0); K.spark(P.x - Math.sin(a) * .4, P.y + 1.25, P.z - Math.cos(a) * .4, now);
-    P.inv = Math.max(P.inv, firm ? .5 : q.out + SAFE); if (firm) return;
-    t = q.out; quick = 0; wish = P.queue ? 'slash' : null; P.mv = null; P.queue = 0; P.dodge = 0; P.guard = 0; P.combo = 0;
+    P.inv = Math.max(P.inv, firm ? .5 : duration + SAFE); if (firm) return;
+    t = duration; quick = 0; wish = P.queue ? 'slash' : null; P.mv = null; P.queue = 0; P.dodge = 0; P.guard = 0; P.combo = 0;
     if (now === 'stun') { rest = REST; daze = 1; K.word('Stunned'); }
   };
   const clear = () => { t = quick = vx = vz = daze = 0; wish = null; broke = false; };
