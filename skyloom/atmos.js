@@ -206,11 +206,13 @@ const makeAir = () => {
     void main(){ vec3 P = at(u); float z = -P.z; if (z > 120.) { gl_FragColor = vec4(1., 1., z, 1.); return; } vec2 px = 1. / vec2(textureSize(zh, 0)); vec3 a = at(u + vec2(px.x, 0.)) - P, b = P - at(u - vec2(px.x, 0.)), c = at(u + vec2(0., px.y)) - P, d = P - at(u - vec2(0., px.y)); vec3 dx = abs(a.z) < abs(b.z) ? a : b, dy = abs(c.z) < abs(d.z) ? c : d, N = normalize(cross(dx, dy)), V = normalize(-P);
       vec2 g = floor(mod(gl_FragCoord.xy, 4.)); float n1 = fract((g.x * 4. + mod(g.y * 7. + g.x * 5., 16.)) / 16. + .03125), n2 = fract(g.x * .5 + g.y * .25 + n1 * .25), R = rad * (1. + z * .03); vec2 ru = R / (2. * z * pj); ru *= min(1., .16 / ru.y); float ao = 0.;
       for (float s = 0.; s < slices; s++) { float f = (s + n1) * PI / slices; vec2 w = vec2(cos(f), sin(f)); vec3 D = vec3(w, 0.), O = D - dot(D, V) * V, ax = normalize(cross(O, V)), pn = N - ax * dot(N, ax); float ln = length(pn) + 1e-5, sg = sign(dot(O, pn)), cn = clamp(dot(pn, V) / ln, 0., 1.), n = sg * acos(cn), h0 = -1., h1 = -1.;
-        for (float t = 0.; t < 4.; t++) { vec2 o = w * ru * pow((t + .25 + n2 * .75) / 4., 1.7) + w * px; vec3 A = at(u + o) - P, B = at(u - o) - P; float la = length(A), lb = length(B); h0 = max(h0, mix(-1., dot(A, V) / la, clamp((R - la) / (R * .65), 0., 1.))); h1 = max(h1, mix(-1., dot(B, V) / lb, clamp((R - lb) / (R * .65), 0., 1.))); }
-        float a0 = n + max(-acos(h1) - n, -PI * .5), a1 = n + min(acos(h0) - n, PI * .5); ao += ln * ((cn + 2. * a0 * sin(n) - cos(2. * a0 - n)) + (cn + 2. * a1 * sin(n) - cos(2. * a1 - n))) * .25; }
+        for (float t = 0.; t < 4.; t++) { vec2 o = w * ru * pow((t + .25 + n2 * .75) / 4., 1.7) + w * px; vec3 A = at(u + o) - P, B = at(u - o) - P; float la = max(length(A), 1e-6), lb = max(length(B), 1e-6); h0 = max(h0, mix(-1., dot(A, V) / la, clamp((R - la) / (R * .65), 0., 1.))); h1 = max(h1, mix(-1., dot(B, V) / lb, clamp((R - lb) / (R * .65), 0., 1.))); }
+        float a0 = n + max(-acos(clamp(h1, -1., 1.)) - n, -PI * .5), a1 = n + min(acos(clamp(h0, -1., 1.)) - n, PI * .5); ao += ln * ((cn + 2. * a0 * sin(n) - cos(2. * a0 - n)) + (cn + 2. * a1 * sin(n) - cos(2. * a1 - n))) * .25; }
       ao = mix(clamp(ao / slices, 0., 1.), 1., smoothstep(50., 120., z)); float sh1 = 1.;
       float face = dot(N, sv); if (open > .5 && z < 30. && face > .08) { float len = .10 + z * .022, bias = z * .004 + .004; for (float t = 0.; t < 6.; t++) { vec3 q = P + N * bias + sv * len * (t + .3 + n1 * .7) / 6.; vec2 s = q.xy / (-q.z * pj) * .5 + .5; if (s.x < 0. || s.x > 1. || s.y < 0. || s.y > 1.) break; float dz = -q.z - texture2D(zh, s).r; if (dz > bias && dz < .10 + z * .03) { sh1 = 0.; break; } }
         if (sh1 < 1.) sh1 = mix(1., mix(.42, 1., smoothstep(14., 30., z)), lit((cw * vec4(P, 1.)).xyz) * smoothstep(.08, .35, face)); }
+      // Reject invalid samples before the spatial filter can spread them across a tile.
+      if (!(ao >= 0. && sh1 >= 0.)) { ao = 1.; sh1 = 1.; }
       gl_FragColor = vec4(ao, sh1, z, 1.); }`, { zh: { value: null }, pj: { value: new T.Vector2() }, sv: { value: new T.Vector3() }, eye: un.eye, slices: { value: 2 }, rad: { value: .9 }, open: un.open, cw: { value: new T.Matrix4() }, sh: un.sh, shM: un.shM, shOn: un.shOn, farSh: airU.farSh, farW: airU.farW, farOn: airU.farOn });
   aoB = pass('varying vec2 u; uniform sampler2D t; uniform vec2 px; void main(){ float z = texture2D(t, u).b, w = 0.; vec2 s = vec2(0.); for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec3 q = texture2D(t, u + (vec2(float(x), float(y)) - 1.5) * px).rgb; float k = 1. / (.03 + abs(q.b - z) / z); s += q.rg * k; w += k; } gl_FragColor = vec4(s / w, 0., 1.); }', { t: { value: null }, px: { value: new T.Vector2() } });
   // the eye gets used to dark woods and bright snow, a little and slowly. One dot, 48 looks at the picture
@@ -232,7 +234,7 @@ const makeBloom = () => {
    The curve is Uchimura's from Gran Turismo: straight through the middle, so painted colours stay what they are, with a toe that makes shade deep and a shoulder that keeps clouds and sun from burning out.
    Three parts of it run per colour, one part keeps the hue. Rooms, caves and the menu were lit for the older curve and keep it (old = 1). */
 const makeFinal = () => {
-  final = pass(GLSL_AIR + `varying vec2 u; uniform sampler2D t, v, bm, ao, ev; uniform highp sampler2D dp, zh; uniform vec3 lo, hi, wb, gr; uniform vec4 k; uniform vec3 ln; uniform vec2 vs, zs, nf, one; uniform mat4 iv; uniform float asp, foc, hz, glow, far0, aoK, old, crisp, smoothEdges;
+  final = pass(GLSL_AIR + `varying vec2 u; uniform sampler2D t, v, bm, ao, ev; uniform highp sampler2D dp, zh; uniform vec3 lo, hi, wb, gr; uniform vec4 k; uniform vec3 ln; uniform vec2 vs, zs, nf, one, swing; uniform vec3 turnBlur; uniform vec4 bladeLine; uniform mat4 iv; uniform float asp, foc, hz, glow, far0, aoK, old, crisp, smoothEdges;
     vec3 px(vec2 p){ vec3 v = texture2D(t, p).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p + vec2(.003, 0.)).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p - vec2(.003, 0.)).rgb; return v.r + v.g + v.b >= 0. ? v : vec3(.1); }
     float zl(float z){ return nf.x * nf.y / (nf.y - z * (nf.y - nf.x)); }
     vec4 soft(sampler2D q, vec2 qs, vec2 p, float z){ vec2 g = p * qs - .5, f = fract(g), b = (floor(g) + .5) / qs, o = 1. / qs; vec4 s = vec4(0.); float n = 0.; for (int i = 0; i < 4; i++) { vec2 e = vec2(float(i & 1), float(i >> 1)), c = b + e * o, m = mix(1. - f, f, e); float w = (m.x * m.y + .002) / (.02 + abs(texture2D(zh, c).r - z) / z); s += texture2D(q, c) * w; n += w; } return s / n; }
@@ -250,15 +252,26 @@ const makeFinal = () => {
         }
         c = max(c * (o + 1e-4) / (m + 1e-4), 0.); }
       if (ln.z > .001 && hz < .02) { vec2 f = q * smoothstep(.10, .55, r) * .0028 * ln.z; if (r > .10) { c.r = mix(c.r, px(w0 + f).r, .85); c.b = mix(c.b, px(w0 - f).b, .85); } }
+      vec2 driftPx = turnBlur.xy + q * turnBlur.z;
+      if (dot(swing,swing) > .04) {
+        vec2 ab = bladeLine.zw - bladeLine.xy, ap = w0 - bladeLine.xy;
+        float along = clamp(dot(ap,ab) / max(dot(ab,ab),1e-6),0.,1.);
+        float distPx = length((ap - ab * along) / one);
+        driftPx = mix(driftPx, swing, 1. - smoothstep(6.,25.,distPx));
+      }
+      if (dot(driftPx,driftPx) > .04) {
+        vec2 shift = driftPx * one;
+        c = mix(c, .5 * (px(w0-shift) + px(w0+shift)), .26);
+      }
       float z0 = texture2D(dp, w0).r, z = zl(z0); bool sky = z0 > .9999999;
       if (aoK > .01 && !sky) { vec2 a = soft(ao, zs, w0, z).rg; float br = smoothstep(.15, 1.1, dot(c, vec3(.3, .6, .1))); vec3 m = mix(vec3(1.), vec3(a.r) + (1. - a.r) * min(c, .5) * .5, aoK * (1. - .45 * br)); c *= m * mix(1., a.g, aoK); }
       if (far0 > .5 && !sky) { vec4 p = iv * vec4(w0 * 2. - 1., z0 * 2. - 1., 1.); c = airOver(c, p.xyz / p.w); }
-      vec4 a = soft(v, vs, w0, sky ? min(z, 4000.) : z); c = c * a.a + a.rgb; vec3 bl = texture2D(bm, w0).rgb; c += bl * glow; float vg = 1. - k.z * smoothstep(.08, .55, r);
+      vec4 a = soft(v, vs, w0, sky ? min(z, 4000.) : z); if (a.a >= 0. && all(greaterThanEqual(a.rgb, vec3(0.)))) c = c * a.a + a.rgb; vec3 bl = texture2D(bm, w0).rgb; c += bl * glow; float vg = 1. - k.z * smoothstep(.08, .55, r);
       if (old > .5) { c *= k.y; c = c * (1. + c * .12) / (1. + c * .34); float l = dot(c, vec3(.25, .6, .15)); c = mix(vec3(l), c, k.x); c += lo * (1. - smoothstep(0., .3, l)) * .16; c *= mix(vec3(1.), hi * 1.12, smoothstep(.15, .8, l) * .75); c = mix(c, c * c * (3. - 2. * c), .42 * step(max(c.r, max(c.g, c.b)), 1.)); c *= vg; }
       else { c *= gr.x * texture2D(ev, vec2(.5)).r * wb * vg; c = max(c, 0.); c = .20 * pow(c / .20, vec3(gr.y)); float m = max(c.r, max(c.g, c.b)) + 1e-5; c = mix(c * (gt(vec3(m)).r / m), gt(c), .78); float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, gr.z), 0.); c += lo * (1. - smoothstep(0., .22, l)) * .10; c *= mix(vec3(1.), hi, smoothstep(.2, .85, l) * .6); }
       if (ln.z > .001) { float e = smoothstep(.16, 1.5, dot(q * q, vec2(4.4, 2.6))); vec3 d = c * mix(vec3(1.), c * .35 + vec3(.40, .43, .49), e); c = mix(c, d, ln.z * .9); }
       c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(c, vec3(.41667)) - .055, step(.0031308, c)); c += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5) / 255.; gl_FragColor = vec4(c, 1.); }`,
-    Object.assign({ t: { value: null }, v: { value: null }, dp: { value: null }, zh: { value: null }, ao: { value: null }, ev: { value: null }, bm: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, wb: { value: new T.Vector3(1, 1, 1) }, gr: { value: new T.Vector3(1, 1, 1) }, k: { value: new T.Vector4() }, ln: { value: new T.Vector3() }, vs: { value: new T.Vector2() }, zs: { value: new T.Vector2() }, one: { value: new T.Vector2() }, iv: { value: new T.Matrix4() }, nf: { value: new T.Vector2(.1, 1500) }, asp: { value: 1.6 }, foc: { value: 0 }, hz: { value: 0 }, glow: { value: .6 }, far0: { value: 0 }, aoK: { value: 0 }, old: { value: 0 }, smoothEdges: { value: 0 }, crisp: { value: 0 } }, airU));
+    Object.assign({ t: { value: null }, v: { value: null }, dp: { value: null }, zh: { value: null }, ao: { value: null }, ev: { value: null }, bm: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, wb: { value: new T.Vector3(1, 1, 1) }, gr: { value: new T.Vector3(1, 1, 1) }, k: { value: new T.Vector4() }, ln: { value: new T.Vector3() }, vs: { value: new T.Vector2() }, zs: { value: new T.Vector2() }, one: { value: new T.Vector2() }, iv: { value: new T.Matrix4() }, nf: { value: new T.Vector2(.1, 1500) }, asp: { value: 1.6 }, foc: { value: 0 }, turnBlur: { value: new T.Vector3() }, swing: { value: new T.Vector2() }, bladeLine: { value: new T.Vector4() }, hz: { value: 0 }, glow: { value: .6 }, far0: { value: 0 }, aoK: { value: 0 }, old: { value: 0 }, smoothEdges: { value: 0 }, crisp: { value: 0 } }, airU));
 };
 
 /* ---------- Things that float around you. The graphics card moves them, so a thousand cost almost nothing ---------- */
@@ -457,6 +470,9 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   const was = ren.autoClear; ren.autoClear = false; for (let i = 5; i > 0; i--) { up.uniforms.t.value = mips[i].texture; up.uniforms.d.value.set(1 / mips[i].width, 1 / mips[i].height); up.uniforms.k.value = .82; draw(up, mips[i - 1]); } ren.autoClear = was;
   const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.smoothEdges.value = !q.msaa ? 1 : 0; f.crisp.value = view ? 0 : q.many > .5 ? .064 : .04;
   if (out) { f.gr.value.set(look.exp, look.con, look.sat * (1 - .45 * o.haze)); f.wb.value.copy(look.wb); f.lo.value.copy(look.lo); f.hi.value.copy(look.hi); } else { f.lo.value.set(g[0]); f.hi.value.set(g[1]); }
+  if (o.motion) {
+    f.turnBlur.value.copy(o.motion.turn); f.swing.value.copy(o.motion.swing); f.bladeLine.value.copy(o.motion.line);
+  } else { f.turnBlur.value.set(0,0,0); f.swing.value.set(0,0); }
   f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .34 : .5) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; draw(final, null); return info;
 };
 let still = false;

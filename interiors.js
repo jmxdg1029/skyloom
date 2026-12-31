@@ -454,7 +454,7 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
   };
   // free seats in the inn: x, z, facing, and the spot you stand up on
   const SEATS = { inn: [[-1.42, -.08, Math.PI, -1.42, .62], [3.25, 1.1, Math.PI + .1, 3.3, 1.8], [-2.9, 2.5, -1.9, -2.3, 2.7]] };
-  let K, T, api, on = false, id = '', cur = null, group = null, bulbs = [], blobs = [], folk = [], t = 0, up = 0, seats = [], open = false, leafA = 0, clink = 0, flick = 0; const doors = {}, made = new Map();
+  let K, T, api, on = false, id = '', cur = null, group = null, bulbs = [], blobs = [], folk = [], t = 0, up = 0, seats = [], open = false, spent = false, leafA = 0, clink = 0, flick = 0; const doors = {}, made = new Map();
   const shop = i => K.CITY.SHOPS.find(s => s.id === i), keeper = i => K.CITY.folk.find(c => c.npc && c.npc.shop === i);
   const doorOf = i => doors[i] || (doors[i] = (() => { const s = shop(i), n = s.d / 2 + .9, dx = s.w * .34; return { id: i, name: s.name, x: s.x + dx * Math.cos(s.ry) + n * Math.sin(s.ry), z: s.z - dx * Math.sin(s.ry) + n * Math.cos(s.ry), ry: s.ry }; })());
   const KEEPSPOT = i => { const k = KEEP[i]; return [X0(i) + k[0], Z0 + k[1], 0]; };
@@ -657,7 +657,7 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
   const blob = () => { const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobM()); m.renderOrder = 1; group.add(m); return m; };
   const drop = o => { o.traverse(q => { if (q.geometry && !q.geometry.userData.keep && !q.isInstancedMesh) q.geometry.dispose(); }); o.parent && o.parent.remove(o); };
   const enter = async i => { // builds the room. game.js covers this with the loading screen
-    if (on) leave(true); id = i; up = 0; open = false; leafA = 0; const k = kit(), t0 = performance.now(); let r = made.get(i);
+    if (on) leave(true); id = i; up = 0; spent = open = false; leafA = 0; const k = kit(), t0 = performance.now(); let r = made.get(i);
     if (!r) { if (made.size > 1) { const [a, q] = made.entries().next().value; made.delete(a); drop(q.root); q.people.forEach(c => c.g.parent && c.g.parent.remove(c.g)); } k.start(); const spec = k.ROOMS[i](), f = k.finish(); r = Object.assign(f, { spec, id: i, people: [] }); r.root.position.set(X0(i), 0, Z0); r.fresh = 1; }
     cur = r; r.walls = r.walls || walls(r); made.set(i, r); on = true; forget(); await Promise.all(r.waits); group.add(r.root); group.visible = true; r.lamps4 = [...r.lamps].sort((a, b) => b.k - a.k).slice(0, 4);
     const D = r.spec.D / 2; r.door = { x: X0(i), z: Z0 + D - .55 }; r.out = [0, D - .6, 0, 'idle']; r.spots = LOOK[i].concat([r.out]);
@@ -667,10 +667,16 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
     while (blobs.length < folk.length + 1) blobs.push(blob()); seats = (SEATS[i] || []).map(q => ({ x: X0(i) + q[0], z: Z0 + q[1], face: q[2], ox: X0(i) + q[3], oz: Z0 + q[4], table: 1 }));
     if (window.CHATTER) CHATTER.pool.forEach(b => group.add(b.s)); K.P.safe = null; INDOORS.info = { ms: Math.round(performance.now() - t0), lamps: r.lamps.length }; return { x: X0(i), z: Z0 + D - 1.25, face: Math.PI };
   };
-  const leave = quiet => { if (!on) return null; on = false; group.visible = false; if (window.CHATTER) { CHATTER.quiet && CHATTER.quiet(); CHATTER.pool.forEach(b => { b.s.visible = false; K.CITY.people.add(b.s); }); } const c = keeper(id); if (c) { c.g.visible = false; if (c.tag) c.tag.visible = false; c.eye = c.busy = null; } group.remove(cur.root); cur.people.forEach(q => group.remove(q.g)); folk = []; K.P.safe = null; open = false; const d = doorOf(id); return { x: d.x + Math.sin(d.ry) * .5, z: d.z + Math.cos(d.ry) * .5, face: d.ry, name: d.name }; };
+  const leave = quiet => { if (!on) return null; spent = open = false; on = false; group.visible = false; if (window.CHATTER) { CHATTER.quiet && CHATTER.quiet(); CHATTER.pool.forEach(b => { b.s.visible = false; K.CITY.people.add(b.s); }); } const c = keeper(id); if (c) { c.g.visible = false; if (c.tag) c.tag.visible = false; c.eye = c.busy = null; } group.remove(cur.root); cur.people.forEach(q => group.remove(q.g)); folk = []; K.P.safe = null; open = false; const d = doorOf(id); return { x: d.x + Math.sin(d.ry) * .5, z: d.z + Math.cos(d.ry) * .5, face: d.ry, name: d.name }; };
   const tick = (dt, P) => {
     K.CITY.tick(dt, street()); keepLight(lit, K.env()); shine(dt, P); people(dt, P); if (window.CHATTER) CHATTER.tick(dt, P, folk.filter(c => Math.abs(c.y - P.y) < 1.6), K.CITY.night);
     if (cur.extra.brew) cur.extra.brew.forEach(b => { const u = (t * .55 + b[1] * 2.7) % 1, k = u < .82 ? Math.sin(u / .82 * 1.571) : 0; b[0].visible = k > .02; b[0].scale.set(k * 1.15, k, k * 1.15); if (u < b[3]) b[4] = 0; if (u > .82 && !b[4]) { b[4] = 1; const A = window.ATMOS, q = b[0].getWorldPosition(new T.Vector3()); if (A && A.on) A.shed(q.x, q.y + b[2], q.z, 0, 1, 0, 5, q.y, { wide: .02, wild: .35, life: .4, size: .011, col: 0x9affc0, gain: 1.2 }); } b[3] = u; }); // the brew bubbles
+    // The upstairs landing starts at -5.5. Clear the player radius before rebuilding collision.
+    if (spent && (!up || lz(P.z) >= -5.12)) {
+      spent = open = false;
+      forget();
+      K.sound('door', .5);
+    }
     const leaf = cur.extra.leaf; if (leaf) { leafA = lerp(leafA, open ? 1.72 : 0, Math.min(1, dt * 2.6)); leaf.rotation.y = leafA; }
     [...folk, P].forEach((c, i) => { const b = blobs[i]; if (!b) return; const s = c === P ? .95 : c.small ? .62 : .95; b.visible = c === P ? true : c.g.visible && !/^sit/.test(c.own || ''); b.position.set(c.x, (c === P ? P.y : c.y) + .021, c.z); b.scale.set(s, 1, s); }); for (let i = folk.length + 1; i < blobs.length; i++) blobs[i].visible = false;
   };
@@ -685,5 +691,5 @@ return{ROOMS,POSE,U,GP,start,finish,carry,canvas}};
   };
   const doorNear = P => { for (const i of ORDER) { const q = doorOf(i); if (Math.hypot(P.x - q.x, P.z - q.z) < 1.5) return q; } return null; };
   const seat = P => { let b = null, m = .62; for (const s of seats) { const d = Math.min(Math.hypot(s.x - P.x, s.z - P.z), Math.hypot(s.ox - P.x, s.oz - P.z)); if (d < m && !up) { m = d; b = s; } } return b; };
-  return { init, enter, leave, tick, outlook, seen: 0, pal, near, doorNear, doorOf, seat, height, collide, camDist, sunAt, sunDir, bedAt, KEEPSPOT, get on() { return on; }, get id() { return id; }, get folk() { return folk; }, get cur() { return cur; }, get open() { return open; }, get upstairs() { return !!up; }, set upstairs(v) { up = v ? 1 : 0; }, giveRoom() { open = true; forget(); K.sound('door', .5); }, wallAt: (x, z, l = 0) => wallAt(x, z, l), floor, flow };
+  return { init, enter, leave, tick, outlook, seen: 0, pal, near, doorNear, doorOf, seat, height, collide, camDist, sunAt, sunDir, bedAt, KEEPSPOT, get on() { return on; }, get id() { return id; }, get folk() { return folk; }, get cur() { return cur; }, get open() { return open; }, get upstairs() { return !!up; }, set upstairs(v) { up = v ? 1 : 0; }, finishRest() { if (on && id === "inn" && open) spent = true; }, giveRoom() { spent = false; open = true; forget(); K.sound('door', .5); }, wallAt: (x, z, l = 0) => wallAt(x, z, l), floor, flow };
 })();

@@ -1036,7 +1036,48 @@ const goOut = () => { blink(); setCave(false); moveTo(MOUTH.x + Math.sin(MOUTH.f
 const roomLight = () => { sky.visible = false; const c = sun.shadow.camera; sun.shadow.radius = 1; Object.assign(c, { left: -9, right: 9, top: 9, bottom: -9, far: 60 }); c.updateProjectionMatrix(); sun.shadow.normalBias = .025; const d = INDOORS.sunDir(); sunDir.set(d[0], d[1], d[2]).normalize(); INDOORS.sunAt(sun); };
 const goRoom = d => travel(d.name, async () => {
   if (window.FPV) FPV.sheathe(true, true); clearHaz(); parts.length = 0; const p = await INDOORS.enter(d.id); see(); roomLight(); moveTo(p.x, p.z, p.face); pitch = fp() ? 0 : .12; INDOORS.tick(0, P); party.forEach((c, k) => INDOORS.pal(c, k, 0)); try { SMOOTH.prime(cam, post ? post.main : null, [townWorld, field, den, sky, ...foes.map(e => e.g), ...npcs.map(e => e.g)], samples()); SMOOTH.settle(); } catch (e) { console.warn(e); }
-  resume(); banner(d.name, SHOPSUB[d.id], 2.6); }, 'Entering ');
+  if (!welcomeShop(d)) { resume(); banner(d.name, SHOPSUB[d.id], 2.6); } }, 'Entering ');
+const shopTips = {
+  blade: 'Compare attack power and level requirements before buying a sword. Equip your pick from your bag.',
+  plate: 'Heavy armor reduces incoming damage and raises your maximum health. Look for the shield and health bonuses when comparing pieces.',
+  coat: 'Light armor softens hits and helps stamina recover faster. Choose a coat if you like to dodge and keep moving.',
+  forge: 'Equip the sword you want to improve before speaking to the smith. Each honing adds <b>6 attack</b> to that sword alone, up to six times.',
+  potion: 'Tonics restore health immediately. Stock up before a tough fight and keep one handy on your hotbar.',
+  bread: 'Bread and pies restore health over time. Eat before heading back into a fight to give the food time to work.',
+  inn: 'Order a hot meal anytime. At night, ask the innkeeper for a free room. Go upstairs to <b>Room 2</b>, the middle door, and use the bed to wake fully healed. The door locks behind you when you leave after sleeping.</p><p><b>Well Rested</b> gives your whole party <b>+5% XP and +5% attack for 15 minutes</b>. Only one player needs to sleep. Check the green bed timer or your character sheet.</p><p>The bonus does not stack. To rent again, wait until the buff ends and it’s night.'
+};
+const guideArt = {
+  blade: [['w1','Iron Shortsword'],['w2','Guard’s Longsword'],['w3','Steel Broadsword']],
+  coat: [['a1','Padded Coat'],['a2','Leather Jerkin'],['a3','Ranger’s Leathers']],
+  plate: [['a4','Chain Shirt'],['a5','Iron Cuirass'],['a6','Knight’s Plate']],
+  forge: [['w1','Equip a sword'],['hone','Hone it'],['w1','+6 attack']],
+  bread: [['loaf','Honey Loaf · 40 HP over 25 seconds']],
+  potion: [['tonic','Tonic · 45 HP instantly']],
+  inn: [['meal','Hot meals'],['bed','Room 2'],['rest','Well Rested · 15 min']]
+};
+function guideImages(id) {
+  const bed = '<path d="M23 65V32M23 52H73V65M32 44H40M50 44H69" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>';
+  return '<div style="display:flex;justify-content:space-evenly;align-items:start;background:#ffffff09;border-block:1px solid #c2e2ff33;padding:10px 0">' +
+    guideArt[id].map(([key,label]) => {
+      const src = window.GEAR_ART?.[key];
+      const art = src ? '<img alt="" src="'+src+'" style="width:100%;height:100%;object-fit:contain">' :
+        '<svg viewBox="0 0 96 96" aria-hidden="true" style="width:100%;height:100%;color:'+(key==='rest'?'#a8f4b3':'#ffda8d')+'">' +
+        (key==='rest' ? '<circle cx="48" cy="48" r="45" fill="#16482d"/><path d="M39 9A40 40 0 1 0 76 20" stroke="currentColor" stroke-width="4" fill="none"/><path d="M48 9L34 2V16Z" fill="currentColor"/>' : '') + bed + '</svg>';
+      return '<figure style="margin:0;flex:1;text-align:center"><div style="height:clamp(42px,10vh,82px);filter:drop-shadow(0 3px 4px #0006)">'+art+'</div><figcaption style="font-size:14px;color:#d5eaff">'+label+'</figcaption></figure>';
+    }).join('') + '</div>';
+}
+function welcomeShop(d) {
+  if (!indoors() || INDOORS.id !== d.id || !guideArt[d.id] || S.shopVisits?.[d.id]) return false;
+  resume(false);
+  render(0);
+  state = 'pause';
+  unlock();
+  showPanel('Welcome to ' + d.name, '<div style="max-height:60vh;overflow:auto">' + guideImages(d.id) +
+    '<p>' + shopTips[d.id] + '</p><p>Approach the '+(d.id==='inn'?'innkeeper':'shopkeeper')+' and press <kbd>E</kbd> to talk.</p></div><button class="go" data-a="resume">Got it</button>');
+  (S.shopVisits ||= {})[d.id] = true;
+  store();
+  return true;
+}
 const SHOPSUB = { blade: 'Swords', plate: 'Heavy armor', coat: 'Light armor', forge: 'Blade honing', potion: 'Potions', bread: 'Bread and pies', inn: 'Rest and hot meals' };
 const goStreet = () => { if (!indoors()) return; blink(); const p = INDOORS.leave(); if (townWorld) townWorld.visible = true; setCave(false); moveTo(p.x, p.z, p.face); see(); sfx.step(); };
 // Sleeping in the room upstairs: you lie down, the picture goes dark, and you wake at the hour you asked for
@@ -1058,6 +1099,7 @@ async function receivePartyRest(event) {
   curtain.style.opacity = 1;
   await pauseFor(Math.max(200, event.started + 1600-Date.now()));
   if (CITY) CITY.setTime(.36);
+  if (indoors()) INDOORS.finishRest();
   curtain.style.opacity = 0;
   await pauseFor(1300);
   curtain.style.visibility = 'hidden';
@@ -1079,7 +1121,7 @@ let asleep = false; const sleepTill = async a => {
   c.style.transition = 'opacity .8s'; c.style.background = '#04060a'; c.textContent = ''; c.style.visibility = 'visible'; c.style.opacity = 1;
   const restEvent = {started:Date.now(),until:Date.now()+900000};
   if (online()) PALS.restParty(restEvent);
-  await pauseFor(1100); CITY.act(a, X); S.restedUntil = restEvent.until; store(); if (online()) PALS.slept(); INDOORS.tick(0, P); $('banner').style.opacity = 0; await pauseFor(500); c.style.opacity = 0; await pauseFor(1300);
+  await pauseFor(1100); CITY.act(a, X); INDOORS.finishRest(); S.restedUntil = restEvent.until; store(); if (online()) PALS.slept(); INDOORS.tick(0, P); $('banner').style.opacity = 0; await pauseFor(500); c.style.opacity = 0; await pauseFor(1300);
   c.style.visibility = 'hidden'; c.style.transition = 'opacity .15s'; c.style.background = '#0b1622'; hero.g.visible = true; P.x = b.x + 1.02; P.z = b.z + .1; P.safe = null; P.face = .25; yaw = P.face + Math.PI; P.y = height(P.x, P.z); look.x = look.y = look.z = undefined; asleep = false; resume(); banner(CITY.night > .5 ? 'Night' : 'Morning', 'You wake up rested', 3); };
 const bedPanel = () => {
   state = 'pause'; unlock();
@@ -2024,9 +2066,39 @@ const makePost = () => {
 };
 const sunV = () => sunV.v || (sunV.v = V()), sunDir = new T.Vector3(.5, .45, .35).normalize(); // where the sun (or moon) stands
 const unbend = v => window.FPV && post ? FPV.unbend(v) : v; // where the headset lens shows a point
+// Short shutter in screen space. Discard camera cuts and long frame gaps.
+let shutter;
+function motionSample(view) {
+  if (view || calm || state !== 'play' || going || cine) { shutter = null; return null; }
+  const m = shutter ||= { time: 0, pos: new T.Vector3(), local: new T.Vector3(), inv: new T.Quaternion(),
+    a: new T.Vector3(), b: new T.Vector3(), turn: new T.Vector3(), swing: new T.Vector2(), line: new T.Vector4() };
+  const now = performance.now(), dt = now - m.time, rot = cam.rotation;
+  const valid = m.time && dt > 0 && dt < 85 && m.pos.distanceToSquared(cam.position) < 2;
+  m.turn.set(0,0,0); m.swing.set(0,0);
+  const rate = 1000 / Math.max(5,dt);
+  if (valid) {
+    const dx = angDiff(rot.y,m.yaw), dy = rot.x-m.pitch;
+    m.local.subVectors(cam.position,m.pos).applyQuaternion(m.inv.copy(cam.quaternion).invert());
+    if (Math.abs(dx)+Math.abs(dy)<.28)
+      m.turn.set(dx - m.local.x*.09, -dy - m.local.y*.09, -m.local.z*.16).multiplyScalar(rate*.62).clampLength(0,1.25);
+  }
+  m.time=now; m.yaw=rot.y; m.pitch=rot.x; m.pos.copy(cam.position);
+  const drawn = hero && hero.base && hero.tip && (!fp() || !FPV.away);
+  if (drawn) {
+    hero.base.getWorldPosition(m.a).project(cam); hero.tip.getWorldPosition(m.b).project(cam);
+    const x = m.a.x*.15 + m.b.x*.35 + .5, y = m.a.y*.15 + m.b.y*.35 + .5;
+    if (valid && m.drawn && m.a.z<1 && m.b.z<1 && Math.abs(x-m.x)+Math.abs(y-m.y)<1) {
+      m.swing.set(x-m.x,y-m.y).multiplyScalar(rate*1.35).clampLength(0,2.25);
+      m.line.set(m.a.x,m.a.y,m.b.x,m.b.y).multiplyScalar(.5).addScalar(.5);
+    }
+    m.x=x; m.y=y;
+  }
+  m.drawn=!!drawn;
+  return m;
+}
 const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ time, scene, cam, talking, cine, foes: online() ? [...foes, ...WATCH.theirs()] : foes, party: online() ? [...party, ...PALS.ghosts()] : party, npcs, folk: outside() ? online() ? CITY.folk.filter(c => !c.hot) : CITY.folk : indoors() ? INDOORS.folk : [], tam: cave || indoors() ? null : world.userData.tam || null }); if (!view && indoors() && state !== 'title') INDOORS.outlook(); // scene -> bright areas -> two blurs + shafts -> graded frame
   if (airy()) { const h = view ? 0 : HIT.daze; let sunIn = 0; if (!view && !cave && !indoors()) { const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam); sunIn = s.z < 1 ? clamp(1.35 - Math.hypot(s.x, s.y) * .8, 0, 1) * sky.material.uniforms.k.value : 0; } post.final.uniforms.foc.value = view ? 0 : lerp(post.final.uniforms.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12);
-    present.info = AIR.render({ scene: scn, cam: eye, view: !!view, grade: GRADE[view ? 0 : S.isle], sun: sunIn, haze: h, focus: post.final.uniforms.foc.value, lens: view || !window.FPV ? [0, 0, 0] : FPV.lens }); if (window.SMOOTH) SMOOTH.hold(); return; }
+    present.info = AIR.render({ motion: motionSample(view), scene: scn, cam: eye, view: !!view, grade: GRADE[view ? 0 : S.isle], sun: sunIn, haze: h, focus: post.final.uniforms.foc.value, lens: view || !window.FPV ? [0, 0, 0] : FPV.lens }); if (window.SMOOTH) SMOOTH.hold(); return; }
   if (!post) { ren.render(scn, eye); if (window.SMOOTH) SMOOTH.hold(); return; } const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
   ren.setRenderTarget(p.main); ren.render(scn, eye); present.info = Object.assign({}, ren.info.render); p.bright.uniforms.t.value = p.main.texture; draw(p.bright, p.a[0]);
   const bl = (src, l) => { const b = p.blur.uniforms; b.t.value = src.texture; b.d.value.set(1 / l[0].width, 0); draw(p.blur, l[1]); b.t.value = l[1].texture; b.d.value.set(0, 1 / l[0].height); draw(p.blur, l[0]); }; bl(p.a[0], p.a); bl(p.a[0], p.b); bl(p.b[0], p.b);
