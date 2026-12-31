@@ -1540,7 +1540,11 @@ const FIELD = 26; // enemies on the open land
 const rouse = e => { // a guardian notices somebody
   const by = dist(e, P) < 19.5 && state !== 'dead' && !live(); e.awake = true; if (by) { riseUp(); if (strolling()) setFP(true); } if (!afar(e)) BOSSES.wake(e, standing().length); // friends count in net.js (MORE)
   banner(e.name, 'Level ' + e.B.lvl + (e.rerun ? ', back for one last fight' : ' guardian of ' + ISLES[S.isle].name), 3.2); sfx.heavy(); e.cd = 1.2; e.yell = [[.55, 'roar']]; if (by && state === 'play') play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); };
+const MOB_EXTRA_RECOVERY = 1.25, MOB_ATTACK_GAP = .85, LIZARD_FOLLOW_UP = .9;
+const nextMobAttack = new WeakMap();
+let mobCombatTime = 0;
 const tickFoes = dt => {
+  mobCombatTime += dt;
   for (const e of foes) {
     if (e.duel) { tickDuelist(e, dt); continue; }
     { const on = !!e.den === cave && (e.hp <= 0 || closest(e.x, e.z) < 150); if (e.g.visible !== on) e.g.visible = on; if (!on) { if (e.hp > 0) { e.aggro = 0; continue; } } } // the other place, or too far off to see
@@ -1565,13 +1569,16 @@ const tickFoes = dt => {
       const reach = e.boss ? 6 : e.F.reach;
       if (e.boss || e.aggro) {
         const foe = focus(e), d = dist(e, foe), a = Math.atan2(foe.x - e.x, foe.z - e.z); e.face += angDiff(a, e.face) * Math.min(1, dt * 7);
-        if ((state === 'play' || live() && foe !== ME) && e.cd <= 0 && (e.boss || d < reach + e.rad)) { e.pick = 1;
+        if ((state === 'play' || live() && foe !== ME) && e.cd <= 0 && (e.boss || d < reach + e.rad && (nextMobAttack.get(foe) || 0) <= mobCombatTime)) { e.pick = 1;
           if (e.boss) bossMove(e);
-          else { e.yell = [[Math.max(.02, e.F.wind - .08), 'atk']]; e.wind = e.w0 = e.F.wind; e.cd = e.wind + (e.F.rest ? rand(e.F.rest[0], e.F.rest[1]) : rand(2, 1.1));
+          else { e.yell = [[Math.max(.02, e.F.wind - .08), 'atk']]; e.wind = e.w0 = e.F.wind;
+            const attackDuration = e.wind + (e.k === 'lizard' ? LIZARD_FOLLOW_UP : 0);
+            e.cd = attackDuration + MOB_EXTRA_RECOVERY + (e.F.rest ? rand(e.F.rest[0], e.F.rest[1]) : rand(2, 1.1));
+            nextMobAttack.set(foe, mobCombatTime + attackDuration + MOB_ATTACK_GAP);
             if (e.F.ranged) e.then = () => { const b = Math.atan2(foe.x - e.x, foe.z - e.z); hazard({ k: 'shot', x: e.x, z: e.z, y: e.y + 1.3, vx: Math.sin(b) * 9, vz: Math.cos(b) * 9, src: e, dmg: e.dmg, col: e.col }); };
             else if (e.k === 'boar') { hazard({ k: 'lane', x: e.x, z: e.z, a, w: .8, r: 9, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .36, v: 22 }; }
             else if (e.k === 'wolf') { hazard({ k: 'cone', x: e.x, z: e.z, a, half: .5, r: 5, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .24, v: 11.5 }; }
-            else if (e.k === 'lizard') { const cut = t => hazard({ k: 'cone', x: e.x, z: e.z, a: e.face, half: .85, r: 3.6, t, src: e, dmg: e.dmg }); cut(e.wind); e.cd += .5; e.then = () => { e.wind = e.w0 = .5; cut(.5); }; }
+            else if (e.k === 'lizard') { const cut = t => hazard({ k: 'cone', x: e.x, z: e.z, a: e.face, half: .85, r: 3.6, t, src: e, dmg: e.dmg }); cut(e.wind); e.then = () => { e.wind = e.w0 = LIZARD_FOLLOW_UP; cut(e.wind); }; }
             else if (e.k === 'golem') hazard({ k: 'circle', x: e.x + Math.sin(a) * 1.6, z: e.z + Math.cos(a) * 1.6, r: 3, t: e.wind, src: e, dmg: e.dmg });
             else hazard({ k: 'cone', x: e.x, z: e.z, a, half: .85, r: reach + .9, t: e.wind, src: e, dmg: e.dmg }); }
         } else if (d > (e.boss ? 4.5 : e.F.ranged ? 8 : e.rad + 1.2)) mv = e.boss ? 3.4 + S.isle * .3 : e.F.spd; else if (e.F && e.F.ranged && d < 5) mv = -e.F.spd * .7;
