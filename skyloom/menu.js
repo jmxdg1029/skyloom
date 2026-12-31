@@ -33,6 +33,7 @@ const slot = (a, label, name, info, pic, id) => `<button class="eq" data-a="${a}
 
 const charView = () => { const S = K.S, g = K.gear(), v = K.stats(), w = K.WEAPONS[g.wi], a = K.ARMOR[g.ai], pts = K.points(), meal = SUPPLIES.meal, rank = g.honing?.[g.wi] || 0;
   const L = pane('Equipment', slot('kind-a', 'Armor', a.name, armorInfo(a), img('a' + g.ai), 'a' + g.ai) + slot('kind-w', 'Weapon', w.name + (rank ? ' +' + rank : ''), w.atk ? `+${w.atk} attack` : 'The sword you arrived with', img('w' + g.wi), 'w' + g.wi)
+    + (S.restedUntil > Date.now() ? '<div class="eq"><span><small>Well Rested</small>+5% attack · +5% XP<small>' + Math.ceil((S.restedUntil-Date.now())/60000) + ' minutes remaining</small></span></div>' : '')
     + `<div class="eq">${img('hone')}<span><small>Honing</small>${rank ? 'Blade +' + rank : 'Not honed yet'}<small>${rank ? `+${rank * 6} attack` : 'The blacksmith in the Town of Beginnings can hone your sword'}</small></span></div>`
     + `<div class="eq${meal ? '' : ' none'}">${img(meal && ART[meal.q.id] ? meal.q.id : 'meal')}<span><small>Food</small>${meal ? meal.q.name : 'Not eating'}<small>${meal ? `Restoring health, ${Math.ceil(meal.left)} seconds left` : 'Food restores health little by little'}</small></span></div>`, coins());
   const R = pane('Status', head(K.face('hero'), 'You', `Level ${S.lvl}`) + meter('Experience', S.xp, K.need(), 'xp') + meter('Health', v.hp, v.maxHp, 'hp') + meter('Stamina', v.en, v.maxEn, 'en') + meter('Link gauge', v.link, 100, 'lk')

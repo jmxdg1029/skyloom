@@ -58,6 +58,14 @@ window.MATES = (() => {
   const find = n => K.foes.find(e => e.nid === n);
   const ask = (q, o) => { // something a friend wants from you, since you run the enemies here
     if (o.w) return WATCH.felt(o.w, q); if (o.wp) return WATCH.shaken(o.wp, q);
+    if (o.innRest && typeof o.innRest === 'object') {
+      const event = o.innRest;
+      if (!Number.isFinite(event.started) || !Number.isFinite(event.until) ||
+          event.until <= event.started || event.until-event.started > 905000 ||
+          Math.abs(Date.now()-event.started)>15000) return;
+      K.partyRest(event);
+      return;
+    }
     if (o.tod !== undefined) return lead() ? K.clock(o.tod, true) : undefined; if (!mine || q.area !== area) return;
     if (o.h) { const [n, d, heavy, block, s] = o.h, e = find(n); acks[q.id] = s; if (e && d > 0) K.struck(e, Math.min(d, 1e5), heavy, block, q); }
     if (o.p) { const e = find(o.p[0]); if (e) K.poise(e, Math.min(o.p[1], 999), q); } if (o.boss) K.recall();
@@ -184,5 +192,9 @@ window.MATES = (() => {
     pick: P => { if (!on || !mates.size) return P; const l = all(); return l.length ? l[Math.random() * l.length | 0] : P; }, ghosts: () => [...mates.values()].filter(q => q.g && q.g.visible), beside: r => on ? near().filter(q => q.hp > 0 && Math.hypot(q.x - K.P.x, q.z - K.P.z) < r).length : 0, around: () => on ? near().length : 0,
     members: () => [...mates.values()].map(q => ({ id: 'mate' + q.id, name: q.name, level: q.lvl, hp: q.hp, maxHp: q.max || 1, down: q.ko > 0 })),
     hit: (e, d, heavy, block) => { if (e.by) return send(`e${e.by.id}|` + JSON.stringify({ w: [WATCH.at(e), d, heavy ? 1 : 0, block ? 1 : 0] })); if (!e.nid) return; sent.push([e.nid, d, ++seq]); send(`e${own[area]}|` + JSON.stringify({ h: [e.nid, d, heavy ? 1 : 0, block ? 1 : 0, seq] })); }, poise: (e, n) => { if (e.by) return send(`e${e.by.id}|` + JSON.stringify({ wp: [WATCH.at(e), n] })); if (e.nid) send(`e${own[area]}|` + JSON.stringify({ p: [e.nid, n] })); }, recall: () => send(`e${own[area]}|{"boss":1}`),
+    restParty: event => {
+      if (!on) return;
+      for (const mate of mates.values()) send('e' + mate.id + '|' + JSON.stringify({innRest:event}));
+    },
     slept: () => { if (on && !lead()) send(`e${Math.min(...mates.keys())}|` + JSON.stringify({ tod: K.tod })); }, killed: e => tell('k', tag(e)), cried: (e, k) => tell('c', tag(e), k), cleared: e => { if (e.folk) return WATCH.told('x', e); if (e.nid) tell('x', e.nid); } };
 })();

@@ -131,8 +131,33 @@ const spendable = () => ARTS.some((a, i) => canLearn(i)) || TRAITS.some((t, i) =
 const power = r => 1 + .2 * (r - 1), cdOf = (i, r = S.skills[i]) => ARTS[i].cd * (1 - .1 * Math.max(0, r - 1)), linkHeal = r => .06 + .04 * r;
 const joined = () => !!CITY && S.isle === 0, inTown = () => joined() && !!S.town && !cave, indoors = () => !!window.INDOORS && INDOORS.on, outside = () => joined() && !cave && !indoors(), // joined: the city and floor 1 are one place
   found = () => !!(S.found && S.found[S.isle]) || S.open > S.isle, gear = () => CITY ? CITY.gearStats(S) : { atk: 0, def: 0, hp: 0, en: 0 };
-const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp + up('hp'), atk = () => 12 + 3 * (S.lvl - 1) + 6 * honingRank() + gear().atk + up('atk'), critical = () => .12 + up('crit'), guarded = d => 1 - (1 - d) * (1 - up('def')), needAt = l => 30 + l * 32, need = () => needAt(S.lvl);
+const maxHp = () => 100 + 18 * (S.lvl - 1) + gear().hp + up('hp'), atk = () => (12 + 3 * (S.lvl - 1) + 6 * honingRank() + gear().atk + up('atk')) * (restedLeft() > 0 ? 1.05 : 1), critical = () => .12 + up('crit'), guarded = d => 1 - (1 - d) * (1 - up('def')), needAt = l => 30 + l * 32, need = () => needAt(S.lvl);
 const maxEn = () => STAM.base + STAM.lvl * (S.lvl - 1) + up('en'), enRate = () => (STAM.fill + STAM.grow * (S.lvl - 1)) * (1 + gear().en) * (1 + up('rest'));
+const restedLeft = () => Math.max(0, Math.min(900000, (+S.restedUntil || 0) - Date.now()));
+let restedIcon;
+function restedHUD() {
+  if (!restedIcon) {
+    restedIcon = document.createElement('div');
+    restedIcon.setAttribute('role','img');
+    restedIcon.innerHTML = '<canvas width="96" height="96"></canvas>';
+    restedIcon.style.cssText = 'position:fixed;bottom:22px;left:22px;width:44px;height:44px;border-radius:50%;background:#16482de6;z-index:8';
+    restedIcon.firstChild.style.cssText='width:44px;height:44px';
+    document.body.append(restedIcon);
+  }
+  const remaining = restedLeft();
+  restedIcon.hidden = !remaining || state === 'title' || state === 'dead';
+  if (restedIcon.hidden) return;
+  const seconds = Math.ceil(remaining/1000), text = 'Well Rested · +5% XP · +5% attack · ' + Math.floor(seconds/60) + 'm ' + seconds%60 + 's';
+  restedIcon.title = text;restedIcon.setAttribute('aria-label',text);
+  const c = restedIcon.firstChild.getContext('2d');
+  c.clearRect(0,0,96,96);c.strokeStyle='#a8f4b3';c.fillStyle='#a8f4b3';c.lineWidth=4;c.lineCap='round';
+  c.beginPath();c.moveTo(25,64);c.lineTo(25,36);c.moveTo(25,52);c.lineTo(71,52);c.lineTo(71,64);c.stroke();
+  c.fillRect(33,40,10,9);c.fillRect(46,42,25,8);
+  const angle=-Math.PI/2+Math.PI*2*(1-remaining/900000);
+  c.beginPath();c.arc(48,48,40,angle,Math.PI*1.5);c.stroke();
+  const x=48+40*Math.cos(angle),y=48+40*Math.sin(angle);
+  c.beginPath();c.moveTo(x,y);c.lineTo(x-8*Math.sin(angle)-4*Math.cos(angle),y+8*Math.cos(angle)-4*Math.sin(angle));c.lineTo(x-8*Math.sin(angle)+4*Math.cos(angle),y+8*Math.cos(angle)+4*Math.sin(angle));c.closePath();c.fill();
+}
 const honingRank = () => {
   if (!CITY) return 0;
   const g = CITY.gearOf(S);
@@ -1014,12 +1039,54 @@ const goRoom = d => travel(d.name, async () => {
 const SHOPSUB = { blade: 'Swords', plate: 'Heavy armor', coat: 'Light armor', forge: 'Blade honing', potion: 'Potions', bread: 'Bread and pies', inn: 'Rest and hot meals' };
 const goStreet = () => { if (!indoors()) return; blink(); const p = INDOORS.leave(); if (townWorld) townWorld.visible = true; setCave(false); moveTo(p.x, p.z, p.face); see(); sfx.step(); };
 // Sleeping in the room upstairs: you lie down, the picture goes dark, and you wake at the hour you asked for
+let partyResting = false, lastPartyRest = 0;
+async function receivePartyRest(event) {
+  if (event.started <= lastPartyRest || asleep || partyResting) return;
+  lastPartyRest = event.started;
+  if (restedLeft() <= 0) { S.restedUntil = Math.min(event.until, Date.now()+900000); store(); }
+  const prior = state;
+  partyResting = true;
+  state = 'pause';
+  P.mv = null; P.hold = null; P.queue = 0; P.guard = 0;
+  unlock();
+  const curtain = $('going');
+  curtain.style.background = '#04060a';
+  curtain.style.transition = 'opacity .8s';
+  curtain.textContent = '';
+  curtain.style.visibility = 'visible';
+  curtain.style.opacity = 1;
+  await pauseFor(Math.max(200, event.started + 1600-Date.now()));
+  if (CITY) CITY.setTime(.36);
+  curtain.style.opacity = 0;
+  await pauseFor(1300);
+  curtain.style.visibility = 'hidden';
+  curtain.style.background = '#0b1622';
+  curtain.style.transition = 'opacity .15s';
+  partyResting = false;
+  if (state === 'pause') {
+    if (prior === 'play') resume();
+    else state = prior;
+  }
+  banner('Well Rested', 'Party rest · +5% XP and +5% attack for 15 minutes',4);
+}
 let asleep = false; const sleepTill = async a => {
-  if (asleep) return; asleep = true; $('panel').hidden = true; bars(false); document.body.classList.remove('cine'); talking = null; state = 'pause'; unlock(); if (window.FPV) FPV.whole(); hero.g.visible = false; const b = INDOORS.bedAt(), c = $('going'), y = INDOORS.cur.spec.GY, from = cam.position.clone(), q0 = cam.quaternion.clone(), bed = new T.Vector3(b.x + .02, y + 1.06, b.z - .6), k = new T.PerspectiveCamera(); k.position.copy(bed); k.lookAt(b.x + .9, y + 1.55, b.z + 2.2); const q1 = k.quaternion.clone(), t0 = performance.now(), lie = v => { cam.position.lerpVectors(from, bed, v); cam.position.y += Math.sin(v * Math.PI) * .25; cam.quaternion.slerpQuaternions(q0, q1, v); };
+  if (asleep) return;
+  if (restedLeft() > 0) { say('You are already well rested.',3); return; }
+  if (!indoors() || INDOORS.id !== 'inn' || !INDOORS.open || CITY.night <= .5 || a !== 't-rest-am') { say('Rest is available at night.',3); return; }
+  asleep = true; $('panel').hidden = true; bars(false); document.body.classList.remove('cine'); talking = null; state = 'pause'; unlock(); if (window.FPV) FPV.whole(); hero.g.visible = false; const b = INDOORS.bedAt(), c = $('going'), y = INDOORS.cur.spec.GY, from = cam.position.clone(), q0 = cam.quaternion.clone(), bed = new T.Vector3(b.x + .02, y + 1.06, b.z - .6), k = new T.PerspectiveCamera(); k.position.copy(bed); k.lookAt(b.x + .9, y + 1.55, b.z + 2.2); const q1 = k.quaternion.clone(), t0 = performance.now(), lie = v => { cam.position.lerpVectors(from, bed, v); cam.position.y += Math.sin(v * Math.PI) * .25; cam.quaternion.slerpQuaternions(q0, q1, v); };
   while (performance.now() - t0 < 1700) { lie(smooth((performance.now() - t0) / 1500)); INDOORS.tick(.016, P); await new Promise(requestAnimationFrame); } lie(1);
-  c.style.transition = 'opacity .8s'; c.style.background = '#04060a'; c.textContent = ''; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(1100); CITY.act(a, X); if (online()) PALS.slept(); INDOORS.tick(0, P); $('banner').style.opacity = 0; await pauseFor(500); c.style.opacity = 0; await pauseFor(1300);
+  c.style.transition = 'opacity .8s'; c.style.background = '#04060a'; c.textContent = ''; c.style.visibility = 'visible'; c.style.opacity = 1;
+  const restEvent = {started:Date.now(),until:Date.now()+900000};
+  if (online()) PALS.restParty(restEvent);
+  await pauseFor(1100); CITY.act(a, X); S.restedUntil = restEvent.until; store(); if (online()) PALS.slept(); INDOORS.tick(0, P); $('banner').style.opacity = 0; await pauseFor(500); c.style.opacity = 0; await pauseFor(1300);
   c.style.visibility = 'hidden'; c.style.transition = 'opacity .15s'; c.style.background = '#0b1622'; hero.g.visible = true; P.x = b.x + 1.02; P.z = b.z + .1; P.safe = null; P.face = .25; yaw = P.face + Math.PI; P.y = height(P.x, P.z); look.x = look.y = look.z = undefined; asleep = false; resume(); banner(CITY.night > .5 ? 'Night' : 'Morning', 'You wake up rested', 3); };
-const bedPanel = () => { state = 'pause'; unlock(); showPanel('Your bed', '<p>Sleep and wake up fully healed. How long do you want to rest?</p><div class="row"><button class="go" data-a="t-rest-am">Until morning</button><button data-a="t-rest-pm">Until night</button><button data-a="resume">Not now</button></div>'); };
+const bedPanel = () => {
+  state = 'pause'; unlock();
+  showPanel('Your bed', restedLeft() > 0 ? '<p>You are already well rested.</p><button data-a="resume">Leave</button>' : CITY.night > .5
+    ? '<p>Rest until morning for full healing and 15 minutes of Well Rested. +5% XP and +5% attack.</p><button class="go" data-a="t-rest-am">Rest until morning</button><button data-a="resume">Leave</button>'
+    : '<p>Rest is available at night.</p><button data-a="resume">Leave</button>');
+};
+
 const passages = dt => { // called every step: the cave's way in and out, finding it, and the line between city and floor
   if ((seeT -= dt) <= 0) { seeT = .2; see(); } if (state !== 'play' || duel || cine || indoors()) return;
   if (cave) { if (P.z > CAVES.CAVE_Z + 4.5 && !fightOn()) goOut(); return; }
@@ -1135,7 +1202,7 @@ const tickHaz = dt => {
 const P = { x: 0, z: 40, y: 0, face: Math.PI, hp: 100, en: 100, link: 0, spd: 0, mv: null, mt: 0, inv: 0, dodge: 0, guard: 0, cds: [0, 0, 0, 0, 0], queue: 0, hop: 0, seen: 0 };
 let healT = 0, hero, foes = [], boss = null, target = null, locked = false, state = 'title', yaw = 0, pitch = .2, near = null, respawn = 0;
 const keys = {}, stick = { x: 0, y: 0 };
-const PALS = window.MATES, online = () => !!PALS && PALS.on, live = () => online() && state === 'pause' && !going && !asleep, afar = e => online() && (e.folk ? !!e.by : !PALS.mine && !e.duel); // live: you are in a menu, but the world goes on because friends are in it.
+const PALS = window.MATES, online = () => !!PALS && PALS.on, live = () => online() && state === 'pause' && !going && !asleep && !partyResting, afar = e => online() && (e.folk ? !!e.by : !PALS.mine && !e.duel); // live: you are in a menu, but the world goes on because friends are in it.
 // // net.js: playing with friends. afar: a friend runs this enemy, you only see it
 const closest = (x, z) => online() ? PALS.closest(x, z) : Math.hypot(P.x - x, P.z - z), preyOf = e => online() ? PALS.prey(e) : e.hunter && !e.hunter.out && e.hunter.g.visible && !e.playerHit ? e.hunter : P; // the distance to the nearest player, and who an enemy is after
 const fightOn = () => !!(boss && boss.awake) && (!online() || Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 19.5); // you are in a guardian's fight. A friend can have one going while you are elsewhere in the cave
@@ -1254,7 +1321,7 @@ const hurt = (d, src, h) => { // true when the attack is used up
 };
 let part = 1; // helping friends beat a guardian you have no fight left with gives a quarter of its experience and coins
 const gain = (xp, coin) => {
-  xp = Math.round(xp * part); coin = Math.round(coin * part);
+  xp = Math.round(xp * part * (restedLeft() > 0 ? 1.05 : 1)); coin = Math.round(coin * part);
   const shut = sealed();
   S.xp += xp; S.coin += coin; sfx.coin();
   while (S.xp >= need()) { S.xp -= need(); S.lvl++; P.hp = maxHp(); P.en = maxEn(); sfx.level(); burst(P.x, P.y + 1, P.z, 40, 0xffe08a, 7, .15, 4); if (airy()) { AIR.pillar(P.x, P.y, P.z, 1.5, 9, 0xffb84a, 1.7, fp() ? .5 : 1); AIR.ring(P.x, P.y, P.z, 5, 0xffb84a, fp() ? .8 : 1.6, 1); AIR.rise(P.x, P.y, P.z, 46, 0xffdc8a, 1.3, 3); } banner('Level ' + S.lvl, spendable() ? 'You earned a skill point' + (touch ? '' : `. Press ${KL('KeyK')} to spend it`) : 'Stronger and fully healed', 3.2); drawArts(); }
@@ -1788,6 +1855,7 @@ const tickDuelist = (e, dt) => {
 
 /* ---------- Simulation ---------- */
 const tick = dt => {
+  restedHUD();
   if (state === 'play' && !indoors() && !cave && !going) MAPS.explore(dt);
   if (cine && (cine.t += dt * (cine.k === 'fall' ? 2.2 : 1)) >= cine.dur) endCine();
   time += dt; windU.value = time; const mh = maxHp();
@@ -2175,7 +2243,7 @@ const allFloors = () => { const at = S.isle; if ([0, 1, 2, 3].every(i => Number.
 const worldNow = () => ({ den: S.den.slice(), spots: S.spots.slice(), found: S.found.slice() });
 const together = () => PALS.guest || S.town || !hasSave ? travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); }, PALS.guest ? 'Joining your friends in ' : undefined) : travel(ISLES[S.isle].name, () => { enter(S.isle, false); resume(); arrive(); });
 const goTo = q => { const i = q.isle, x = q.x + 1.3, z = q.z + .9; travel(q.name, () => { if (S.isle !== i || indoors()) enter(i, false); if (q.cave) { S.found[i] = true; setCave(true); const p = CAVES.plan.at[0]; boss && boss.awake || Math.hypot(q.x - ARENA.x, q.z - ARENA.z) < 22 ? moveTo(p[0], CAVES.CAVE_Z + 2.4, Math.PI) : moveTo(x, z, Math.PI); } else { setCave(false); moveTo(x, z, Math.PI); if (joined()) S.town = Math.hypot(x, z) < 167; } collide(P, .35); P.y = height(P.x, P.z); see(); resume(); store(); }, 'Joining '); };
-if (PALS) PALS.init({ P, T: T, MOVES, BOAR, angDiff, smooth, height, maxHp, hazard, clearHaz, cry, kill, struck, rouse, birth, bar, drop, poise: (e, n, q) => { addPoise(e, n); if (n > 900 && !e.boss) { const a = Math.atan2(e.x - q.x, e.z - q.z); e.kx = Math.sin(a) * 9; e.kz = Math.cos(a) * 9; } }, get S() { return S; }, get cave() { return cave; }, get room() { return indoors() ? INDOORS.id : ''; }, get awake() { return (state === 'play' || state === 'cut') && !going; }, get foes() { return foes; }, get scene() { return scene; }, get yaw() { return yaw; }, get tod() { return CITY ? CITY.time : 0; }, get fighting() { return !!target && target.hp > 0 && dist(target, P) < 11; }, get box() { return $('pB'); },
+if (PALS) PALS.init({ partyRest: receivePartyRest, P, T: T, MOVES, BOAR, angDiff, smooth, height, maxHp, hazard, clearHaz, cry, kill, struck, rouse, birth, bar, drop, poise: (e, n, q) => { addPoise(e, n); if (n > 900 && !e.boss) { const a = Math.atan2(e.x - q.x, e.z - q.z); e.kx = Math.sin(a) * 9; e.kz = Math.cos(a) * 9; } }, get S() { return S; }, get cave() { return cave; }, get room() { return indoors() ? INDOORS.id : ''; }, get awake() { return (state === 'play' || state === 'cut') && !going; }, get foes() { return foes; }, get scene() { return scene; }, get yaw() { return yaw; }, get tod() { return CITY ? CITY.time : 0; }, get fighting() { return !!target && target.hp > 0 && dist(target, P) < 11; }, get box() { return $('pB'); },
   clock: (v, far) => { if (CITY && Number.isFinite(v)) { const d = Math.abs(v - CITY.time); if (far || Math.min(d, 1 - d) > .01) CITY.setTime(v); } }, get live() { return live(); }, plan: () => { if (slot === CREW) { allFloors(); return worldNow(); } const back = WILDS.aside(); try { return asCrew(() => { allFloors(); return worldNow(); }); } finally { setFloor(S.isle); back(); } }, crew: toCrew, crewInfo, crewWipe, home: () => { store(); TITLE.back(); }, get folk() { return CITY ? CITY.folk : []; }, get streets() { return !!CITY && outside() && Math.hypot(P.x, P.z) < 235; }, world: worldNow, dress: w => { S.den = w.den.slice(); S.spots = w.spots.slice(); S.found = w.found ? w.found.slice() : [0, 1, 2, 3].map(i => S.open > i); },
   bench: on => { if (state === 'title') return; if (on) { party.forEach(c => drop(c.g)); party = []; } else settle(); }, left: (back, quiet) => { if (state === 'title') return; if (!quiet) say('You left the room.', 3); if (back) { state = 'pause'; $('panel').hidden = true; (going ? pauseFor(1500) : Promise.resolve()).then(() => travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); })); } else if (state === 'pause' && !$('panel').hidden) pausePanel(); },
   body: () => { const c = makeFolk(HERO); return { g: c.g, b: c.b, mats: c.mats, model: c.model, base: c.base, tip: c.tip, pose: c.pose }; }, wear: (q, a, w) => { const k = a + '/' + w; if (k === q.dressed || !window.HERO_GEAR || !q.model) return; q.dressed = k; (q.wears = q.wears || HERO_GEAR(T, q.model)).wear('a' + a, 'w' + w); },
