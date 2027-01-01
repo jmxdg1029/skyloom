@@ -140,9 +140,9 @@ const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
         || npc.id === 'osric' && CITY.tutorialStep(o.save) === 'inn';
       if (!symbol && !destination) continue;
       const door = INDOORS.doorOf(npc.shop);
-      const x = door.x + Math.sin(door.ry) * 1.35;
-      const z = door.z + Math.cos(door.ry) * 1.35;
-      const y = CITY.height(x, z) + .75;
+      const x = door.x + Math.sin(door.ry) * -.45;
+      const z = door.z + Math.cos(door.ry) * -.45;
+      const y = CITY.height(x, z) + 1.35;
       showQuest(symbol || '!', x, y, z, Math.hypot(x - cp.x, y - cp.y, z - cp.z));
     }
   }
