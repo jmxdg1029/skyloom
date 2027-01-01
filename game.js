@@ -392,7 +392,7 @@ const add = (p, g, m, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
   o.castShadow = true; p.add(o); return o;
 };
 const group = (p, x = 0, y = 0, z = 0) => { const g = new T.Group(); g.position.set(x, y, z); p.add(g); return g; };
-const drop = o => { if (!o) return; o.parent && o.parent.remove(o); o.traverse(m => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); if (m.skeleton) m.skeleton.dispose(); if (m.material) m.material.dispose(); }); };
+const drop = o => { if (!o) return; o.parent && o.parent.remove(o); o.traverse(m => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); if (m.skeleton) m.skeleton.dispose(); if (Array.isArray(m.material)) m.material.forEach(mat => mat.dispose()); else if (m.material) m.material.dispose(); }); };
 
 /* ---------- Terrain ---------- */
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7 + S.isle * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -442,9 +442,10 @@ function populateDungeon(){
   if(S.open<=i||record.replay&&!record.done){spawnBoss();portal.visible=false;}else portal.visible=true;
   if(CHESTS)CHESTS.place(i);
 }
-let gates=[], footing=0, spanHint=false;
+const PIT_FATAL_DEPTH = 19.8;
+let gates=[], footing=0, spanHint=false, spanPlatforms=[], activePit=null;
 function buildSpan(){
-  const pit=run.pit, cube=new T.BoxGeometry(1,1,1);
+  const cube=new T.BoxGeometry(1,1,1);
   const stone=W_M(0x617185,"rock",.85,{emissive:0x101724});
   const iron=new T.MeshLambertMaterial({color:0x313345,emissive:0x11101c});
   const light=color=>new T.MeshBasicMaterial({color});
@@ -453,24 +454,68 @@ function buildSpan(){
     const o=new T.Mesh(cube,mat);o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o;
   }
   const span=new T.Group();span.position.z=CAVES.CAVE_Z;den.add(span);
-  slab(span,shadow,pit.x,-7,-48,22,1,19);
-  for(const sign of [-1,1]){
-    slab(span,iron,pit.x+sign*6,-3.6,-48,2,7,17);
-    slab(span,iron,pit.x,-3.5,-48+sign*8.5,14,7,1);
-    slab(span,amber,pit.x,.025,-48+sign*8.1,9,.04,.12);
+  const [wall=stone,gravel=stone]=window.ROCKS?.caveMaterials||[];
+  // Keep the walkable cap rectangular. Fracture only the rock beneath it.
+  function outcrop(w,d,seed){
+    const rim=[[-1,-1],[-1,.16],[-1,1],[.22,1],[1,1],[1,-.28],[1,-1],[-.19,-1]];
+    const pos=[],rk=[];
+    function tri(...points){
+      for(const point of points){
+        pos.push(...point);
+        rk.push(point[1]===0?.17:.48,.12,.5,0);
+      }
+    }
+    let ring=rim.map(([x,z])=>[x*w/2,0,z*d/2]);
+    ring.forEach((a,i)=>tri([0,0,0],a,ring[(i+1)%8]));
+    for(const level of [1,2]){
+      const lower=rim.map(([x,z],i)=>{
+        const n=Math.sin(seed+i*13+level*4), scale=level===1?1+.035*n:1;
+        return [x*w/2*scale,level===1?-.65+n*.18:-DUNGEON.thickness,z*d/2*scale];
+      });
+      ring.forEach((a,i)=>{
+        const j=(i+1)%8;
+        tri(a,lower[i],ring[j]);tri(ring[j],lower[i],lower[j]);
+      });
+      ring=lower;
+    }
+    ring.forEach((a,i)=>tri(a,[0,-DUNGEON.thickness,0],ring[(i+1)%8]));
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('rk',new T.Float32BufferAttribute(rk,4));
+    geo.computeVertexNormals();
+    geo.addGroup(0,24,0);geo.addGroup(24,pos.length/3-24,1);
+    const rock=new T.Mesh(geo,[gravel,wall]);rock.receiveShadow=true;
+    return rock;
   }
-  for(const {x,z,w,d} of pit.steps){
-    for(let i=0;i<7;i++){
-      const size=.38+.08*(i%2);
-      slab(span,stone,x,-.93-i*.89,z,w-size,.86,d-size).rotation.y=.04*Math.sin(i+z);
-    }
-    slab(span,stone,x,-.23,z,w,.46,d);
-    slab(span,edge,x,-.34,z,w+.02,.055,d+.02);
-    for(const s of [-1,1]){
-      slab(span,edge,x+s*(w/2-.12),.012,z,.06,.02,d-.18);
-      slab(span,edge,x,.012,z+s*(d/2-.12),w-.18,.02,.06);
-    }
-    slab(span,edge,x,.016,z,.47,.02,.47).rotation.y=Math.PI/4;
+  const spikeGeo=new T.ConeGeometry(1,1,6);
+  const spikeMat=new T.MeshStandardMaterial({color:0x877776,roughness:.64,flatShading:true,emissive:0x381715});
+  spanPlatforms=[];
+  for(const pit of run.pits){
+  const center=(pit.north+pit.south)/2, length=pit.south-pit.north;
+  slab(span,stone,pit.x,-20.5,center,22,1,length+2);
+  const rows=Math.floor(length-1), spikes=new T.InstancedMesh(spikeGeo,spikeMat,rows*10);
+  const spike=new T.Object3D();
+  for(let i=0;i<spikes.count;i++){
+    const a=i*17.3+pit.south,b=i*5.8,h=1.65+.56*Math.sin(a)+.28*Math.cos(b);
+    spike.position.set(pit.x-4.5+i%10+.13*Math.cos(a),-20+h/2,pit.north+1+Math.floor(i/10)+.14*Math.sin(b));
+    spike.scale.set(.46,h,.46);
+    spike.rotation.set(.11*Math.sin(a),b,.12*Math.cos(b));
+    spike.updateMatrix();spikes.setMatrixAt(i,spike.matrix);
+  }
+  span.add(spikes);
+  for(const sign of [-1,1]){
+    slab(span,iron,pit.x+sign*6,-10,center,2,20,length);
+    slab(span,iron,pit.x,-10,center+sign*length/2,14,20,1);
+    slab(span,amber,pit.x,.025,center+sign*length/2,9,.04,.12);
+  }
+  spanPlatforms.push(...pit.steps.map(step=>{
+    const {x,z,w,d,y}=step, platform=new T.Group();
+    platform.position.set(x,y,z);
+    span.add(platform);
+    platform.add(outcrop(w,d,z));
+    slab(platform,edge,0,.012,0,.4,.02,.4).rotation.y=Math.PI/4;
+    return {step,platform,pit};
+  }));
   }
   footing=0;spanHint=false;
   gates=run.gates.map(g=>{
@@ -488,6 +533,13 @@ function buildSpan(){
 }
 const defenders=rooms=>foes.filter(e=>e.hp>0&&e.packId!==undefined&&rooms.includes(run.packs[e.packId]?.roomId)).length;
 function checkGates(dt){
+  for(const {step,platform,pit} of spanPlatforms){
+    const previous=step.x;
+    step.x=DUNGEON.stoneX(step,time);
+    step.travel=step.x-previous;
+    platform.position.x=step.x;
+    if(!P.jump && activePit===pit && footing===pit.steps.indexOf(step)+1)P.x+=step.x-previous;
+  }
   for(const g of gates){
     const before=g.left;
     g.left=defenders(g.rooms);
@@ -505,19 +557,29 @@ function checkGates(dt){
   const dz=P.z-CAVES.CAVE_Z-run.pit.south;
   if(dz>7)spanHint=false;
   if(!spanHint&&dz<4&&dz>0&&!gates[0].left){
-    spanHint=true;say('Jump to each blue stone • Falling is fatal',3);
+    spanHint=true;say('Aim for the blue diamonds • Jump near the edge',3);
   }
 }
+function puzzleAt(z){
+  return run.pits.find(pit=>z<pit.south+1 && z>pit.north-1);
+}
 function spanGround(p,ground){
-  if(!cave||!run?.pit)return ground;
-  const k=DUNGEON.surface(run.pit,p.x,p.z-CAVES.CAVE_Z);
-  if(k<0||Math.abs(footing-k)>1||p.y<-.22)return -25;
-  if(k!==footing&&!p.crossingJump)return -25;
-  return ground;
+  if(!cave||!run?.pits)return ground;
+  const pit=puzzleAt(p.z-CAVES.CAVE_Z);
+  if(!pit){activePit=null;return p.y<-.22?-21:ground;}
+  if(activePit!==pit){
+    activePit=pit;
+    footing=p.z-CAVES.CAVE_Z>pit.south?0:pit.steps.length+1;
+  }
+  DUNGEON.blockSides(pit,p,p.startX??p.x,p.startZ??p.z,CAVES.CAVE_Z);
+  const k=DUNGEON.surface(pit,p.x,p.z-CAVES.CAVE_Z,p.y),top=pit.steps[k-1]?.y||0;
+  if(k<0||p.y<top-.22)return -21;
+  return top;
 }
 function caveRoom(){
   const z=P.z-CAVES.CAVE_Z;
-  if(z<run.pit.south && z>run.pit.north) return run.rooms.find(room=>room.id===3);
+  const pit=puzzleAt(z);
+  if(pit)return {id:pit.south,type:pit.name,x:pit.x,z:(pit.south+pit.north)/2,r:5};
   let closest=null, distance=Infinity;
   for(const room of run.rooms){
     const d=Math.hypot(P.x-room.x,z-room.z);
@@ -528,6 +590,7 @@ function caveRoom(){
 function routeGoal(room){
   if(!cave||!gates.length)return;
   if(room){
+    if(activePit && room.id===activePit.south)return [activePit===run.pits[1]?'Jump as the moving stones come together':'Climb across the narrow stones',Math.min(footing,activePit.steps.length)+' / '+activePit.steps.length];
     const left=defenders([room.id]), count=left+' left';
     const cache=run.loot.findIndex(q=>q.roomId===room.id);
     if(cache>=0 && !record.taken.includes(cache)){
@@ -556,7 +619,7 @@ function routeGoal(room){
     }
   }
   if(gates[0].left)return ['Clear the patrol to open the first gate',gates[0].left+' left'];
-  if(footing<=run.pit.steps.length)return ['Jump across the broken span',footing+' / '+run.pit.steps.length];
+  if(P.z>CAVES.CAVE_Z+run.pits[1].north)return ['Jump across the broken span',footing+' / '+run.pit.steps.length];
   if(gates[1].left)return [defenders([4])?'Clear the guard post':'Defeat the Champion in the '+(run.pit.x>0?'west':'east')+' chamber',gates[1].left+' left'];
   if(room?.type!=='Guardian' && !sealed() && boss?.hp>0)return ['Enter the Guardian’s chamber',''];
 }
@@ -1316,7 +1379,7 @@ const see = (all = false) => { // hides what is too far away to matter
   if (!all) { const town = joined() && !cave; field.visible = !cave && !(town && P.z < -40); den.visible = cave; if (townWorld && townWorld.parent) townWorld.visible = !cave; motes.visible = !cave && !airy(); stones.forEach(q => { q.g.visible = !cave; }); } else { field.visible = true; den.visible = false; }
   if (field.visible) chunks.forEach(q => { q.o.visible = all || Math.hypot(q.x - P.x, q.z - P.z) - q.r < q.far * (lite ? .6 : 1); }); WILDS.see(field.visible, all);
 };
-const moveTo = (x, z, face) => { P.crossingJump=false;if(cave)footing=DUNGEON.surface(run.pit,x,z-CAVES.CAVE_Z); P.sit = null; Object.assign(P, { x, z, face, y: height(x, z), mv: null, dodge: 0, hop: 0, spd: 0, pf: undefined, inv: Math.max(P.inv, 1) }); WILDS.resetFoot(); hero.g.position.set(P.x, P.y, P.z); hero.g.rotation.y = face; yaw = face + Math.PI; pitch = .16; look.x = look.z = look.y = undefined; trail = []; target = null; locked = false; clearHaz(); party.forEach((c, k) => place(c, x - Math.sin(face) * .8 + Math.cos(face) * [1.4, -1.4, 0][k], z - Math.cos(face) * (k === 2 ? 1.6 : .8) - Math.sin(face) * [1.4, -1.4, 0][k], face)); };
+const moveTo = (x, z, face) => { if(cave)footing=DUNGEON.surface(run.pit,x,z-CAVES.CAVE_Z); P.sit = null; Object.assign(P, { x, z, face, y: height(x, z), mv: null, dodge: 0, hop: 0, spd: 0, pf: undefined, inv: Math.max(P.inv, 1) }); WILDS.resetFoot(); hero.g.position.set(P.x, P.y, P.z); hero.g.rotation.y = face; yaw = face + Math.PI; pitch = .16; look.x = look.z = look.y = undefined; trail = []; target = null; locked = false; clearHaz(); party.forEach((c, k) => place(c, x - Math.sin(face) * .8 + Math.cos(face) * [1.4, -1.4, 0][k], z - Math.cos(face) * (k === 2 ? 1.6 : .8) - Math.sin(face) * [1.4, -1.4, 0][k], face)); };
 const setCave = v => { cave = v; if (v) cavelight(); else daylight(); see(); };
 const blink = () => { const b = $('blink'); b.className = ''; void b.offsetWidth; b.className = 'on'; };
 const goIn = () => {
@@ -1944,7 +2007,7 @@ const tickFoes = dt => {
     if(e.den&&e.packId!==undefined){
       const south=run.packs[e.packId].z>run.pit.south;
       if(south)e.z=Math.max(e.z,CAVES.CAVE_Z+(gates[0].left?gates[0].z:run.pit.south)+1);
-      else e.z=clamp(e.z,CAVES.CAVE_Z+gates[1].z+1,CAVES.CAVE_Z+run.pit.north-2);
+      else e.z=clamp(e.z,CAVES.CAVE_Z+gates[1].z+1,CAVES.CAVE_Z+run.pits[1].north-2);
     }
     e.y = height(e.x, e.z); e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.face;
     e.rel = Math.max(0, (e.rel || 0) - dt * 2.9); e.fl = Math.max(0, (e.fl || 0) - dt * 5); e.alert = Math.max(0, (e.alert || 0) - dt); e.mvS = lerp(e.mvS || 0, mv ? 1 : 0, Math.min(1, dt * 10)); const ws = e.wind > 0 ? smooth(1 - e.wind / e.w0 + .15) : 0;
@@ -2348,6 +2411,7 @@ const tickDuelist = (e, dt) => {
 
 /* ---------- Simulation ---------- */
 const tick = dt => {
+  P.startX=P.x;P.startZ=P.z;
   restedHUD();
   if (state === 'play' && !indoors() && !going) MAPS.explore(dt);
   if (cine && (cine.t += dt * (cine.k === 'fall' ? 2.2 : 1)) >= cine.dur) endCine();
@@ -2386,8 +2450,12 @@ const tick = dt => {
       Math.hypot(P.x - ARENA.x, P.z - ARENA.z) <= ARENA_R && teach('boss', false, boss)) return;
   if(cave&&state==='play')checkGates(dt);
   if(state!=='dead')WILDS.foot(dt);
-  if(cave&&state==='play'&&P.y < -1.2 && P.hp>0){P.hp=0;die();return}
   hero.g.position.set(P.x, P.y + P.hop, P.z); hero.g.rotation.y = P.face + (fp() ? 0 : vis);
+  if(cave && state==='play' && P.y<=-PIT_FATAL_DEPTH && P.hp>0){
+    P.hp=0;
+    die();
+    return;
+  }
   P.fl = Math.max(0, (P.fl || 0) - dt * 3.6); P.cheer = Math.max(0, (P.cheer || 0) - dt); P.land = Math.max(0, (P.land || 0) - dt); if (P.ko) P.ko = Math.min(1, P.ko + dt * 1.9); if (P.wasHop > .4 && P.hop <= .05) { P.land = .22; dust(P.x, P.z, 16); } P.wasHop = P.hop;
   act = Object.assign(act || {}, { roll: P.dodge > 0 ? 1.001 - P.dodge / .5 : 0, parry: P.par = Math.max(0, (P.par || 0) - dt), back: P.back, ko: P.ko, air: P.jump ? 1 : P.hop > .05 ? Math.min(1, P.hop) : 0, land: P.land > 0, flinch: P.fl, hit: HIT.act(), cheer: P.cheer > 0 && !P.mv && P.spd < .5, turn: clamp(angDiff(P.face, P.pf === undefined ? P.face : P.pf) / (dt || 1), -6, 6) }); P.pf = P.face;
   { const lk = target && dist(target, P) < 13 ? target : nearNpc && near === 'npc' ? nearNpc : null; if (lk) act.look = angDiff(Math.atan2(lk.x - P.x, lk.z - P.z), P.face); act.combat = target && target.hp > 0 && dist(target, P) < 11 ? 1 : 0; }
@@ -2635,7 +2703,7 @@ const fpCam = dt => {
   const e = locked && target ? target : null;
   if (e) { const d = dist(e, P), k = Math.min(1, dt * 9); yaw += angDiff(Math.atan2(P.x - e.x, P.z - e.z), yaw) * k; if (locked) pitch += (clamp(-Math.atan2(height(e.x, e.z) + (e.tall || 2) * .55 - P.y - 1.6, Math.max(d, 1.2)), -.5, .45) - pitch) * k * .6; }
   pitch = clamp(pitch, -1.3, 1.3); shake = Math.max(0, shake - dt * 1.3); $('fpX').className = inView(2.9) ? 'hot' : '';
-  FPV.frame(dt, { P, yaw, pitch: pitch + HIT.pitch, roll: HIT.roll, shake, calm, time, combat: target && target.hp > 0 && dist(target, P) < 11, fov: (vw < vh ? 82 : 68) + (calm ? 0 : P.sprint && P.spd > 8 ? 7 : 0) + (calm ? 0 : (P.mv && P.mv.dash ? 12 : P.dodge > 0 ? 4 : P.hold && P.hold.c >= 0 ? -6 * clamp(P.hold.c / HEAVY.full, 0, 1) : 0) + (EDGE ? EDGE.zoom : 0)) });
+  FPV.frame(dt, { P, pitFall: cave && P.jump && P.y < 0, yaw, pitch: pitch + HIT.pitch, roll: HIT.roll, shake, calm, time, combat: target && target.hp > 0 && dist(target, P) < 11, fov: (vw < vh ? 82 : 68) + (calm ? 0 : P.sprint && P.spd > 8 ? 7 : 0) + (calm ? 0 : (P.mv && P.mv.dash ? 12 : P.dodge > 0 ? 4 : P.hold && P.hold.c >= 0 ? -6 * clamp(P.hold.c / HEAVY.full, 0, 1) : 0) + (EDGE ? EDGE.zoom : 0)) });
   FPV.threats(alive().filter(q => q.wind > 0 && dist(q, P) - q.rad < 12), yaw, P, vw, vh); sky.position.copy(cam.position);
 };
 const bared = () => { if (window.SOULS && inTown()) SOULS.swing(P, CITY.folk); }; // people mind a drawn blade inside the walls
@@ -2973,9 +3041,9 @@ const start = async d => {
   await LOAD.step(0.12);
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   await LOAD.step(0.15);
-  WILDS.init({ spanGround,onStone:p=>{p.crossingJump=false;if(cave)footing=DUNGEON.surface(run.pit,p.x,p.z-CAVES.CAVE_Z)}, T, townGreen: () => townGreen, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadD, roadX, city: (x, z) => CITY.height(x, z), joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
+  WILDS.init({ spanGround,spanCeiling:(p,y)=>{if(cave)DUNGEON.blockCeiling(activePit,p,y,CAVES.CAVE_Z)},onStone:p=>{if(cave&&activePit)footing=DUNGEON.surface(activePit,p.x,p.z-CAVES.CAVE_Z,p.y)}, T, townGreen: () => townGreen, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadD, roadX, city: (x, z) => CITY.height(x, z), joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
     get S() { return S; }, get R() { return R; }, get cave() { return cave || indoors(); }, get lite() { return lite; }, way: () => wayAt(S.isle), px: () => vh * ratio, audio: () => ({ ac: AC, fx: bus.fx }), calm: () => state === 'play' && !near && banT <= 0,
-    hopped: () => { P.crossingJump=cave; P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: (hard, dropHeight, waterDepth) => {
+    hopped: () => { P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: (hard, dropHeight, waterDepth) => {
       if (!waterDepth) {
         if (P.y - height(P.x, P.z) < .1) dust(P.x, P.z, hard ? 14 : 5);
         sfx.step();

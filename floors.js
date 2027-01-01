@@ -64,7 +64,7 @@ const build = (isle, B) => {
   const H = [], D = [], roof = [], base = [], rc = [], bc = [], ri = [], bi = [], c = new T.Color(), rock = new T.Color(plan.rock), tint = new T.Color(glow), dirt = new T.Color(plan.rock).lerp(new T.Color(0xb39a7c), .45);
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + i * C, z = z0 + j * C + CAVE_Z, [d, h] = probe(x, z), n = K.noise(x * .45, z * .45), n2 = K.noise(x * 1.3 + 9, z * 1.3); D.push(d); H.push(h); roof.push(x + (n - .5) * .7, h > 0 ? h * (.86 + n * .28) : -.4, z + (n2 - .5) * .7); base.push(x, 0, z);
     const up = clamp(h / 9, 0, 1); c.copy(rock).multiplyScalar(lerp(.95, .5, up) * (.78 + n2 * .44)); const near = Math.hypot(x - plan.at[6][0], z - CAVE_Z - plan.at[6][1]); if (near < 30) c.lerp(tint, .09); rc.push(c.r, c.g, c.b); c.copy(dirt).multiplyScalar((.55 + n * .4) * (d < 1.6 ? .62 : 1)); bc.push(c.r, c.g, c.b); }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, e = a + nx + 1, f = e + 1; if (!(H[a] || H[b] || H[e] || H[f])) continue; ri.push(a, b, e, b, f, e); if(!(plan.run?.pit && z0+j+.5>plan.run.pit.north && z0+j+.5<plan.run.pit.south)) bi.push(a, e, b, b, e, f); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, e = a + nx + 1, f = e + 1; if (!(H[a] || H[b] || H[e] || H[f])) continue; ri.push(a, b, e, b, f, e); if(!(plan.run?.pits.some(pit=>z0+j+.5>pit.north && z0+j+.5<pit.south))) bi.push(a, e, b, b, e, f); }
   const mk = (p, q, ix) => { const m = new T.BufferGeometry(); m.setAttribute('position', new T.Float32BufferAttribute(p, 3)); m.setAttribute('color', new T.Float32BufferAttribute(q, 3)); m.setIndex(ix); m.computeVertexNormals(); return m; };
   const r = new T.Mesh(mk(roof, rc, ri), K.stone(0xffffff, .3, { vertexColors: true })), b = new T.Mesh(mk(base, bc, bi), K.stone(0xffffff, .35, { vertexColors: true })); b.receiveShadow = true; r.receiveShadow = false; g.add(r, b);
   // things along the walls: torches in the tunnels, glowing crystals everywhere, stone teeth above and below
@@ -85,12 +85,14 @@ let t = 0; const tick = (dt, P) => {
   l.slice(0, 4).forEach(([q]) => { if (lights.some(o => o.userData.q === q)) return; const o = lights.find(o => o.userData.free && o.intensity < .06); if (o) { o.userData.q = q; o.userData.free = 0; o.position.set(q[0], q[1], q[2]); o.color.set(q[3]); } });
   lights.forEach((o, i) => { const q = o.userData.q, want = q && !o.userData.free ? q[4] * (q[3] === 0xff9a4a ? 1 + Math.sin(t * 12 + i * 4) * .07 : 1) : 0; o.intensity += (want - o.intensity) * Math.min(1, dt * (o.userData.free ? 9 : 5)); });
 };
-const SPAN = 158, picture = () => { if (pic) return pic; const N = 512; pic = document.createElement('canvas'); pic.width = pic.height = N; const x = pic.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = probe((i / N - .5) * SPAN, (j / N - .5) * SPAN + CAVE_Z - 58)[0], o = (j * N + i) * 4, v = d > 0 ? d < .9 ? [214, 236, 252] : [92, 122, 152] : [22, 34, 52], f = d > 0 ? 1 : clamp(1 + d / 7, 0, 1); im.data.set([v[0], v[1], v[2], f * 255], o); } x.putImageData(im, 0, 0);
+const SPAN = 278, picture = () => { if (pic) return pic; const N = 512; pic = document.createElement('canvas'); pic.width = pic.height = N; const x = pic.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = probe((i / N - .5) * SPAN, (j / N - .5) * SPAN + CAVE_Z - 58)[0], o = (j * N + i) * 4, v = d > 0 ? d < .9 ? [214, 236, 252] : [92, 122, 152] : [22, 34, 52], f = d > 0 ? 1 : clamp(1 + d / 7, 0, 1); im.data.set([v[0], v[1], v[2], f * 255], o); } x.putImageData(im, 0, 0);
   if(plan.run){
-    const {pit,gates}=plan.run, scale=N/SPAN;
+    const {pits,gates}=plan.run, scale=N/SPAN;
     x.translate(N/2,N/2+58*scale);x.scale(scale,scale);
+    for(const pit of pits){
     x.fillStyle='#101726';x.fillRect(pit.x-5.5,pit.north,11,pit.south-pit.north);
     x.fillStyle='#75faff';for(const p of pit.steps)x.fillRect(p.x-p.w/2,p.z-p.d/2,p.w,p.d);
+    }
     x.fillStyle='#ffbb64';for(const g of gates)x.fillRect(g.x-4,g.z-.5,8,1);
   }
   return pic; };
