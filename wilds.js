@@ -4,7 +4,7 @@
    Everything is laid out from the direction of the floor's cave (S.den), so a saved game always finds its forest unchanged. */
 window.WILDS = (() => {
 let T, K; const FL = window.FLORA, TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); }, hyp = Math.hypot;
-const JUMP = 7.7, GRAV = 20; // how you jump: about 1.5 metres up and 5 metres far at a run
+const JUMP = 7.7, GRAV = 20, DESCENT_GRAVITY = 1.4; // how you jump: about 1.5 metres up and 5 metres far at a run
 const LOOKS = [ // grass: usual, sunny, deep. tip: the ends of the blades. leaf: the trees' colours. kinds: which trees grow, more often if listed twice
   { grass: [0x63a32f, 0x92c23c, 0x3f8230], tip: 0xc9e85a, dirt: 0xa98f5e, moss: 0x6f9f35, rock: 0x8b8779, bark: 0x80664d, leaf: [0x4f9a3a, 0x68ad3e, 0x3f8a3c, 0x86b93f], gold: [0xd9c83a, 0xb9cc3e], pine: [0x3f8440, 0x4e9446, 0x38743c], shrub: [0x4f9a3a, 0x72ac3c], fern: [0x4f9f3f, 0x3c8a40], bloom: [0xffffff, 0xffe070, 0xa9c8ff, 0xffb8c8], kinds: ['oak0', 'oak1', 'oak2', 'tall0', 'tall1', 'spruce0', 'spruce1'], tex: 'leaf', fog: 0xbfe3b4, haze: .5, vine: [0x5aa03c, 0x3f8a3a], deep: 0x0f5f5a, pale: 0x62bfa0, fly: [0xfff3b0, 0xffffff, 0x9fd0ff, 0xffb060], beam: .2 },
   { grass: [0xb08f38, 0xd3ac48, 0x8a8a38], tip: 0xf6dc7a, dirt: 0xa8845a, moss: 0xa3923a, rock: 0x84695c, bark: 0x6b4d3c, leaf: [0xd8552f, 0xeb8a35, 0xb63f38, 0xe6b040, 0xc96a2c], gold: [0xf2c23a, 0xf0a030], pine: [0x5f7a3a, 0x7a8238], shrub: [0xd87a35, 0xc9a040], fern: [0xb9923a, 0x9a8a38], bloom: [0xffb25a, 0xff8a5a, 0xfff0c0], kinds: ['oak0', 'oak1', 'oak2', 'tall0', 'tall1', 'oak0', 'spruce0'], tex: 'maple', fog: 0xf6cf9a, haze: .35, vine: [0xc8702f, 0xb98a35], deep: 0x2f5a58, pale: 0x9fb48a, fly: [0xffd070, 0xff9a50], beam: .17 },
@@ -389,7 +389,7 @@ const bridge = () => { const b = L.bridge, g = new T.Group(), top = f => bridgeT
 
 /* ---------- Jump courses ---------- */
 // a step: x, z, y (its top), r. thin ones can be jumped through from below; block: you bump into its sides. move: [dx, dy, dz, seconds]. sink: it dips when you stand on it
-const reach = (a, b) => { const up = b.y - a.y, q = JUMP * JUMP - 2 * GRAV * up; if (q < 0) return -1; const far = 7.2 * (JUMP + Math.sqrt(q)) / GRAV; return far + a.r * .6 + b.r * .5 - hyp(a.x - b.x, a.z - b.z); };
+const reach = (a, b) => { const up = b.y - a.y, q = JUMP * JUMP - 2 * GRAV * up; if (q < 0) return -1; const far = 7.2 * (JUMP + Math.sqrt(q / DESCENT_GRAVITY)) / GRAV; return far + a.r * .6 + b.r * .5 - hyp(a.x - b.x, a.z - b.z); };
 const isles3 = [], step = (t, o) => { const d = Object.assign({ h: .5, t, x0: o.x, y0: o.y, z0: o.z, dip: 0 }, o); decks.push(d); t.steps.push(d); return d; };
 const trialsUp = () => {
   const r = FL.seeded(L.seed + 21), Q = hues(), oakT = geo('giantT', () => { const l = FL.TREES.giant(); return l; }); trials = []; decks = []; stems = []; moving = []; const put = (g, m, d, sx, sy, sz, y = 0, ry = 0, sh = true) => { const o = new T.Mesh(g, m); o.scale.set(sx, sy, sz); o.position.set(d.x, d.y + y, d.z); o.rotation.y = ry; o.castShadow = sh; o.receiveShadow = true; root.add(o); d.o = o; d.oy = y; if (d.move || d.sink) moving.push(d); return o; };
@@ -464,22 +464,101 @@ const build = ({ pal, sink }) => {
 };
 
 /* ---------- Your feet ---------- */
-const P0 = { water: 0 }; let splashT = 0, coyote = 0, wish = 0, fallY = 0;
+const P0 = { water: 0 }; let splashT = 0, coyote = 0, wish = 0, apex = 0;
 const under = (d, x, z, pad) => hyp(x - d.x, z - d.z) < d.r + pad;
 let climb = 0; const slide = (P, dt) => { // uphill is slower, and where it is too steep to stand your feet slip back down
   climb = 0; if (P.jump || P.on || (K.joined() && hyp(P.x, P.z) < 200) || bridgeTop(P.x, P.z) > -9) { P0.x = P.x; P0.z = P.z; return; } const e = .9, gx = (read(fld.H, P.x + e, P.z, 0) - read(fld.H, P.x - e, P.z, 0)) / 2 / e, gz = (read(fld.H, P.x, P.z + e, 0) - read(fld.H, P.x, P.z - e, 0)) / 2 / e, s = hyp(gx, gz), vx = P.x - (P0.x === undefined ? P.x : P0.x), vz = P.z - (P0.z === undefined ? P.z : P0.z), v = hyp(vx, vz); if (v > .001 && v < 1) climb = clamp((vx * gx + vz * gz) / v, 0, 2);
   if (s > 1.25) { const k = Math.min(7, (s - 1.15) * 7) * dt / s, o = { x: P.x - gx * k, z: P.z - gz * k }; P.x = o.x; P.z = o.z; } P0.x = P.x; P0.z = P.z; };
-const foot = dt => { // where you stand: on the ground, on a step, or in the air
-  const P = K.P; if (!K.cave && root) slide(P, dt); const g0 = K.height(P.x, P.z); if (K.cave || !root) { fly(P, g0, dt, null); P0.water = 0; return; }
-  let g = g0, on = null; for (const d of decks) if (d.y > g && under(d, P.x, P.z, .22) && d.y <= P.y + (P.jump && P.vy > 0 ? .12 : .5)) { g = d.y; on = d; }
-  fly(P, g, dt, on); if (P.on && P.on.move && !P.jump) { P.x += P.on.vx || 0; P.z += P.on.vz || 0; }
-  const [q, lv] = K.joined() && hyp(P.x, P.z) < 178 ? [-9, 0] : wetAt(P.x, P.z), was = P0.water; P0.water = q > 0 && P.y < lv - .02 ? clamp(lv - P.y, 0, 1.2) : 0; if (P0.water > .15 && (was < .1 || (splashT -= dt * (1 + P.spd * .5)) < 0) && (P.spd > .5 || was < .1)) { splashT = 1; K.burst(P.x, lv + .1, P.z, was < .1 && fallY > 1 ? 26 : 7, 0xe6fbff, was < .1 && fallY > 1 ? 5 : 2.4, .07, was < .1 && fallY > 1 ? 4 : 1.6); K.noiseS(.16, 900 + Math.random() * 500, .07); }
+const waterAt = (x, z) => {
+  if (K.cave || !root) return [-9, 0];
+  const radius = hyp(x, z);
+  // The town's moat is rendered separately from the wild rivers and lakes.
+  if (K.joined() && radius < 178) return [radius >= 147 && radius <= 167.5 ? 1 : -9, -1];
+  return wetAt(x, z);
 };
-const fly = (P, g, dt, on) => { wish = Math.max(0, wish - dt); coyote = Math.max(0, coyote - dt); if (P.jump) { P.vy -= GRAV * dt * (P.vy < 0 ? 1.12 : 1); P.y += P.vy * dt; fallY = Math.max(fallY, P.y - g); if (P.vy <= 0 && P.y <= g) { P.y = g; P.jump = 0; P.on = on; const hard = P.vy < -9; P.vy = 0; P.land = hard ? .26 : .14; K.landed(hard); fallY = 0; if (wish > 0) { wish = 0; spring(); } } } else if (P.y - g > .6) { P.jump = 1; P.vy = 0; coyote = .12; fallY = 0; P.on = null; } else { P.y = g; P.on = on; } };
-const spring = () => { const P = K.P; P.jump = 1; P.vy = JUMP; P.on = null; coyote = 0; fallY = 0; K.hopped(); };
+const resetFoot = () => {
+  const P = K.P;
+  P.jump = P.vy = P0.water = splashT = coyote = wish = climb = 0;
+  P.on = null;
+  P0.x = P.x;
+  P0.z = P.z;
+  apex = P.y;
+};
+const foot = dt => {
+  const P = K.P;
+  if (!K.cave && root) slide(P, dt);
+  else climb = 0;
+  let ground = K.height(P.x, P.z), on = null;
+  if (!K.cave && root) {
+    for (const d of decks) {
+      if (d.y > ground && under(d, P.x, P.z, .22) && d.y <= P.y + (P.jump && P.vy > 0 ? .12 : .5)) {
+        ground = d.y;
+        on = d;
+      }
+    }
+  }
+  const impact = fly(P, ground, dt, on);
+  if (P.on && P.on.move && !P.jump) { P.x += P.on.vx || 0; P.z += P.on.vz || 0; }
+  const [wet, surface] = waterAt(P.x, P.z);
+  const wasWet = P0.water > 0;
+  const depth = wet > 0 ? surface - P.y : 0;
+  P0.water = depth >= (wasWet ? .025 : .06) ? clamp(depth, 0, 1.2) : 0;
+
+  if (P0.water && !wasWet) {
+    const speed = impact ? impact.speed : P.jump ? Math.max(0, -P.vy) : 0;
+    const force = clamp(speed / 16, 0, 1);
+    WATER.ring(P.x, P.z, .65 + force * .3);
+    K.burst(P.x, surface + .08, P.z, Math.round(16 + force * 22), 0xe6fbff, 3 + force * 3, .08, 2 + force * 3);
+    K.noiseS(.2, 850 + force * 450, .09);
+    splashT = .35;
+  } else if (P0.water && P.spd > .5 && (splashT -= dt) <= 0) {
+    splashT = .65 / (1 + P.spd * .3);
+    K.burst(P.x, surface + .06, P.z, 6, 0xe6fbff, 2.4, .065, 1.5);
+    K.noiseS(.1, 950, .06);
+  }
+  if (impact) {
+    K.landed(impact.speed > 9, impact.drop, P0.water);
+    if (wish > 0 && P.hp > 0) { wish = 0; spring(); }
+  }
+};
+const fly = (P, ground, dt, on) => {
+  wish = Math.max(0, wish - dt);
+  coyote = Math.max(0, coyote - dt);
+  if (P.jump) {
+    P.vy -= GRAV * dt * (P.vy <= 0 ? DESCENT_GRAVITY : 1);
+    P.y += P.vy * dt;
+    apex = Math.max(apex, P.y);
+    if (P.vy <= 0 && P.y <= ground) {
+      const impact = { speed: -P.vy, drop: Math.max(0, apex - ground) };
+      P.y = ground;
+      P.jump = P.vy = 0;
+      P.on = on;
+      P.land = impact.speed > 9 ? .26 : .14;
+      return impact;
+    }
+  } else if (P.y - ground > .6) {
+    P.jump = 1;
+    P.vy = 0;
+    coyote = .12;
+    apex = P.y;
+    P.on = null;
+  } else {
+    P.y = ground;
+    P.on = on;
+  }
+};
+const spring = () => {
+  apex = coyote > 0 ? Math.max(apex, K.P.y) : K.P.y;
+  K.P.jump = 1;
+  K.P.vy = JUMP;
+  K.P.on = null;
+  coyote = 0;
+  K.hopped();
+};
 const leap = () => { const P = K.P; if (!P.jump || coyote > 0) spring(); else wish = .14; return true; }; // pressing just before you land, or just after a ledge, still counts
 const aloft = () => !!root && !K.cave && K.P.y - K.height(K.P.x, K.P.z) > 1.5;
-const drag = () => (1 - .38 * clamp(P0.water / .9)) * (1 - .42 * smooth((climb - .35) / .9));
+const waterDrag = (sprint = false) => 1 - (sprint ? .36 : .56) * clamp(P0.water / .55);
+const drag = sprint => waterDrag(sprint) * (1 - .42 * smooth((climb - .35) / .9));
 const collide = (o, rad) => { const me = o === K.P, y = me ? o.y : -1e9; for (const s of near(o.x, o.z)) { if (y > s[3] - .35) continue; const dx = o.x - s[0], dz = o.z - s[1], d = hyp(dx, dz), m = s[2] + rad; if (d < m && d > .001) { o.x = s[0] + dx / d * m; o.z = s[1] + dz / d * m; } }
   if (!root) return; const push = (x, z, m) => { const dx = o.x - x, dz = o.z - z, d = hyp(dx, dz); if (d < m && d > .001) { o.x = x + dx / d * m; o.z = z + dz / d * m; } }; if (!me) { for (const d of decks) if (d.block) push(d.x, d.z, d.r + rad * .8); return; }
   for (const d of decks) if (d.block && y < d.y - .5 && y + 1.5 > d.y - d.h) push(d.x, d.z, d.r + rad * .7); for (const s of stems) if (y > s.y0 + 1.6) { const [x, z, r] = stem(s, y + .6); push(x, z, r + rad * .7); } for (const t of trials) if (t.c && Math.abs(y - t.cy) < 1) push(t.cx, t.cz, .78 + rad * .7);
@@ -533,5 +612,5 @@ const tilt = (g, x, z, r = 2) => { // lays an attack marker along the slope
 const drawMap = c => { if (!L) return; c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(214,232,240,.4)'; L.paths.forEach(({ p, main }) => { if (main) return; c.lineWidth = 2.4; c.beginPath(); p.forEach(q => c.lineTo(q[0], q[1])); c.stroke(); }); c.fillStyle = c.strokeStyle = 'rgba(120,215,255,.62)'; L.ponds.forEach(p => { c.beginPath(); for (let a = 0; a < 6.3; a += .3) { const d = LAY.rimAt(p, a); c.lineTo(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); } c.closePath(); c.fill(); }); L.streams.forEach(s => { c.lineWidth = s.w * 2; c.beginPath(); s.p.forEach(q => { if (K.inland(q[0], q[1]) > 0) c.lineTo(q[0], q[1]); }); c.stroke(); }); c.restore(); };
 const init = k => { K = k; T = k.T; FL.init({ T, W_M: k.W_M, TX: k.TX, windU: k.windU }); FL.sky(k.skyM); if (window.SITES) SITES.init({ T }); };
 const aside = () => { const was = [L, key, fld, grid]; L = null; key = ''; grid = new Map(); return () => { [L, key, fld, grid] = was; }; }; // plan other floors for a moment without touching the one that stands
-return { init, aside, plan, trailD, slope, haunts, sights, get far() { return L.far; }, at, open, build, clear, tick, frame, see, foot, leap, photo, aloft, drag, collide, lite, breathe, tilt, drawMap, take, near, LOOKS, REWARD, POINT, get at2() { return nearT; }, get L() { return L; }, get trials() { return trials; }, get decks() { return decks; }, get root() { return root; }, get field() { return fld; }, get crowds() { return crowds; }, get critters() { return critters; }, wetAt, sample };
+return { init, aside, plan, trailD, slope, haunts, sights, get far() { return L.far; }, at, open, build, clear, tick, frame, see, foot, resetFoot, leap, photo, aloft, drag, waterDrag, collide, lite, breathe, tilt, drawMap, take, near, LOOKS, REWARD, POINT, get at2() { return nearT; }, get L() { return L; }, get trials() { return trials; }, get decks() { return decks; }, get root() { return root; }, get field() { return fld; }, get crowds() { return crowds; }, get critters() { return critters; }, wetAt, sample };
 })();

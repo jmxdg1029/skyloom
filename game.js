@@ -44,6 +44,7 @@ const ISLES = [ // boss.entry: the level that opens the guardian's chamber. boss
     hello: 'The Bonewardens pull themselves back together, so finish them with a heavy blow or a skill. This is the last knot before the way out.' },
 ];
 const FOES = { // hp and damage are multiplied per isle. New enemies get sword cuts and the glass shatter by themselves (see damage and tickFoes)
+  knight: { name: 'Kobold Soldier', hp: 120, dmg: 11, spd: 3.65, reach: 1.77, rad: .61, wind: .52, rest: [1,.55], poise: 60, tall: 2.29 },
   boar: { name: 'Tuskback', hp: 120, dmg: 11, spd: 4.6, reach: 6, rad: 1, wind: .55, rest: [.8, .4], poise: 60, tall: 2.25 },
   wolf: { name: 'Greymane', hp: 36, dmg: 9, spd: 5, reach: 3.6, rad: .8, wind: .6, poise: 42, tall: 2 },
   lizard: { name: 'Scaleguard', hp: 54, dmg: 9, spd: 3.1, reach: 2.6, rad: .7, wind: .7, poise: 62, tall: 2.6, shield: true },
@@ -173,7 +174,7 @@ const honingRank = () => {
 /* ---------- Voices: spoken lines and guardian cries, see voice.js ---------- */
 const VX = window.SKYVOX || { load() {}, init() {}, say() {}, cry() {}, hush() {}, quiet() {}, on: false };
 let panelVoice = false; const tell = (who, t) => { VX.say(who, t); panelVoice = true; }; // a line spoken while a panel is open stops when the panel closes
-const cry = (e, kind) => e.folk ? 0 : e.boss && e.B.top === 'ox' ? 0 : VX.cry(e.boss ? 'boss-' + e.B.top : 'mob-' + e.k, kind, e.boss ? 1 : clamp(1.15 - dist(e, P) / 24, 0, 1)); // regular enemies fade with distance; the ox has his own player in minotaur-voice.js
+const cry = (e, kind) => e.folk ? 0 : e.boss && e.B.top === 'ox' ? 0 : VX.cry(e.boss ? 'boss-' + e.B.top : 'mob-' + (e.k === 'knight' ? 'bones' : e.k), kind, e.boss ? 1 : clamp(1.15 - dist(e, P) / 24, 0, 1)); // regular enemies fade with distance; the ox has his own player in minotaur-voice.js
 
 /* ---------- Sound (all synthesised) ---------- */
 const MUSIC = window.SKYMUSIC, SOUND = window.SKYSOUND, OPEN = window.SKYOPEN || {}; // music.js: the recorded themes. sound.js: volumes
@@ -746,6 +747,7 @@ function updateActiveRig(force) {
   if (this.visible || !this.parent) T.Object3D.prototype.updateMatrixWorld.call(this,force);
 }
 const makeFoe = (type, col, distant = false) => {
+  if (type === 'knight') return window.KNIGHT.make();
   if (type === 'boar' && BOAR) return BOAR.make(new T.Group());
   const g = new T.Group(), b = group(g), mats = [], m = (c, o) => { const x = S_M(c, o); mats.push(x); return x; };
   const eyes = (p, y, z, w, s, c = 0x1d2a30) => [-w, w].forEach(x => add(p, ball(), new T.MeshBasicMaterial({ color: c }), x, y, z, s, s * 1.3, s * .6));
@@ -1033,7 +1035,7 @@ const see = (all = false) => { // hides what is too far away to matter
   if (!all) { const town = joined() && !cave; field.visible = !cave && !(town && P.z < -40); den.visible = cave; if (townWorld && townWorld.parent) townWorld.visible = !cave; motes.visible = !cave && !airy(); stones.forEach(q => { q.g.visible = !cave; }); } else { field.visible = true; den.visible = false; }
   if (field.visible) chunks.forEach(q => { q.o.visible = all || Math.hypot(q.x - P.x, q.z - P.z) - q.r < q.far * (lite ? .6 : 1); }); WILDS.see(field.visible, all);
 };
-const moveTo = (x, z, face) => { P.sit = null; Object.assign(P, { x, z, face, y: height(x, z), mv: null, dodge: 0, hop: 0, spd: 0, pf: undefined, inv: Math.max(P.inv, 1) }); hero.g.position.set(P.x, P.y, P.z); hero.g.rotation.y = face; yaw = face + Math.PI; pitch = .16; look.x = look.z = look.y = undefined; trail = []; target = null; locked = false; clearHaz(); party.forEach((c, k) => place(c, x - Math.sin(face) * .8 + Math.cos(face) * [1.4, -1.4, 0][k], z - Math.cos(face) * (k === 2 ? 1.6 : .8) - Math.sin(face) * [1.4, -1.4, 0][k], face)); };
+const moveTo = (x, z, face) => { P.sit = null; Object.assign(P, { x, z, face, y: height(x, z), mv: null, dodge: 0, hop: 0, spd: 0, pf: undefined, inv: Math.max(P.inv, 1) }); WILDS.resetFoot(); hero.g.position.set(P.x, P.y, P.z); hero.g.rotation.y = face; yaw = face + Math.PI; pitch = .16; look.x = look.z = look.y = undefined; trail = []; target = null; locked = false; clearHaz(); party.forEach((c, k) => place(c, x - Math.sin(face) * .8 + Math.cos(face) * [1.4, -1.4, 0][k], z - Math.cos(face) * (k === 2 ? 1.6 : .8) - Math.sin(face) * [1.4, -1.4, 0][k], face)); };
 const setCave = v => { cave = v; if (v) cavelight(); else daylight(); see(); };
 const blink = () => { const b = $('blink'); b.className = ''; void b.offsetWidth; b.className = 'on'; };
 const goIn = () => { S.found[S.isle] = true; store(); blink(); setCave(true); const p = CAVES.plan.at[0]; moveTo(p[0], CAVES.CAVE_Z + 2.4, Math.PI); sfx.heavy(); banner('Hidden cave', 'Lair of ' + ISLES[S.isle].boss.name, 3); };
@@ -1236,6 +1238,10 @@ const hazard = h => {
     const geo = h.k === 'cone' ? () => new T.RingGeometry(.02, 1, 30, 1, -h.half + Math.PI / 2, h.half * 2) : h.k === 'lane' ? () => new T.PlaneGeometry(1, 1).translate(0, .5, 0) : () => new T.CircleGeometry(1, 40);
     const gg = G('tel' + h.k + (h.half || ''), geo), sx = h.k === 'lane' ? h.w * 2 : h.r;
     h.o = new T.Mesh(gg, telMat(.22)); h.m = new T.Mesh(gg, telMat(.45)); h.sx = sx;
+    if (h.src?.k === 'knight') {
+      h.col = h.k === 'lane' ? 0x50daff : h.k === 'circle' ? 0xff6336 : 0xffbd39;
+      h.o.material.color.setHex(h.col); h.m.material.color.setHex(h.col);
+    }
     [h.o, h.m].forEach((m, i) => { m.rotation.x = -Math.PI / 2; m.scale.set(sx, h.r, 1); m.position.y = i * .03; h.g.add(m); }); h.g.rotation.y = (h.a || 0) + Math.PI; h.t0 = h.t;
   }
   h.g.position.set(h.x, h.k === 'shot' ? h.y : y + .22, h.z); if (h.k !== 'shot') WILDS.tilt(h.g, h.x, h.z, h.r); scene.add(h.g); hazards.push(h); if (PALS) PALS.haz(h); return h;
@@ -1259,7 +1265,13 @@ const tickHaz = dt => {
       eachAlly(h, c => Math.abs(Math.hypot(c.x - h.x, c.z - h.z) - h.r * .93) < .5); if (h.r > h.max) h.dead = 1;
     } else {
       h.t -= dt; const f = clamp(1 - h.t / h.t0, 0, 1); h.m.scale.set(h.k === 'lane' ? h.sx : h.sx * f, h.r * f, 1);
-      if (h.t <= 0) { h.dead = 1; if (inHaz(h, P.x, P.z)) hurt(h.dmg, h.src, h); eachAlly(h, c => inHaz(h, c.x, c.z, .2)); if (h.big) { shake = Math.max(shake, .35); sfx.heavy(); burst(h.x + (h.k === 'circle' ? 0 : Math.sin(h.a) * 3), height(h.x, h.z) + .3, h.z + (h.k === 'circle' ? 0 : Math.cos(h.a) * 3), 16, h.col || ISLES[S.isle].path, 8, .2, 4); } }
+      if (h.t <= 0) { h.dead = 1; if (inHaz(h, P.x, P.z)) hurt(h.dmg, h.src, h); eachAlly(h, c => inHaz(h, c.x, c.z, .2)); if (h.src?.k === 'knight') {
+        const slam = h.k === 'circle', range = slam ? 0 : h.k === 'lane' ? 3 : 1.45;
+        const x = h.x + Math.sin(h.a || 0)*range, z = h.z + Math.cos(h.a || 0)*range;
+        burst(x,height(x,z)+(slam ? .18 : .82),z,slam?24:14,h.col,4,.08,3);
+        if (slam) { waveRing(x,z,h.r,h.col); sfx.heavy(); if (dist(P,h)<6) shake=Math.max(shake,.16); }
+      }
+      if (h.big) { shake = Math.max(shake, .35); sfx.heavy(); burst(h.x + (h.k === 'circle' ? 0 : Math.sin(h.a) * 3), height(h.x, h.z) + .3, h.z + (h.k === 'circle' ? 0 : Math.cos(h.a) * 3), 16, h.col || ISLES[S.isle].path, 8, .2, 4); } }
     }
     if (h.dead) drop(h.g);
   }
@@ -1430,7 +1442,7 @@ let fellT = -99; const kill = e => {
   if (!e.boss) cry(e, 'death'); clearHaz(e); e.wind = 0; e.deadT = e.dead0 = e.boss ? 3 : 1.15; e.fall = Math.random() < .5 ? -1 : 1; if (e.boss || !FX) burst(e.x, e.y + e.tall * .5, e.z, e.boss ? 90 : 22, e.col, e.boss ? 13 : 7, e.boss ? .3 : .17, 4); if (airy() && (e.boss || !FX)) { const y = e.y + e.tall * .5; AIR.shards(e.x, y, e.z, e.boss ? 150 : 34, 0x8fe0ff, e.boss ? 9 : 4.5, e.boss ? .24 : .12); if (e.boss) { AIR.pillar(e.x, e.y, e.z, 3.4, 26, e.B.glow, 2.6, 1.5); AIR.ring(e.x, e.y, e.z, 13, e.B.glow, 3, 1.1); } } if (target === e) { target = null; locked = false; }
   const i = S.isle;
   if (e.boss) { foes.forEach(o => { if (o.called && o.hp > 0) { o.hp = 0; kill(o); } }); sfx.level(); shake = .8; cry(e, 'death'); const again = S.open > i, last = again && e.rerun && !S.hard[i] && S.chests.includes(i); /* each guardian fills your chest twice: the first time, and in the harder fight */ if (last) { S.hard[i] = 1; if (CHESTS) CHESTS.refill(i); store(); } else if (again) part = .25; if (S.open < i + 1) S.open = i + 1; if (i === 3) S.won = true; clearHaz(); play('fall', e, 3); gain(Math.round(EXP.boss * SCALE[i]), Math.round(70 * SCALE[i])); P.cheer = 2; party.forEach(c => { c.cheer = 2.4; }); part = 1; banner(e.name + ' defeated', last ? 'Its treasure chest is full one last time' : again ? S.hard[i] ? 'You already have both of its treasures' : 'You helped bring it down' : i < 3 ? 'The way to ' + ISLES[i + 1].name + ' is open' : 'The last knot is cut', 4.5); portal.visible = true; gate.visible = false; }
-  else if (!e.hunterKill && (!online() || dist(e, P) < 70)) { S.kills[i]++; gain(Math.round(EXP.foe * SCALE[i]), Math.round(PAY[i] * rand(1.3, .7))); }
+  else if (!e.hunterKill && (!online() || dist(e, P) < 70)) { if (e.k === 'knight') S.knightKills = (S.knightKills || 0) + 1; else S.kills[i]++; gain(Math.round(EXP.foe * SCALE[i]), Math.round(PAY[i] * rand(1.3, .7))); }
 };
 const die = () => { const caught = WATCH.hot; SUPPLIES.reset(); state = 'dead'; if (boss && boss.awake) { boss.yell = null; cry(boss, 'roar'); } P.ko = .001; P.mv = null; P.guard = 0; unlock(); if (window.FPV) FPV.whole(); if (FX) FX.faint(hero); const lost = Math.round(S.coin * .15); S.coin -= lost; store(); setTimeout(() => showPanel(caught ? 'The guards stopped you' : 'Thread snapped', `<p>${caught ? 'You wake up inside the south gate, with a warning to behave.' : party.length ? names() + ' pulled you back to camp.' : 'You wake up beside the campfire.'} You dropped ${lost} coins, but kept your level and gear.</p><button class="go" data-a="revive">Get back up</button>`), FX ? 2300 : 700); };
 
@@ -1517,7 +1529,7 @@ const birth = (k, x, z, inDen) => { // one ordinary enemy, standing at its home
   }
   foes.push(Object.assign(f, { k, F: FO, name: FO.name, x, z, hx: x, hz: z, den: inDen, y: 0, hp, max: hp, dmg: FO.dmg * HURT[S.isle], rad: FO.rad, tall, poise: 0, poiseM: FO.poise, stag: 0, wind: 0, cd: rand(2), face: rand(6), kx: 0, kz: 0, col: tint, t: rand(9), bar: bar(f.g, tall + .35), flash: 0 })); return f; };
 const spawnFoe = (inDen = false) => {
-  const I = ISLES[S.isle], cnt = I.foes.map(q => foes.filter(f => f.k === q).length), n = cnt.indexOf(Math.min(...cnt)), k = I.foes[n], FO = FOES[k], g = !inDen && joined() && GATEFOES.find(p => !foes.some(f => f.hp > 0 && f.hx === p[0] && f.hz === p[1]) && closest(p[0], p[1]) > 22);
+  const I = ISLES[S.isle], cnt = I.foes.map(q => foes.filter(f => f.k === q).length), n = cnt.indexOf(Math.min(...cnt)), k = inDen && S.isle === 0 ? "knight" : I.foes[n], FO = FOES[k], g = !inDen && joined() && GATEFOES.find(p => !foes.some(f => f.hp > 0 && f.hx === p[0] && f.hz === p[1]) && closest(p[0], p[1]) > 22);
   for (let q = 0; q < 90; q++) {
     let x, z; if (g) [x, z] = g; else if (inDen) { const o = CAVES.rooms()[foes.filter(f => f.den && !f.boss).length % 2], a = rand(6.283), d = rand(o.r - 3); x = o.x + Math.cos(a) * d; z = o.z + Math.sin(a) * d; } else { const o = nearSpot(); if (!o) continue; [x, z] = o; }
     if (!g && !inDen && (Math.hypot(x - CAMP.x, z - CAMP.z) < 17 || Math.hypot(x - MOUTH.x, z - MOUTH.z) < 16 || (joined() && Math.hypot(x, z) < 200)) || closest(x, z) < 14) continue;
@@ -1525,9 +1537,19 @@ const spawnFoe = (inDen = false) => {
     return birth(k, x, z, inDen);
   }
 };
-const spawnBoss = (hard = false) => { // hard: the second fight, see HARD in bosses.js
+const spawnBoss = (hard = false, synced = false) => { // hard: the second fight, see HARD in bosses.js
   const i = S.isle, I = ISLES[i].boss, H = BOSSES.HARD, B = hard ? { ...I, lvl: I.lvl + H.lvl, hp: I.hp * H.hp } : I, BO = BOSSES.spec(i), f = makeBoss(B); scene.add(f.g);
   boss = Object.assign(f, { boss: true, den: true, rerun: hard, B, name: B.name, x: ARENA.x, z: ARENA.z - 4, y: 0, hp: Math.round(B.hp * BO.hp), max: Math.round(B.hp * BO.hp), dmg: 17 * HURT[i] * BO.dmg * (hard ? H.dmg : 1), rad: 1.9, tall: 6, poise: 0, poiseM: 380 + i * 110, stag: 0, wind: 0, cd: 2, face: 0, kx: 0, kz: 0, col: B.glow, t: 0, flash: 0, n: 0, awake: false }); BOSSES.setup(boss, i); foes.push(boss);
+  // The opening escort replaces the old second-phase summons. Remote peers
+  // receive these as normal enemies in the host's snapshot.
+  if (i === 0 && !synced) for (const side of [-1, 1]) {
+    const x = boss.x + side * 3.9, z = boss.z + 1.3;
+    const guard = birth('knight', x, z, true);
+    guard.called = 1;
+    guard.g.position.set(x, height(x,z), z);
+    guard.face = -side * .2;
+    guard.cd = side < 0 ? 1 : 1.65;
+  }
 };
 const rematch = async () => { // from the emptied chest: the guardian you have beaten comes back, once, and harder
   if (going || !cave || boss || S.open <= S.isle || S.hard[S.isle]) return; if (online() && !PALS.mine) { CHESTS.hide(); resume(); return PALS.recall(); } going = true; const c = $('going'), name = ISLES[S.isle].boss.name; state = 'pause'; unlock(); c.textContent = name + ' is returning'; c.style.visibility = 'visible'; c.style.opacity = 1; await pauseFor(220);
@@ -1579,24 +1601,42 @@ const tickFoes = dt => {
     if (duel) { e.aggro = 0; e.cd = Math.max(e.cd, .8); const x = e.x - duelC.x, z = e.z - duelC.z, q = Math.hypot(x, z) || .1; if (q < 15) { e.x += x / q * dt * 9; e.z += z / q * dt * 9; } }
     if (e.yell) e.yell = e.yell.filter(q => { if ((q[0] -= dt) > 0) return true; cry(e, q[1]); if (online()) PALS.cried(e, q[1]); return false; });
     e.t += dt; let mv = 0; if (afar(e)) mv = PALS.follow(e, dt); else { const P = preyOf(e), d = dist(e, P); e.cd -= dt; if (e.boss) { preyNow = P; BOSSES.tick(e, dt); }
-    if (e.boss && !e.awake) { if (d < 15 && (state === 'play' || live() && P !== ME)) rouse(e); }
+    if (e.called && e.k === 'knight' && boss && !boss.awake) {
+      e.aggro = 0; e.cd = e.hx < ARENA.x ? 1 : 1.65;
+    } else if (e.boss && !e.awake) { if (d < 15 && (state === 'play' || live() && P !== ME)) rouse(e); }
     else if (e.stag > 0) { e.stag -= dt; if (e.stag <= 0) e.cd = Math.max(e.cd, .6); }
     else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .15); } } }
     else if (e.hold > 0) e.hold -= dt; // the boar plants its feet and rips upward with its tusks
     else if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0 && e.k === 'boar' && BOAR) BOAR.slam(e); if (e.wind <= 0 && !e.charge) { e.rel = 1; if (!e.boss) sfx.swing(); } if (e.wind <= 0 && e.then) { const f = e.then; e.then = null; f(); } }
     else if (e.tired > 0) BOSSES.tire(e, dt); // a guardian getting its breath back: it neither walks nor turns
     else if (state === 'play' || state === 'dead' || live()) { const off = P === ME && state !== 'play'; // nobody here to fight: you are in a menu or down
-      if (!off && !e.boss && !duel && d < 12 && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); cry(e, 'alert'); } e.aggro = 1; } if (!e.boss && (d > 26 || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || off)) e.aggro = 0;
-      const reach = e.boss ? 6 : e.F.reach;
+      if (!off && !e.boss && !duel && (d < 12 || (e.called && e.k === "knight" && boss?.awake)) && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); cry(e, 'alert'); } e.aggro = 1; } if (!e.boss && ((d > 26 && !e.called) || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || off)) e.aggro = 0;
+      const kobold = e.k === 'knight';
+      const rush = kobold && d > 3.1 && d < 4.65;
+      const reach = e.boss ? 6 : rush ? 4.1 : e.F.reach;
       if (e.boss || e.aggro) {
         const foe = focus(e), d = dist(e, foe), a = Math.atan2(foe.x - e.x, foe.z - e.z); e.face += angDiff(a, e.face) * Math.min(1, dt * 7);
         if ((state === 'play' || live() && foe !== ME) && e.cd <= 0 && (e.boss || d < reach + e.rad && (nextMobAttack.get(foe) || 0) <= mobCombatTime)) { e.pick = 1;
           if (e.boss) bossMove(e);
           else { e.yell = [[Math.max(.02, e.F.wind - .08), 'atk']]; e.wind = e.w0 = e.F.wind;
+            if (kobold) {
+              e.face = a;
+              e.wind = e.w0 = rush ? .58 : e.slamNext ? .66 : .52;
+              if (!rush) e.slamNext = !e.slamNext;
+              e.yell[0][0] = e.wind - .08;
+            }
             const attackDuration = e.wind + (e.k === 'lizard' ? LIZARD_FOLLOW_UP : 0);
             e.cd = attackDuration + MOB_EXTRA_RECOVERY + (e.F.rest ? rand(e.F.rest[0], e.F.rest[1]) : rand(2, 1.1));
             nextMobAttack.set(foe, mobCombatTime + attackDuration + MOB_ATTACK_GAP);
-            if (e.F.ranged) e.then = () => { const b = Math.atan2(foe.x - e.x, foe.z - e.z); hazard({ k: 'shot', x: e.x, z: e.z, y: e.y + 1.3, vx: Math.sin(b) * 9, vz: Math.cos(b) * 9, src: e, dmg: e.dmg, col: e.col }); };
+            if (kobold) {
+              const h = {src:e, x:e.x, z:e.z, a, t:e.wind, dmg:e.dmg};
+              if (rush) {
+                hazard({...h,k:'lane',r:4.85,w:.74});
+                e.charge = {a,d:.19,v:16};
+              } else if (e.w0 === .66) {
+                hazard({...h,k:'circle',x:e.x+Math.sin(a)*1.36,z:e.z+Math.cos(a)*1.36,r:1.55});
+              } else hazard({...h,k:'cone',half:1.23,r:2.58});
+            } else if (e.F.ranged) e.then = () => { const b = Math.atan2(foe.x - e.x, foe.z - e.z); hazard({ k: 'shot', x: e.x, z: e.z, y: e.y + 1.3, vx: Math.sin(b) * 9, vz: Math.cos(b) * 9, src: e, dmg: e.dmg, col: e.col }); };
             else if (e.k === 'boar') { hazard({ k: 'lane', x: e.x, z: e.z, a, w: .8, r: 9, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .36, v: 22 }; }
             else if (e.k === 'wolf') { hazard({ k: 'cone', x: e.x, z: e.z, a, half: .5, r: 5, t: e.wind, src: e, dmg: e.dmg }); e.charge = { a, d: .24, v: 11.5 }; }
             else if (e.k === 'lizard') { const cut = t => hazard({ k: 'cone', x: e.x, z: e.z, a: e.face, half: .85, r: 3.6, t, src: e, dmg: e.dmg }); cut(e.wind); e.then = () => { e.wind = e.w0 = LIZARD_FOLLOW_UP; cut(e.wind); }; }
@@ -1607,7 +1647,8 @@ const tickFoes = dt => {
       e.x += Math.sin(e.face) * mv * dt; e.z += Math.cos(e.face) * mv * dt;
     }
     if (e.kx || e.kz) { e.x += e.kx * dt; e.z += e.kz * dt; const k = Math.exp(-9 * dt); e.kx *= k; e.kz *= k; }
-    if (e.boss) keepRing(e, 14.5, true); else { collide(e, e.rad * .6); if (e.den) keepRing(e, 25, false); else if (joined()) { const q = Math.hypot(e.x, e.z); if (q < 178) { e.x *= 178 / q; e.z *= 178 / q; } } for (const o of foes) if (o !== e && o.hp > 0 && !o.boss) { const m = o.rad + e.rad, reach = m + SPREAD.fight;
+    if (e.boss) keepRing(e, 14.5, true); else { collide(e, e.rad * .6); if (e.k === 'knight' && e.called) keepRing(e, 16.5, true);
+      else if (e.den) keepRing(e, 25, false); else if (joined()) { const q = Math.hypot(e.x, e.z); if (q < 178) { e.x *= 178 / q; e.z *= 178 / q; } } for (const o of foes) if (o !== e && o.hp > 0 && !o.boss) { const m = o.rad + e.rad, reach = m + SPREAD.fight;
       if (Math.abs(o.x-e.x) > reach || Math.abs(o.z-e.z) > reach) continue;
       const q = dist(o, e); if (e.aggro && o.aggro && !e.charge && !(e.wind > 0) && q > .01 && q < m + SPREAD.fight) { const k = Math.min(1, dt * 5) * (m + SPREAD.fight - q) / q; e.x += (e.x - o.x) * k; e.z += (e.z - o.z) * k; } if (q < m && q > .01) { e.x += (e.x - o.x) / q * (m - q) * .4; e.z += (e.z - o.z) / q * (m - q) * .4; } } } preyNow = null; }
     e.y = height(e.x, e.z); e.g.position.set(e.x, e.y, e.z); e.g.rotation.y = e.face;
@@ -1628,7 +1669,7 @@ const tickFoes = dt => {
     if (e.bar) { e.bar.b.visible = e.hp < e.max || e === target; const f = clamp(e.hp / e.max, 0, 1); e.bar.c.scale.x = 1.24 * f + .001; e.bar.c.position.x = -.62 * (1 - f); e.bar.b.rotation.y = yaw - e.face; }
   }
   foes = foes.filter(e => e.hp > 0 || e.deadT > 0); if (boss && !foes.includes(boss)) boss = null;
-  if (!duel && !indoors() && !(online() && !PALS.mine) && !(boss && boss.awake) && (respawn -= dt) < 0) { respawn = cave ? 5 : 1.6; if (!cave) { const e = foes.find(q => !q.den && !q.boss && !q.duel && q.hp > 0 && !q.aggro && q !== target && closest(q.x, q.z) > 135 && !GATEFOES.some(p => q.hx === p[0] && q.hz === p[1])); if (e) { foes = foes.filter(q => q !== e); drop(e.g); } } if (cave) { if (foes.filter(e => e.den && !e.boss).length < 5 && Math.random() < .25) spawnFoe(true); } else if (foes.filter(e => !e.den).length < FIELD + (online() ? PALS.around() * 9 : 0)) spawnFoe(); }
+  if (!duel && !indoors() && !(online() && !PALS.mine) && !(boss && boss.awake) && (respawn -= dt) < 0) { respawn = cave ? 5 : 1.6; if (!cave) { const e = foes.find(q => !q.den && !q.boss && !q.duel && q.hp > 0 && !q.aggro && q !== target && closest(q.x, q.z) > 135 && !GATEFOES.some(p => q.hx === p[0] && q.hz === p[1])); if (e) { foes = foes.filter(q => q !== e); drop(e.g); } } if (cave) { if (foes.filter(e => e.den && !e.boss && !e.called).length < 5 && Math.random() < .25) spawnFoe(true); } else if (foes.filter(e => !e.den).length < FIELD + (online() ? PALS.around() * 9 : 0)) spawnFoe(); }
 };
 
 /* ---------- Companions: found on the isles, won over in a duel, then fight beside you ---------- */
@@ -2025,21 +2066,21 @@ const tick = dt => {
     if (HIT.tick(dt)) { if (fp()) P.face = ahead(); }
     else if (P.sit && (d || Math.hypot(P.x - P.sit.x, P.z - P.sit.z) > 2.6)) { riseUp(); P.spd = 0; }
     else if (P.sit) { const s = P.sit, k = Math.min(1, dt * 9), t0 = s.t; s.t += dt; P.spd = 0; P.x += (s.x - P.x) * k; P.z += (s.z - P.z) * k; P.face += angDiff(s.face, P.face) * k; if (fp() && s.bench && t0 < .6) yaw += angDiff(s.face + Math.PI, yaw) * k; act = { sit: s.bench ? 'bench' : 'floor' }; }
-    else if (P.dodge > 0) { P.dodge -= dt; const v = 5.6 + 4.4 * clamp(P.dodge / .5, 0, 1); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = P.dodge <= 0 && d && !P.back ? 5.6 : 0; }
+    else if (P.dodge > 0) { P.dodge -= dt; const v = (5.6 + 4.4 * clamp(P.dodge / .5, 0, 1)) * WILDS.waterDrag(); P.x += Math.sin(P.da) * v * dt; P.z += Math.cos(P.da) * v * dt; P.spd = P.dodge <= 0 && d && !P.back ? 5.6 : 0; }
     else if (P.mv) {
       const m = P.mv, t0 = P.mt, fast = dt * HIT.rate() * (P.bite > 0 ? .3 : 1); P.bite = Math.max(0, (P.bite || 0) - dt); P.mt += fast; // the blade catches in what it hit, then tears free
       const t = P.mt, first = m.hits.length ? m.hits[m.hits.length - 1][0] : m.dur * .6;
-      const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.jump ? 0 : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * fast; P.z += Math.cos(P.face) * vv * fast;
+      const vv = m.dash || m.leap ? (t < first ? P.lv : 0) : P.jump ? 0 : P.lv * Math.max(0, 1 - t / .22); P.x += Math.sin(P.face) * vv * fast * WILDS.waterDrag(); P.z += Math.cos(P.face) * vv * fast * WILDS.waterDrag();
       for (const h of m.hits) if (t0 < h[0] && t >= h[0]) { let met = 0; for (const e of inReach()) if (dist(e, P) - (e.rad || .4) < h[1] && (dist(e, P) < (e.rad || .4) + .8 || Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), P.face)) < h[2] / 2)) { met = 1; damage(e, h[3], P, m.heavy); } landed(h, m.hits.indexOf(h), met); if (m.wave) { waveRing(P.x, P.z, h[1], EDGE ? EDGE.look(P.key).hue : 0xffe08a); shake = Math.max(shake, .2); } if (m.hits.length > 1) sfx.swing(); }
       if (m.dash) for (const e of inReach()) if (!P.tagged.has(e) && dist(e, P) - (e.rad || .4) < 1.5) { P.tagged.add(e); damage(e, m.dash, P, 1); }
       const k = smooth(m.spin ? t / m.dur : (t - first * .45) / (m.dur * .42)); act = { arm: m.a.map((a, i) => lerp(a, m.b[i], k)), k, alt: P.key === 's2', dash: !!m.dash, key: P.key, t: P.mt, spin: m.spin || 0 };
       P.hop = m.leap ? Math.sin(clamp(t / first, 0, 1) * Math.PI) * m.leap : 0; if (m.spin) vis = k * Math.PI * 2 * m.spin;
       if (m.next && P.queue && t > m.dur * .72) startMove(m.next); else if (t >= m.dur) { P.nextK = m.next; P.combo = .5; P.mv = null; P.hop = 0; if (P.queue) startMove('s1'); }
-      if (!P.jump) P.spd = 0; else { const top = (keys.ShiftLeft || P.padRun) && !P.gassed ? 7.2 * SPRINT.mult : 7.2; P.spd = lerp(P.spd, d ? top * d.l : 0, Math.min(1, dt * 12)); if (d) { P.x += Math.sin(d.a) * P.spd * dt; P.z += Math.cos(d.a) * P.spd * dt; } }
+      if (!P.jump) P.spd = 0; else { const top = (keys.ShiftLeft || P.padRun) && !P.gassed ? 7.2 * SPRINT.mult : 7.2; P.spd = lerp(P.spd, d ? top * d.l * WILDS.waterDrag((keys.ShiftLeft || P.padRun) && !P.gassed) : 0, Math.min(1, dt * 12)); if (d) { P.x += Math.sin(d.a) * P.spd * dt; P.z += Math.cos(d.a) * P.spd * dt; } }
     } else {
       const asked = keys.ShiftLeft || P.padRun, slow = P.guard || (P.hold && P.hold.c >= 0 && !P.jump); if (!asked) P.gassed = 0; // run dry and you have to press sprint again
       P.sprint = !!(asked && d && d.l > .5 && !slow && !indoors() && !P.gassed && P.en > 0); if (P.sprint) { P.en = Math.max(0, P.en - SPRINT.drain * dt); if (P.en <= 0) { P.gassed = 1; winded(); } }
-      const run = (slow ? 3.4 : P.sprint ? 7.2 * SPRINT.mult : 7.2) * WILDS.drag(), want = d ? run * d.l : 0; P.spd = lerp(P.spd, want, Math.min(1, dt * 12));
+      const run = (slow ? 3.4 : P.sprint ? 7.2 * SPRINT.mult : 7.2) * WILDS.drag(P.sprint), want = d ? run * d.l : 0; P.spd = lerp(P.spd, want, Math.min(1, dt * 12));
       if (fp()) P.face = ahead(); else if (d) P.face += angDiff(d.a, P.face) * Math.min(1, dt * 13); else if (P.guard && target) P.face += angDiff(Math.atan2(target.x - P.x, target.z - P.z), P.face) * Math.min(1, dt * 12);
       if (d) P.ma = d.a; const a = d ? d.a : fp() && P.ma !== undefined ? P.ma : P.face; P.x += Math.sin(a) * P.spd * dt; P.z += Math.cos(a) * P.spd * dt; act = P.guard ? { guard: 1 } : null;
     }
@@ -2419,7 +2460,7 @@ const townAct = a => { if (a.startsWith('t-rest') && indoors()) return sleepTill
 const enter = (i, town = false) => { clearFieldBatch(); clearHunters(); P.sit = null; if (indoors()) { INDOORS.leave(); if (townWorld) townWorld.visible = true; }
   S.isle = i; VX.hush(); VX.quiet(); S.town = town && joined(); cave = false; setFloor(i);
   if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; if (buildIsle()) makeMotes(); raiseStones(); thin(); WATCH.reset();
-  Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: maxEn(), mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); P.ko = P.cheer = P.fl = P.land = P.busy = P.queue = 0; HIT.clear(); if (window.BLOCK) BLOCK.reset(); P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
+  Object.assign(P, S.town ? CITY.SPAWN : joined() ? { x: CAMP.x + 11.5, z: CAMP.z - 3 } : { x: CAMP.x, z: CAMP.z - 6 }, { face: joined() && !S.town ? 1 : Math.PI, hp: maxHp(), en: maxEn(), mv: null, dodge: 0, hop: 0, guard: 0, spd: 0, inv: 1, seen: 9 }); P.y = height(P.x, P.z); WILDS.resetFoot(); P.ko = P.cheer = P.fl = P.land = P.busy = P.queue = 0; HIT.clear(); if (window.BLOCK) BLOCK.reset(); P.pf = undefined; pend = null; cine = null; bars(false); settle(); yaw = P.face - Math.PI; pitch = S.town ? .02 : .2; look.x = undefined; look.z = undefined; look.y = undefined; trail = [];
   setCave(false); for (let k = 0; k < FIELD; k++) spawnFoe(); for (let k = 0; k < 5; k++) spawnFoe(true); if (S.open <= i) { spawnBoss(); portal.visible = false; } else portal.visible = true; if (CHESTS) CHESTS.place(i);
   if (joined()) ['folk-m', 'folk-f', 'folk-m2', 'folk-f2', 'guard', ...new Set(CITY.folk.filter(c => c.npc).map(folkVoice))].forEach(w => VX.load(w));
   ['tam', ...S.party, ...(host(i) ? [host(i)] : []), ...(ISLES[i].boss.top === 'ox' ? [] : ['boss-' + ISLES[i].boss.top]), ...ISLES[i].foes.map(k => 'mob-' + k)].forEach(w => VX.load(w)); // voices for this isle
@@ -2540,7 +2581,7 @@ if (PALS) PALS.init({ partyRest: receivePartyRest, P, T: T, MOVES, BOAR, angDiff
   clock: (v, far) => { if (CITY && Number.isFinite(v)) { const d = Math.abs(v - CITY.time); if (far || Math.min(d, 1 - d) > .01) CITY.setTime(v); } }, get live() { return live(); }, plan: () => { if (slot === CREW) { allFloors(); return worldNow(); } const back = WILDS.aside(); try { return asCrew(() => { allFloors(); return worldNow(); }); } finally { setFloor(S.isle); back(); } }, crew: toCrew, crewInfo, crewWipe, home: () => { store(); TITLE.back(); }, get folk() { return CITY ? CITY.folk : []; }, get streets() { return !!CITY && outside() && Math.hypot(P.x, P.z) < 235; }, world: worldNow, dress: w => { S.den = w.den.slice(); S.spots = w.spots.slice(); S.found = w.found ? w.found.slice() : [0, 1, 2, 3].map(i => S.open > i); },
   bench: on => { if (state === 'title') return; if (on) { party.forEach(c => drop(c.g)); party = []; } else settle(); }, left: (back, quiet) => { if (state === 'title') return; if (!quiet) say('You left the room.', 3); if (back) { state = 'pause'; $('panel').hidden = true; (going ? pauseFor(1500) : Promise.resolve()).then(() => travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); })); } else if (state === 'pause' && !$('panel').hidden) pausePanel(); },
   body: () => { const c = makeFolk(HERO); return { g: c.g, b: c.b, mats: c.mats, model: c.model, base: c.base, tip: c.tip, pose: c.pose }; }, wear: (q, a, w) => { const k = a + '/' + w; if (k === q.dressed || !window.HERO_GEAR || !q.model) return; q.dressed = k; (q.wears = q.wears || HERO_GEAR(T, q.model)).wear('a' + a, 'w' + w); },
-  cut: f => { foes = foes.filter(e => { if (!f(e)) return true; clearHaz(e); drop(e.g); if (e === boss) boss = null; if (e === target) { target = null; locked = false; } return false; }); }, guardian: hard => { if (boss) return boss; spawnBoss(hard); portal.visible = false; return boss; }, recall: () => { if (!boss && time - fellT > 3) { spawnBoss(true); portal.visible = false; } }, sinceBoss: () => time - fellT, phase: e => BOSSES.show(e), low: e => Math.max(1, BOSSES.low(e)),
+  cut: f => { foes = foes.filter(e => { if (!f(e)) return true; clearHaz(e); drop(e.g); if (e === boss) boss = null; if (e === target) { target = null; locked = false; } return false; }); }, guardian: hard => { if (boss) return boss; spawnBoss(hard, true); portal.visible = false; return boss; }, recall: () => { if (!boss && time - fellT > 3) { spawnBoss(true); portal.visible = false; } }, sinceBoss: () => time - fellT, phase: e => BOSSES.show(e), low: e => Math.max(1, BOSSES.low(e)),
   swing: e => { if (dist(e, P) < 12) sfx.swing(); }, dust: (x, z, n) => dust(x, z, n), note: (t, s) => { state === 'title' ? 0 : hud.warn(t, s); }, ding: () => { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); }, panel: (h, b) => { state = 'pause'; showPanel(h, b); }, panelOpen: h => !$('panel').hidden && $('pH').textContent === h, together,
   canGo: q => S.open >= q.isle && q.isle >= 0 && !q.room && q.hp > 0 && !fightOn(), goTo, placeName: q => !ISLES[q.isle] ? '' : q.room ? 'indoors in the ' + CITY.NAME : (q.cave ? 'in the cave of ' : 'on ') + (q.isle === 0 && !q.cave && Math.hypot(q.x, q.z) < 171 ? 'the way in the ' + CITY.NAME : ISLES[q.isle].name) });
 const LOAD = window.SKYLOAD; // loading.js: the loading bar. Each LOAD.step moves it by the work just done and lets it show
@@ -2597,7 +2638,25 @@ const start = async d => {
   await LOAD.step(0.15);
   WILDS.init({ T, townGreen: () => townGreen, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadD, roadX, city: (x, z) => CITY.height(x, z), joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
     get S() { return S; }, get R() { return R; }, get cave() { return cave || indoors(); }, get lite() { return lite; }, way: () => wayAt(S.isle), px: () => vh * ratio, audio: () => ({ ac: AC, fx: bus.fx }), calm: () => state === 'play' && !near && banT <= 0,
-    hopped: () => { P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: hard => { if (P.y - height(P.x, P.z) < .1) dust(P.x, P.z, hard ? 14 : 5); sfx.step(); if (hard) { shake = Math.max(shake, .12); noise(.16, 300, .3); } },
+    hopped: () => { P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: (hard, dropHeight, waterDepth) => {
+      if (!waterDepth) {
+        if (P.y - height(P.x, P.z) < .1) dust(P.x, P.z, hard ? 14 : 5);
+        sfx.step();
+      }
+      if (hard) { shake = Math.max(shake, .12); if (!waterDepth) noise(.16, 300, .3); }
+      if (!(state === 'play' || live()) || P.hp <= 0 || cine || going) return;
+      const damage = Math.round(maxHp() * .085 * Math.max(0, dropHeight - 3 - waterDepth * 3));
+      if (!damage) return;
+      P.hp = Math.max(0, P.hp - damage);
+      $('hurt').style.opacity = .65;
+      shake = Math.max(shake, .28);
+      sfx.hurt();
+      number(P.x, P.y + 2, P.z, damage, 'bad');
+      if (!P.hp) {
+        if (duel) { P.hp = 1; endDuel(false); }
+        else die();
+      }
+    },
     chest: (i, got) => { if (!CHESTS) return null; const m = CHESTS.make(i), g = m.g.clone(true), a = [], b = [], own = new Map(), of = o => b[a.indexOf(o)]; m.g.traverse(o => a.push(o)); g.traverse(o => b.push(o)); // the model is shared with the boss chamber's chest, which may be hidden or half open right now: this copy always starts out whole, with its own light
       a.forEach((o, k) => { b[k].visible = !m.ghosts.includes(o); }); [m.aura, m.pool, m.halo, ...m.rays.children].forEach(o => { if (!own.has(o.material)) own.set(o.material, o.material.clone()); of(o).material = own.get(o.material); });
       const c = { g, lid: of(m.lid), pool: of(m.pool), halo: of(m.halo), rays: of(m.rays), aura: of(m.aura) }; CHESTS.pose(c, { shine: got ? 0 : 1 }); return c; }, won: (x, y, z) => { sfx.coin(); sfx.level(); noise(.4, 500, .2); burst(x, y + 1, z, 46, 0xffd873, 6, .1, 4); P.cheer = 1.6; gain(Math.round(EXP.foe * SCALE[S.isle] * 2), 0); drawArts(); } });

@@ -4,7 +4,7 @@ window.BOSSES = (() => {
   // per floor. hp: total health against the base in ISLES. dmg: how hard it hits. guard: phases it starts with its guard up.
   // open: seconds it stays spent after each move, axe down and not turning, so there is time to step back in and strike. Without it a guardian is back on its feet at once
   const FLOORS = [
-    { hp: 1, dmg: 1.7, guard: [2], call: { 2: 2 }, open: { slam: 1.8, sweep: 1.5, slam3: 2.3, ring: 2.1 } },
+    { hp: 1, dmg: 1.7, guard: [2], call: {}, open: { slam: 1.8, sweep: 1.5, slam3: 2.3, ring: 2.1 } },
     { hp: .57, dmg: 1.5, guard: [2], call: { 3: 2 } },
     { hp: .62, dmg: 1.45, guard: [2, 4], call: { 2: 2, 4: 2 } },
     { hp: .53, dmg: 1.35, guard: [2, 4], call: { 3: 2, 5: 2 } }
