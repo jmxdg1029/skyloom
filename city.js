@@ -894,11 +894,53 @@ const gearOf = S => { const g = S.gear && typeof S.gear === 'object' ? S.gear : 
   return S.gear = { w, a, wi, honing, ai: a.includes(g.ai) ? g.ai : 0, q: g.q && typeof g.q === 'object' ? g.q : {} }; };
 const btn = (a, t, go, ok = 1) => `<button ${go ? 'class="go" ' : ''}data-a="${a}" ${ok ? '' : 'disabled'}>${t}</button>`;
 const ware = (S, o, lvl, own, on) => Object.assign(o, { word: on ? 'Equipped' : own ? 'Equip' : 'Buy', free: on ? 'Equipped' : 'Owned', cost: own ? 0 : o.cost, lvl, lock: !own && S.lvl < lvl, ok: !on && (own || S.lvl >= lvl && S.coin >= o.cost), why: on ? 'You are wearing this' : S.lvl < lvl ? 'Needs level ' + lvl : 'Not enough coins', note: own ? 'You own this' : '' });
+// Preserve a job already underway on saves from before the guided route.
+const tutorialStep = S => {
+  const q = S.gear?.q || {};
+  if (q.loaf === 1) return 'loaf';
+  if (q.boar >= 0) return 'boar';
+  if (!S.tutorials?.potionSlot && !q.loaf && q.boar === undefined) return 'inventory';
+  if (!q.loaf) return 'loaf';
+  if (q.boar === undefined) return 'boar';
+  if (!q.lord && !q.gearUpgrade) return 'gear';
+  if (!q.lord) return 'lord';
+  return q.inn === 2 ? 'done' : 'inn';
+};
+const questOffers = {
+  inn: { name: 'A night at the Griffin', goal: 'After dark, ask Osric for a free room. Go upstairs to Room 2, the middle door, and sleep in the bed until morning.', reward: 'Well Rested · 15 min' },
+  inventory: { name: 'Pack a potion', goal: 'Drag a potion from your Bag onto the highlighted hotbar slot. You can heal in a fight without opening your Bag.', reward: 'Guided practice' },
+  boar: { name: 'Boar bounty', goal: 'Defeat 5 Tuskbacks across the south bridge in Fernreach. Return to Captain Aldric.', reward: '60 gold' },
+  loaf: { name: 'A loaf for Old Pell', goal: 'Take Nan’s loaf to Old Pell by the white pavilion, west of the plaza.', reward: '15 gold' },
+  boarpay: { name: 'Boar bounty', goal: 'All five Tuskbacks are down. Collect your bounty from Captain Aldric.', reward: '60 gold', turnIn: true },
+  loafdone: { name: 'A loaf for Old Pell', goal: 'Give Old Pell the loaf from Nan’s bakery.', reward: '15 gold', turnIn: true },
+  lord: { name: 'Warlord bounty', goal: 'The Crimson Warlord has fallen. Collect your bounty from Captain Aldric.', reward: '150 gold', turnIn: true }
+};
+const questPanel = (npc, S, detail, intro = false) => {
+  const [, action] = quests(npc, S);
+  const key = action.match(/data-a="t-q-([a-z]+)"/)?.[1];
+  const offer = questOffers[key];
+  if (!offer) return null;
+  const confirm = key === 'inventory' && S.gear.q.inventory ? 'Continue lesson' : offer.turnIn ? (key === 'loafdone' ? 'Give loaf' : 'Claim reward') : 'Accept quest';
+  const body = detail
+    ? `<h3>${offer.name}</h3><p>${offer.goal}</p><div class="questPay">Reward <strong>${offer.reward}</strong></div>
+       <footer>${intro ? btn('resume','Later') : btn('quest-list','Back')}${btn('t-q-' + key, confirm, 1)}</footer>`
+    : `<h3>– Quest List –</h3><button class="questEntry" data-a="quest-detail">${offer.name}</button>
+       <footer>${btn('quest-talk','Talk')}${btn('resume','Close')}</footer>`;
+  return '<div class="questSheet">' + body + '</div>';
+};
 const quests = (n, S) => { // small jobs. Returns the extra line and button, if this person has one for you
-  const q = gearOf(S).q, k = S.kills[0]; if (n.id === 'aldric') { if (q.boar === undefined) return ['There are too many Tuskbacks near the road. Thin them out for me, five should do, and the city will pay you.', btn('t-q-boar', 'I\'ll do it', 1)]; if (q.boar >= 0 && k - q.boar < 5) return [`${Math.max(0, k - q.boar)} of 5 so far. They roam all over Fernreach.`, '']; if (q.boar >= 0) return ['Five boars, just as I asked. The road is safer for it. Here is your pay.', btn('t-q-boarpay', 'Take 60 coins', 1)]; if (S.open < 1) return ['One last thing. The Crimson Warlord hides in a cave somewhere on Fernreach. Find him, bring him down and there are 150 coins in it for you. Get to level 3 first.', '']; if (!q.lord) return ['You beat the Warlord? The whole city heard the bells. You have earned this.', btn('t-q-lord', 'Take 150 coins', 1)]; return ['Good to see you in one piece.', '']; }
+  const q = gearOf(S).q, k = S.kills[0];
+  const step = tutorialStep(S);
+  if (n.id === 'osric' && step === 'inn' && !q.inn) return ['You’ve earned a night off. I’ll keep the middle room for you.', btn('t-q-inn', 'A night at the Griffin', 1)];
+  if (n.id === 'aldric' && step !== 'boar' && step !== 'lord' && step !== 'done') return ['', ''];
+  if (n.id === 'nan' && step !== 'loaf' && !q.loaf) return ['', ''];
+  if (n.id === 'linnet' && step === 'inventory') {
+    return ['Have a moment? I can show you how to keep a potion within reach.', btn('t-q-inventory', 'Pack a potion', 1)];
+  }
+  if (n.id === 'aldric') { if (q.boar === undefined) return ['There are too many Tuskbacks near the road. Thin them out for me, five should do, and the city will pay you.', btn('t-q-boar', 'I\'ll do it', 1)]; if (q.boar >= 0 && k - q.boar < 5) return [`${Math.max(0, k - q.boar)} of 5 so far. They roam all over Fernreach.`, '']; if (q.boar >= 0) return ['Five boars, just as I asked. The road is safer for it. Here is your pay.', btn('t-q-boarpay', 'Take 60 coins', 1)]; if (S.open < 1) return ['One last thing. The Crimson Warlord hides in a cave somewhere on Fernreach. Find him, bring him down and there are 150 coins in it for you. Get to level 3 first.', '']; if (!q.lord) return ['You beat the Warlord? The whole city heard the bells. You have earned this.', btn('t-q-lord', 'Take 150 coins', 1)]; return ['Good to see you in one piece.', '']; }
   if (n.id === 'nan') { if (!q.loaf) return ['Could you do me a kindness? Old Pell in the garden forgets to eat. Take him this loaf, will you?', btn('t-q-loaf', 'Take the loaf', 1)]; return [q.loaf === 1 ? 'The garden is west of the plaza, by the white pavilion.' : 'Pell told me you stopped by. Thank you, dear.', '']; }
   if (n.id === 'pell' && q.loaf === 1) return ['Is that one of Nan\'s loaves? Bless her, and bless you for walking it over. Take this, I have no use for it.', btn('t-q-loafdone', 'Give him the loaf', 1)]; return ['', '']; };
-const talk = (c, X, mid) => { /* mid: their answer, in the middle of a conversation */ const n = c.npc, S = X.S, g = gearOf(S), [t, b] = quests(n, S), sh = SHOPS.find(s => s.id === n.shop); return [n.name + (sh ? ', ' + sh.name : ''), (mid !== undefined ? mid : `${window.SOULS ? SOULS.html(SOULS.open(n.id, n.hi)) : `<p>${n.hi}</p>`}${t && !(window.SOULS && /cold|armed/.test(SOULS.mood)) ? `<p>${t}</p>` : ''}`) + `${window.SOULS ? SOULS.choices(n.id) : ''}<div class="row">${b}${n.shop ? btn('t-shop-' + n.shop, n.shop === 'inn' ? 'Rest or eat' : n.shop === 'forge' ? 'Hone your sword' : 'See what\'s for sale', !b) : ''}${btn(window.SOULS ? 's-bye' : 'resume', 'Goodbye', !b && !n.shop)}</div>`]; };
+const talk = (c, X, mid) => { /* mid: their answer, in the middle of a conversation */ const n = c.npc, S = X.S, g = gearOf(S), [t, b] = quests(n, S), sh = SHOPS.find(s => s.id === n.shop); return [n.name + (sh ? ', ' + sh.name : ''), (mid !== undefined ? mid : `${window.SOULS ? SOULS.html(SOULS.open(n.id, n.hi)) : `<p>${n.hi}</p>`}${t && !(window.SOULS && /cold|armed/.test(SOULS.mood)) ? `<p>${t}</p>` : ''}`) + `${window.SOULS ? SOULS.choices(n.id) : ''}<div class="row">${b ? btn('quest-list','Quest list',1) : ''}${n.shop ? btn('t-shop-' + n.shop, n.shop === 'inn' ? 'Rest or eat' : n.shop === 'forge' ? 'Hone your sword' : 'See what\'s for sale', !b) : ''}${btn(window.SOULS ? 's-bye' : 'resume', 'Goodbye', !b && !n.shop)}</div>`]; };
 const store = (id, X) => { const S = X.S, g = gearOf(S), items = []; if (id === 'inn') return [SHOPS.find(s => s.id === id).name, `<div class="ware"><div>A room upstairs<small>${window.INDOORS && INDOORS.open ? 'Room 2 is yours. Up the stairs, the middle door' : 'Free for adventurers. Wake fully healed'}</small></div><div class="row">${window.INDOORS ? (S.restedUntil > Date.now() ? btn('t-room', 'Speak to the innkeeper') : night > .5 ? btn('t-room', INDOORS.open ? 'I will find it' : 'Ask for a room') : '<p>Rooms are available at night.</p>') : btn('t-rest-am', 'Until morning') + btn('t-rest-pm', 'Until night')}</div></div><div class="row" style="margin-top:16px">${btn('t-shop-food', 'See what\'s for sale', 1)}${btn('resume', 'Leave')}</div>`]; // the goods for the shop screen (shop.js). Each id is the action that buys it
   if (id === 'blade') WEAPONS.forEach((w, i) => { if (w.drop) return; /* only guardians have these */ const o = ware(S, { id: 't-w-' + i, tab: 'gear', name: w.name, pic: 'w' + i, type: 'Weapon', info: i ? `+${w.atk} attack.` : 'The sword you arrived with.', cost: w.cost }, w.lvl, g.w.includes(i), g.wi === i); if (g.wi === i) o.why = 'You are using this'; items.push(o); });
   if (id === 'coat' || id === 'plate') ARMOR.forEach((a, i) => { if (!i || a.shop === id) items.push(ware(S, { id: 't-a-' + i, tab: 'gear', name: a.name, pic: 'a' + i, type: 'Armor', info: i ? `Takes ${Math.round(a.def * 100)}% off every hit${a.hp ? `, +${a.hp} health` : ''}${a.en ? `, stamina returns ${Math.round(a.en * 100)}% faster` : ''}.` : 'No protection.', cost: a.cost }, a.lvl, g.a.includes(i), g.ai === i)); });
@@ -912,7 +954,9 @@ const act = (a, X) => { // does what a button says. Returns the next panel, or n
     if (S.restedUntil > Date.now()) return ['Innkeeper', '<p>You are already well rested. Come back when you need another night of rest.</p><button data-a="resume">Leave</button>'];
     if (night <= .5) { X.banner('Rooms are available at night', 'Return this evening', 3); return store('inn', X); } if (!INDOORS.open) { INDOORS.giveRoom(); X.sfx.coin(); X.banner('Room 2 is yours', 'Up the stairs, the middle door. Click the bed to rest', 4); } return null; } if (p[1] === 'shop') return store(p[2], X); const pay = c => { if (S.coin < c) return false; S.coin -= c; return true; };
   if (p[1] === 'w' && WEAPONS[i]) { if (!g.w.includes(i)) { if (S.lvl < WEAPONS[i].lvl || !pay(WEAPONS[i].cost)) return store('blade', X); g.w.push(i); } g.wi = i; X.sfx.parry(); X.save(); return store('blade', X); }
-  if (p[1] === 'a' && ARMOR[i]) { const s = X.shop || ARMOR[i].shop; if (!g.a.includes(i)) { if (S.lvl < ARMOR[i].lvl || !pay(ARMOR[i].cost)) return store(s, X); g.a.push(i); } g.ai = i; X.sfx.coin(); X.save(); return store(s, X); }
+  if (p[1] === 'a' && ARMOR[i]) { const s = X.shop || ARMOR[i].shop; if (!g.a.includes(i)) { if (S.lvl < ARMOR[i].lvl || !pay(ARMOR[i].cost)) return store(s, X); g.a.push(i); } g.ai = i;
+    if (i > 0 && tutorialStep(S) === 'gear') g.q.gearUpgrade = true;
+    X.sfx.coin(); X.save(); return store(s, X); }
   if (p[1] === 'hone') {
     const rank = g.honing[g.wi] || 0;
     if (rank < 6 && S.lvl >= HONE[rank] && pay(45 + rank * 65)) {
@@ -923,26 +967,58 @@ const act = (a, X) => { // does what a button says. Returns the next panel, or n
     return store('forge', X);
   } if (p[1] === 's' && SUPPLIES.is(p[2])) { if (SUPPLIES.buy(S, p[2], +p[3] || 1)) { X.sfx.coin(); X.save(); } return store(SUPPLIES.get(p[2]).shop, X); }
   if (p[1] === 'rest') { if (night <= .5 || p[2] !== 'am') return null; tod = p[2] === 'am' ? .36 : .9; X.heal(); X.save(); X.banner(p[2] === 'am' ? 'Morning' : 'Night', 'You wake up rested'); return null; }
-  if (p[1] === 'q') { const q = g.q; if (p[2] === 'boar' && q.boar === undefined) q.boar = S.kills[0]; if (p[2] === 'boarpay' && q.boar >= 0 && S.kills[0] - q.boar >= 5) { q.boar = -1; S.coin += 60; X.sfx.coin(); } if (p[2] === 'lord' && !q.lord && S.open > 0) { q.lord = 1; S.coin += 150; X.sfx.coin(); } if (p[2] === 'loaf' && !q.loaf) q.loaf = 1; if (p[2] === 'loafdone' && q.loaf === 1) { q.loaf = 2; S.coin += 15; const id = SUPPLIES.prize(S, 0), k = SUPPLIES.add(S, id); X.sfx.coin(); X.banner('Loaf delivered', '15 coins' + (k ? ' and a ' + SUPPLIES.get(id).name : ''), 2.6); } X.save(); } return null; };
-const goal = S => { const q = gearOf(S).q; return q.loaf === 1 ? ['Take the loaf to Old Pell in the garden', ''] : q.boar >= 0 ? [S.kills[0] - q.boar >= 5 ? 'Collect your pay from Captain Aldric' : 'Defeat Tuskbacks on Fernreach', `${Math.min(5, S.kills[0] - q.boar)} / 5`] : S.lvl < 2 && q.boar === undefined ? ['Meet Captain Aldric at the south gate', ''] : ['Walk out of the south gate to Fernreach', '']; };
+  if (p[1] === 'q') {
+    const required = {inn:'inn',inventory:'inventory',loaf:'loaf',loafdone:'loaf',boar:'boar',boarpay:'boar',lord:'lord'};
+    if (required[p[2]] !== tutorialStep(S)) return null;
+    const q = g.q;
+    if (p[2] === 'inn' && !q.inn) q.inn = 1;
+    if (p[2] === 'inventory' && !q.inventory && !S.tutorials.potionSlot) {
+    q.inventory = true;
+    if (!SUPPLIES.LIST.some(o => o.kind === 'potion' && SUPPLIES.count(S, o.id))) SUPPLIES.add(S, 'tonic');
+  }
+  if (p[2] === 'boar' && q.boar === undefined) q.boar = S.kills[0]; if (p[2] === 'boarpay' && q.boar >= 0 && S.kills[0] - q.boar >= 5) { q.boar = -1; S.coin += 60; X.sfx.coin(); } if (p[2] === 'lord' && !q.lord && S.open > 0) { q.lord = 1; S.coin += 150; X.sfx.coin(); } if (p[2] === 'loaf' && !q.loaf) q.loaf = 1; if (p[2] === 'loafdone' && q.loaf === 1) { q.loaf = 2; S.coin += 15; const id = SUPPLIES.prize(S, 0), k = SUPPLIES.add(S, id); X.sfx.coin(); X.banner('Loaf delivered', '15 coins' + (k ? ' and a ' + SUPPLIES.get(id).name : ''), 2.6); } X.save(); } return null; };
+const goal = S => {
+  const q = gearOf(S).q;
+  const step = tutorialStep(S);
+  if (step === 'gear') return ['Buy and equip armour at Perrin’s shop', ''];
+  if (step === 'inn') {
+    if (!q.inn) return ['Meet Osric at the Sleeping Griffin', ''];
+    if (S.restedUntil > Date.now()) return ['Return after Well Rested expires', ''];
+    if (night <= .5) return ['Return to the inn after dark', ''];
+    return [window.INDOORS?.open ? 'Sleep upstairs in Room 2' : 'Ask Osric for a free room', ''];
+  }
+  if (step === 'inventory') return [q.inventory ? 'Drag a potion onto your hotbar' : 'Talk to Linnet at the clock tower', ''];
+  if (step === 'loaf' && !q.loaf) return ['Meet Nan at Tully’s Bakery', ''];
+  if (step === 'boar' && q.boar === undefined) return ['Meet Captain Aldric at the south gate', ''];
+  if (step === 'lord' && S.open > 0) return ['Claim your Warlord bounty from Aldric', ''];
+  return q.loaf === 1 ? ['Take the loaf to Old Pell in the garden', ''] : q.boar >= 0 ? [S.kills[0] - q.boar >= 5 ? 'Collect your pay from Captain Aldric' : 'Defeat Tuskbacks on Fernreach', `${Math.min(5, S.kills[0] - q.boar)} / 5`] : S.lvl < 2 && q.boar === undefined ? ['Meet Captain Aldric at the south gate', ''] : ['Walk out of the south gate to Fernreach', '']; };
 
 const reach = P => { let b = null, m = 2.7; for (const c of folk) if (c.npc && !c.held) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < m) { m = d; b = c; } } return b; };
 const seat = P => { let b = null, m = 1.7; for (const s of seats) { if (s.who) continue; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < m) { m = d; b = s; } } return b; }; // the nearest place on a bench
 const passer = P => { let b = null, m = 2.2; for (const c of folk) if (!c.npc && !c.held) { const d = Math.hypot(c.x - P.x, c.z - P.z) + (c.seat && seat(P) ? .9 : 0); if (d < m) { m = d; b = c; } } return b; };
 const greet = (c, voice) => { const own = window.SOULS && (SOULS.menace > 0 || Math.random() < .7), t = own ? SOULS.greet(c, voice) : CHAT[Math.floor(Math.random() * CHAT.length)]; if (window.CHATTER) CHATTER.says(c, own ? SOULS.spoken(t) : t); if (own) { c.talk = 3; return t; } c.talk = 2.5; return `Lv. ${c.lvl} ${c.tagN || 'Townsfolk'}: ${t}`; };
 // jobs you have taken: state is 'active' (still to do) or 'ready' (collect your reward)
-const jobs = S => { const q = gearOf(S).q, k = S.kills[0], l = []; if (q.boar >= 0) { const n = Math.max(0, k - q.boar); l.push({ id: 'boar', name: 'Boar bounty', who: 'Captain Aldric', state: n >= 5 ? 'ready' : 'active', text: `${Math.min(5, n)} of 5 Tuskbacks defeated` }); } if (q.boar === -1 && !q.lord) l.push({ id: 'lord', name: 'Warlord bounty', who: 'Captain Aldric', state: S.open > 0 ? 'ready' : 'active', text: 'Defeat The Crimson Warlord on Fernreach' }); if (q.loaf === 1) l.push({ id: 'loaf', name: 'A loaf for Old Pell', who: 'Old Pell', state: 'ready', text: 'Bring him the loaf' }); return l; };
+const jobs = S => { const q = gearOf(S).q, k = S.kills[0], l = []; if (q.boar >= 0) { const n = Math.max(0, k - q.boar); l.push({ id: 'boar', name: 'Boar bounty', who: 'Captain Aldric', state: n >= 5 ? 'ready' : 'active', text: `${Math.min(5, n)} of 5 Tuskbacks defeated` }); } if (q.boar === -1 && !q.lord) l.push({ id: 'lord', name: 'Warlord bounty', who: 'Captain Aldric', state: S.open > 0 ? 'ready' : 'active', text: 'Defeat The Crimson Warlord on Fernreach' }); if (q.loaf === 1) l.push({ id: 'loaf', name: 'A loaf for Old Pell', who: 'Old Pell', state: 'ready', text: 'Bring him the loaf' }); return l.filter(job => job.id === tutorialStep(S)); };
 const SOLD = { blade: 'Swords', plate: 'Heavy armor', coat: 'Light armor', forge: 'Blade honing', potion: 'Potions', bread: 'Bread and pies', inn: 'Rest and hot meals' };
 const marks = S => { // everything the maps point out in the city
   const q = gearOf(S).q, J = jobs(S), at = id => folk.find(c => c.npc && c.npc.id === id) || { x: 0, z: 0 }, out = J.filter(j => j.state === 'active');
   const l = SHOPS.map(s => { const c = folk.find(c => c.npc && c.npc.shop === s.id) || s; return { id: s.id, icon: s.icon, tone: 'shop', group: 'Shops', name: s.name, sub: `${SOLD[s.id]}, ${c.name || ''}`, x: (window.INDOORS ? INDOORS.doorOf(s.id) : c).x, z: (window.INDOORS ? INDOORS.doorOf(s.id) : c).z }; });
-  if (!q.loaf) Object.assign(l.find(m => m.id === 'bread'), { quest: 'new', job: 'Nan Tully needs a favor', jobSub: "At Tully's Bakery" });
+  if (tutorialStep(S) === 'gear') {
+    Object.assign(l.find(m => m.id === 'coat'), {quest:'active', job:'Gear up', jobSub:'Buy and equip armour at Perrin’s shop'});
+  }
+  if (tutorialStep(S) === 'inn') {
+    Object.assign(l.find(m => m.id === 'inn'), {quest: q.inn ? 'active' : 'new', job: questOffers.inn.name, jobSub: goal(S)[0]});
+  }
+  if (tutorialStep(S) === 'loaf' && !q.loaf) Object.assign(l.find(m => m.id === 'bread'), { quest: 'new', job: 'Nan Tully needs a favor', jobSub: "At Tully's Bakery" });
   const person = (id, name, sub, quest) => l.push({ id, name, sub, quest, group: 'Quests', x: at(id).x, z: at(id).z });
-  if (q.boar === undefined) person('aldric', 'Captain Aldric', 'Has a bounty for you', 'new'); J.forEach(j => { if (j.state === 'ready') person(j.id === 'loaf' ? 'pell' : 'aldric', j.who, j.id === 'loaf' ? j.text : j.name + ' done. Collect your reward', 'ready'); });
+  if (MARKERS.questSymbol(at('aldric').npc, S) === '!') {
+    person('aldric', 'Captain Aldric', q.boar === undefined ? 'Boar bounty' : 'Warlord bounty', 'new');
+  }
+  J.forEach(j => { if (j.state === 'ready') person(j.id === 'loaf' ? 'pell' : 'aldric', j.who, j.id === 'loaf' ? j.text : j.name + ' done. Collect your reward', 'ready'); });
   const gate = { id: 'gate', icon: 'gate', tone: 'gate', group: 'Exits', name: 'South gate', sub: 'Fernreach starts across the bridge', x: GATE.x, z: GATE.z }; if (out.length) Object.assign(gate, { quest: 'active', job: out[0].name, jobSub: out[0].id === 'boar' ? out[0].text + ' on Fernreach' : out[0].text }); l.push(gate);
-  l.push({ id: 'linnet', icon: 'help', group: 'Places', name: 'Linnet, city guide', sub: 'Knows where everything is', x: at('linnet').x, z: at('linnet').z }, { id: 'clock', icon: 'clock', group: 'Places', name: 'Clock tower', sub: 'Central plaza', x: 0, z: 0 }, { id: 'church', icon: 'church', group: 'Places', name: 'Cathedral', sub: 'Landmark district', x: 0, z: -106 }, { id: 'garden', icon: 'tree', group: 'Places', name: 'Pavilion garden', sub: 'Quiet corner west of the plaza', x: -69.7, z: 28.9 }); return l; };
+  l.push({ id: 'linnet', icon: 'help', quest: MARKERS.questSymbol(at('linnet').npc, S) ? 'new' : null, job: 'Pack a potion', jobSub: 'Linnet, city guide', group: 'Places', name: 'Linnet, city guide', sub: 'Knows where everything is', x: at('linnet').x, z: at('linnet').z }, { id: 'clock', icon: 'clock', group: 'Places', name: 'Clock tower', sub: 'Central plaza', x: 0, z: 0 }, { id: 'church', icon: 'church', group: 'Places', name: 'Cathedral', sub: 'Landmark district', x: 0, z: -106 }, { id: 'garden', icon: 'tree', group: 'Places', name: 'Pavilion garden', sub: 'Quiet corner west of the plaza', x: -69.7, z: 28.9 }); return l; };
 const daylight = (P, f) => { const t = tod, li = lights.map(l => l.intensity); tod = .42; shine(P); lights.forEach(l => { l.intensity = 0; }); f(); tod = t; shine(P); lights.forEach((l, i) => { l.intensity = li[i]; }); }; // the full map is always photographed by day
 const drawMap = (c, P) => { const s = 1.8; c.save(); c.translate(132, 132); c.scale(s, s); c.translate(-P.x, -P.z); c.imageSmoothingEnabled = true; c.drawImage(mapPic, -200, -200, 400, 400); c.restore(); };
 const gearStats = S => { const g = gearOf(S); return { atk: WEAPONS[g.wi].atk, def: ARMOR[g.ai].def, hp: ARMOR[g.ai].hp, en: ARMOR[g.ai].en, sword: WEAPONS[g.wi].name, armor: ARMOR[g.ai].name }; };
-return { NAME, SUB, CARD, GATE, SPAWN, WALL, EDGE, init: k => { K = k; T = k.T; M4 = T.Matrix4; V3 = T.Vector3; }, build, tick, height: flat, edge, collide, camDist, reach, seat, seats, passer, greet, talk, act, goal, drawMap, WAYSPOT, jobs, marks, daylight, send, label, gearStats, gearOf, HONE, WEAPONS, ARMOR, dir, lite: () => { few = true; lights.forEach(l => { l.castShadow = false; }); }, setTime: v => { tod = v; }, tex, look, weld, SHOPS, CAST, gone: () => people, pass: dt => { time += dt; tod = (tod + dt / DAY) % 1; night = 1 - smooth((tod - .24) / .07) * (1 - smooth((tod - .73) / .07)); }, get people() { return people; }, get time() { return tod; }, get night() { return night; }, get folk() { return folk; }, get boxes() { return boxes; }, ROADS, blocked, get nodes() { return nodes; } };
+return { NAME, SUB, CARD, GATE, SPAWN, WALL, EDGE, init: k => { K = k; T = k.T; M4 = T.Matrix4; V3 = T.Vector3; }, build, tick, height: flat, edge, collide, camDist, reach, seat, seats, passer, greet, talk, questPanel, tutorialStep, act, goal, drawMap, WAYSPOT, jobs, marks, daylight, send, label, gearStats, gearOf, HONE, WEAPONS, ARMOR, dir, lite: () => { few = true; lights.forEach(l => { l.castShadow = false; }); }, setTime: v => { tod = v; }, tex, look, weld, SHOPS, CAST, gone: () => people, pass: dt => { time += dt; tod = (tod + dt / DAY) % 1; night = 1 - smooth((tod - .24) / .07) * (1 - smooth((tod - .73) / .07)); }, get people() { return people; }, get time() { return tod; }, get night() { return night; }, get folk() { return folk; }, get boxes() { return boxes; }, ROADS, blocked, get nodes() { return nodes; } };
 })();

@@ -82,7 +82,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 @media(max-height:500px){.tch #quest{left:clamp(12px,2vw,28px);right:auto;top:164px;width:250px}.tch #say{left:160px;right:276px;bottom:20px;transform:none;max-width:none;padding:10px 14px;font-size:14px}.tch #prompt{left:160px;right:276px;bottom:112px;transform:none}}
 </style>
 <link rel="stylesheet" href="worldmap.css">
-<link rel="stylesheet" href="menu.css?v=6e1a5db44b">
+<link rel="stylesheet" href="menu.css?v=923d9c51ef">
 <link rel="stylesheet" href="shop.css">
 <style>
 #pads{position:absolute}#pads #pR{position:absolute;right:100%;bottom:0;width:58px;margin-right:8px}@media(max-width:760px) and (orientation:portrait){#pads #pR{right:auto;left:0;bottom:100%;margin:0 0 8px}}
@@ -101,6 +101,59 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <link rel="stylesheet" href="block.css">
 <link rel="stylesheet" href="title.css">
 <link rel="stylesheet" href="hotbar.css">
+<style>
+#panel:has(.questSheet) {place-items:center start;padding:4vh 5vw;background:rgba(16,24,32,.12)}
+#panel:has(.questSheet) .card {
+  position:relative;width:min(360px,42vw);padding:20px 26px 18px;
+  color:#41454a;background:linear-gradient(110deg,#fffffff2,#f7f7f5e8);
+  border:1px solid #ffffffde;border-radius:2px;box-shadow:0 5px 28px #1525354a;
+  text-shadow:none;backdrop-filter:blur(7px);font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif
+}
+#panel:has(.questSheet) .card::after {content:"";position:absolute;right:-15px;top:48%;border:14px solid transparent;border-left-color:#f7f7f5ed;border-right:0}
+#panel:has(.questSheet) #pH {
+  margin:0;padding:0 0 13px;text-align:center;color:#44474c;font:600 26px/1.2 "Barlow Semi Condensed","Arial Narrow",sans-serif;
+  background:none;border:0;border-bottom:1px solid #abaeb1;box-shadow:none;letter-spacing:.02em
+}
+.questSheet {max-height:65dvh;overflow:auto;padding:0 4px 4px}
+.questSheet h3 {margin:13px 0 20px;text-align:center;font-size:19px;font-weight:600;color:#565962}
+#panel .questSheet p {color:#44484c;font-size:18px;line-height:1.4;text-align:left}
+#panel .questSheet button {border:0;border-radius:2px;background:#e0e3e5;color:#374047;filter:none;font:600 17px var(--font);padding:10px 16px}
+#panel .questSheet .questEntry {display:block;width:100%;text-align:left;background:#ffffff85;border-left:3px solid #e8aa22;font-size:19px}
+.questEntry::after {content:'›';float:right}
+.questSheet footer {display:flex;gap:10px;justify-content:center;margin-top:28px;border-top:1px solid #c3c7cb;padding-top:15px}
+.questSheet footer button {flex:1 0 auto}
+.questPay {display:flex;justify-content:space-between;padding:10px 0;color:#484c50;font-size:17px}
+#panel .questSheet button.go,#panel .questSheet button:hover {background:#ffbd35;color:#362909}
+#panel .questSheet button:focus-visible {outline:2px solid #4989af;outline-offset:1px}
+@media(max-width:760px){
+  #panel:has(.questSheet){place-items:end center}
+  #panel:has(.questSheet) .card{width:min(94vw,380px);padding:14px 16px}
+  #panel:has(.questSheet) .card::after{display:none}
+}
+</style>
+<style>
+#panel:has(.conversation) .card {width:min(410px,44vw)}
+#panel .conversation .asks {display:grid;grid-template-columns:1fr;gap:5px;margin:14px 0}
+#panel .conversation .asks .ask {background:#fff9;border-left:3px solid #edac23;padding:8px 11px;min-height:38px;text-align:left;line-height:1.25}
+#panel .conversation .asks .ask:hover {background:#ffca57}
+#panel .conversation .asks [data-a=s-rude] {border-color:#bc6257}
+#panel .conversation .asks [data-a=s-rude]::before {content:"Provoke · ";color:#953d31}
+#panel .conversation .row {display:flex;flex-wrap:wrap;border-top:1px solid #bbb;padding-top:12px;gap:6px}
+#panel .conversation .row button {flex:1 1 auto;padding:7px 10px}
+#panel .conversation .spokenChoice {color:#66512a;background:#ffda812e;border-left:3px solid #df9e22;padding:8px 10px;margin:8px 0;font-size:16px}
+#panel .conversation p:first-child {padding-top:12px}
+#panel .conversation .hab {display:block;font-size:15px;margin:3px 0 6px}
+@media(max-width:760px){#panel:has(.conversation) .card{width:min(94vw,390px)}}
+</style>
+<style>
+#panel:has(.marketLesson){place-items:center;padding:10px}
+#panel:has(.marketLesson) .card{width:min(460px,95vw)}
+#panel:has(.marketLesson) .card::after{display:none}
+#panel .marketLesson figure figcaption{color:#424952!important;font-weight:600}
+#panel .marketLesson figure{min-width:0}
+#panel .marketLesson p{font-size:16px;margin:10px 0}
+#panel .marketLesson footer{margin-top:10px}
+</style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Skyloom game view"></canvas>
@@ -146,7 +199,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 </section>
 <script src="net.js?v=a112cc8a31"></script>
 <script src="title-art.js"></script>
-<script src="controls.js"></script>
+<script src="controls.js?v=ad7ec7c35b"></script>
 <script src="title.js"></script>
 <script src="sound.js"></script>
 <script src="music.js"></script>
@@ -184,16 +237,16 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="warlord.js"></script>
 <script src="warlord-fx.js"></script>
 <script src="supplies.js"></script>
-<script src="city.js?v=ce68438e3b"></script>
+<script src="city.js?v=76faf2f19c"></script>
 <script src="drops.js"></script>
 <script src="trade.js?v=c348802cd2"></script>
 <script src="floors.js?v=968b8cf478"></script>
 <script src="waystone.js"></script>
-<script src="worldmap.js?v=90a8571433"></script>
+<script src="worldmap.js?v=a5c9304958"></script>
 <script src="gear-art.js"></script>
 <script src="drop-art.js"></script>
 <script src="supply-art.js"></script>
-<script src="menu.js?v=eae7f358b9"></script>
+<script src="menu.js?v=c94512ae0e"></script>
 <script src="shop.js"></script>
 <script src="hero-data.js"></script>
 <script src="run.js"></script><script src="walk.js"></script>
@@ -202,7 +255,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="folk-data.js"></script><script src="cel.js"></script><script src="face.js"></script>
 <script src="folk.js"></script>
 <script src="firstperson.js?v=7096d32989"></script>
-<script src="markers.js?v=16d836ae60"></script>
+<script src="markers.js?v=6df5c85569"></script>
 <script src="voice.js"></script>
 <script src="chatter.js"></script>
 <script src="chest.js"></script>
@@ -211,7 +264,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="block.js"></script>
 <script src="bosses.js"></script>
 <script src="bossbar.js"></script>
-<script src="souls.js"></script>
+<script src="souls.js?v=9912ccfb01"></script>
 <script src="guards.js?v=75b0d0ac23"></script>
 <script src="rock-art.js"></script>
 <script src="rocks.js"></script>
@@ -229,11 +282,11 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="wardrobe.js"></script>
 <script src="life.js?v=7fda7f8ed6"></script>
 <script src="interiors.js?v=fc1c995b78"></script>
-<script src="hotbar.js"></script>
+<script src="hotbar.js?v=6447c2248c"></script>
 <script src="tutorial-art.js"></script>
 <script src="tutorial.js?v=56bff6c5ff"></script>
 <script src="atmos.js?v=2fce759ada"></script>
-<script src="game.js?v=28278db09d"></script>
+<script src="game.js?v=98ecb09b90"></script>
 </template>
 <script src="loading.js"></script>
 </body>

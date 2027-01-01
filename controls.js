@@ -6,7 +6,7 @@ window.CTRL = (() => {
   const KEY = 'skyloom-controls';
   const ACTS = [['Moving', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump'], ['KeyG', 'Dodge'], ['ShiftLeft', 'Sprint'], ['KeyZ', 'Sit or stand']]],
     ['Fighting', [['KeyJ', 'Slash'], ['KeyF', 'Block'], ['Tab', 'Lock target'], ['KeyX', 'Draw or put away sword'], ['Digit1', 'Hotbar slot 1'], ['Digit2', 'Hotbar slot 2'], ['Digit3', 'Hotbar slot 3'], ['Digit4', 'Hotbar slot 4'], ['Digit5', 'Hotbar slot 5'], ['KeyQ', 'Hotbar slot 6'], ['KeyR', 'Hotbar slot 7']]],
-    ['Everything else', [['KeyE', 'Interact'], ['KeyV', 'Change view'], ['KeyM', 'Map'], ['KeyC', 'Character'], ['KeyI', 'Bag'], ['KeyK', 'Skill tree'], ['KeyN', 'Sound on or off']]]];
+    ['Everything else', [['KeyE', 'Interact'], ['KeyV', 'Change view'], ['KeyM', 'Map'], ['KeyC', 'Character'], ['KeyI', 'Bag'], ['KeyL', 'Quests'], ['KeyK', 'Skill tree'], ['KeyN', 'Sound on or off']]]];
   const ALL = ACTS.flatMap(g => g[1]), NAME = Object.fromEntries(ALL), BAD = /^(Escape|Enter|NumpadEnter|CapsLock|F\d+|Control.*|Alt.*|Meta.*|ContextMenu|PrintScreen|Unidentified|)$/;
   let map = {}, look = 100, flip = false, back = {}, wait = null, playing = () => false; const heard = [], down = {};
   const index = () => { back = {}; ALL.forEach(([k]) => { back[map[k]] = k; }); };

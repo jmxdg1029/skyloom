@@ -186,19 +186,68 @@ window.SOULS = (() => {
   const html = t => `<p>${show(t)}</p>`;
   // The first thing they say. What they notice first wins: a drawn blade, a grudge, blood, news, new clothes. intro: their own first words, if those are kept elsewhere.
   const open = (id, intro = '') => {
-    const s = PEOPLE[key(id)].say, m = mem(id), d = K.look(), met = m.m; let t = '', act = ''; m.m = Math.min(999, met + 1); if (last.id !== id) last = { id, talk: false }; last.talk = false; last.mood = '';
+    const s = PEOPLE[key(id)].say, m = mem(id), d = K.look(), met = m.m; let t = '', act = ''; m.m = Math.min(999, met + 1); if (last.id !== id) last = { id, talk: false }; last.talk = false; last.advice = false; last.mood = '';
     if (menace > 0 && s.armed) { t = s.armed; last.mood = 'armed'; } else if (m.c) { t = s.cold; last.mood = 'cold'; }
     else if (!met) { t = [s.first, intro].filter(Boolean).join(' '); m.g = d.tier; m.b = s.first ? d.open : m.b; }
     else if (d.hp < .4) { t = s.hurt; last.mood = 'worry'; } else if (d.open > m.b) { t = s.boss; m.b = d.open; last.mood = 'glad'; } else if (d.tier > m.g && s.fine) { t = s.fine; m.g = d.tier; }
     else t = s.again[d.night && s.again[1] ? 1 : 0]; K.save(); return t; };
   const b = (a, t) => `<button class="ask" data-a="${a}">${t}</button>`;
+  // Advice is repeatable. Keep personal question indices stable for old saves.
+  const advice = {
+    aldric: [
+      ['How do I dodge a charge?', () => `*He draws a line in the dust.* That’s the path of the tusks. Move sideways and dodge with ${K.label('KeyG')}. Once it rushes past, turn and strike.`],
+      ['Am I done with the patrol?', () => {
+        const start = K.S.gear?.q?.boar;
+        if (start === undefined) return 'First, take the Boar bounty from my quest list. Then cross the bridge behind me.';
+        if (start === -1) return 'You’ve earned your pay. Take 35 gold to Perrin in the east market for a Padded Coat.';
+        const left = 5 - (K.S.kills[0] - start);
+        return left > 0 ? `Still ${left} to go. Stick to the road in Fernreach. Draw one out at a time.` : 'Five down. Open my quest list and claim your 60 gold.';
+      }]
+    ],
+    linnet: [
+      ['Where should I start?', () => 'Follow the road south to Captain Aldric. A yellow ! means someone can help. A yellow ? means you can turn in a job.'],
+      ['What if I get lost?', () => `Open the map with ${K.label('KeyM')}. The clock tower is your way home. Shops are east of it, the garden is west, and the south gate leads to Fernreach.`]
+    ],
+    nan: [
+      ['How do I find Old Pell?', () => 'Walk west from the clock tower until you see the white pavilion. There’s a gardener nearby who forgets his lunch. Every day.'],
+      ['Should I eat before a fight?', () => 'Bread heals a little at a time. Eat when you have a moment to breathe. Keep a potion handy for a bad hit.']
+    ],
+    pell: [
+      ['Any quiet work around here?', () => 'Try Nan at the bakery. She finds errands for anyone with a spare minute and a kind face.'],
+      ['Where is the market?', () => 'Walk east to the clock tower and keep going. Follow the smell of fresh bread.']
+    ],
+    perrin: [
+      ['What can I afford?', () => K.S.gear?.a?.includes(1) ? 'Already have a Padded Coat? Open your Bag and check which armour has the equipped mark.' : `A Padded Coat costs 35 gold. ${K.S.coin >= 35 ? 'You have enough. Try it on.' : 'Aldric pays 60 for clearing the road.'}`],
+      ['Why wear light armour?', () => 'Your stamina comes back faster. That extra dodge can save you when a second boar turns up.']
+    ],
+    mirelle: [
+      ['How do I heal quickly?', () => 'Drag a potion from Supplies to a hotbar slot. Use that slot after you take a hit.'],
+      ['Why can’t I drink another?', () => 'Check your health and the timer on the slot. You need a moment between potions, and you can’t heal past full health.']
+    ],
+    dorn: [
+      ['Which sword will you improve?', () => 'The one you have equipped. Check your Bag first. Each honing adds six attack to that blade.']
+    ]
+  };
+  const tips = id => advice[id] || [
+    ['How do I check my jobs?', () => `Press ${K.label('KeyL')} to open Quests. Pick a job to see who’s waiting for you and what to do next.`],
+    ['Where can I find supplies?', () => 'Head east from the clock tower. Mirelle sells potions and Nan bakes bread. Both fit on your hotbar.']
+  ];
   const asks = id => { // what you can say back. Questions first, then something bolder
     const s = PEOPLE[key(id)].say, m = mem(id), l = []; if (menace > 0 && s.armed) l.push(b('s-calm', 'Put your sword away')); if (m.c) return l.concat(b('s-sorry', 'I am sorry about that')).join('');
+    if (last.advice) {
+      tips(id).forEach(([question], i) => l.push(b('s-tip-' + i, question)));
+      l.push(b('open-journal', 'Open my quests'), b('s-return', 'Back to conversation'));
+      return l.join('');
+    }
+    l.push(b('s-help', 'Ask for advice'));
     if (!last.talk) return l.concat(b('s-talk', 'Talk for a while')).join(''); s.ask.map((q, i) => [q, i]).filter(([, i]) => !m.a.includes(i)).slice(0, 2).forEach(([q, i]) => l.push(b('s-ask-' + i, q[0]))); if (l.length < 2) s.ask.map((q, i) => [q, i]).filter(([, i]) => m.a.includes(i) && i !== last.i).slice(0, 2 - l.length).forEach(([q, i]) => l.push(b('s-ask-' + i, q[0])));
     l.push(b('s-dig', s.dig[0]), b('s-rude', s.insult[0])); return l.join(''); };
   const choices = id => `<div class="asks">${asks(id)}</div>`;
   const act = (id, a) => { // one thing you said. Returns their answer, or '' when only the choices change
     const s = PEOPLE[key(id)].say, m = mem(id), p = a.split('-'); last.mood = ''; let t = '';
+    if (a === 's-help') { last.advice = true; return 'What would you like to know?'; }
+    if (a === 's-return') { last.advice = false; return 'Anything else before you go?'; }
+    if (p[1] === 'tip') return tips(id)[+p[2]]?.[1]() || '';
     if (p[1] === 'talk') last.talk = true; if (p[1] === 'ask' && s.ask[+p[2]]) { const i = +p[2]; last.i = i; if (!m.a.includes(i)) { m.a.push(i); m.t++; } t = s.ask[i][1]; }
     if (p[1] === 'dig') { t = m.t >= 2 ? s.dig[2] : s.dig[1]; last.mood = 'shy'; } if (p[1] === 'rude') { t = s.insult[1]; m.c = 1; m.t = Math.max(0, m.t - 1); last.mood = 'cold'; last.talk = false; } if (p[1] === 'sorry') { t = s.sorry; m.c = 0; }
     if (p[1] === 'calm') { menace = 0; K.sheathe(); t = m.c ? s.cold : m.m > 1 ? s.again[K.look().night && s.again[1] ? 1 : 0] : s.first; } K.save(); return t; };

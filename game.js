@@ -1053,6 +1053,7 @@ const shopTips = {
   inn: 'Order a hot meal anytime. At night, ask the innkeeper for a free room. Go upstairs to <b>Room 2</b>, the middle door, and use the bed to wake fully healed. The door locks behind you when you leave after sleeping.</p><p><b>Well Rested</b> gives your whole party <b>+5% XP and +5% attack for 15 minutes</b>. Only one player needs to sleep. Check the green bed timer or your character sheet.</p><p>The bonus does not stack. To rent again, wait until the buff ends and it’s night.'
 };
 const guideArt = {
+  market: [['w1','Sword'],['a1','Armour'],['tonic','Tonic']],
   blade: [['w1','Iron Shortsword'],['w2','Guard’s Longsword'],['w3','Steel Broadsword']],
   coat: [['a1','Padded Coat'],['a2','Leather Jerkin'],['a3','Ranger’s Leathers']],
   plate: [['a4','Chain Shirt'],['a5','Iron Cuirass'],['a6','Knight’s Plate']],
@@ -1071,6 +1072,19 @@ function guideImages(id) {
         (key==='rest' ? '<circle cx="48" cy="48" r="45" fill="#16482d"/><path d="M39 9A40 40 0 1 0 76 20" stroke="currentColor" stroke-width="4" fill="none"/><path d="M48 9L34 2V16Z" fill="currentColor"/>' : '') + bed + '</svg>';
       return '<figure style="margin:0;flex:1;text-align:center"><div style="height:clamp(42px,10vh,82px);filter:drop-shadow(0 3px 4px #0006)">'+art+'</div><figcaption style="font-size:14px;color:#d5eaff">'+label+'</figcaption></figure>';
     }).join('') + '</div>';
+}
+function marketLesson() {
+  talking = null;
+  camHeld = false;
+  bars(false);
+  showPanel('The shopping district', `<div class="questSheet marketLesson">
+    <h3>Gear up complete</h3>
+    <p>Head east from the clock tower. Talk to a shopkeeper and choose <b>See what’s for sale</b>.</p>
+    ${guideImages('market')}
+    <p><b>Gear</b> · Compare swords at Garrick’s or armour at Perrin’s and Hilda’s. Buying gear equips it.</p>
+    <p><b>Potions</b> · Buy Tonics from Mirelle. Drag one from your Bag to the hotbar for quick healing.</p>
+    <footer><button data-a="map">Open map</button><button class="go" data-a="resume">Got it</button></footer>
+  </div>`);
 }
 function welcomeShop(d) {
   if (!indoors() || INDOORS.id !== d.id || !guideArt[d.id] || S.shopVisits?.[d.id]) return false;
@@ -1127,8 +1141,13 @@ let asleep = false; const sleepTill = async a => {
   c.style.transition = 'opacity .8s'; c.style.background = '#04060a'; c.textContent = ''; c.style.visibility = 'visible'; c.style.opacity = 1;
   const restEvent = {started:Date.now(),until:Date.now()+900000};
   if (online()) PALS.restParty(restEvent);
-  await pauseFor(1100); CITY.act(a, X); INDOORS.finishRest(); S.restedUntil = restEvent.until; store(); if (online()) PALS.slept(); INDOORS.tick(0, P); $('banner').style.opacity = 0; await pauseFor(500); c.style.opacity = 0; await pauseFor(1300);
-  c.style.visibility = 'hidden'; c.style.transition = 'opacity .15s'; c.style.background = '#0b1622'; hero.g.visible = true; P.x = b.x + 1.02; P.z = b.z + .1; P.safe = null; P.face = .25; yaw = P.face + Math.PI; P.y = height(P.x, P.z); look.x = look.y = look.z = undefined; asleep = false; resume(); banner(CITY.night > .5 ? 'Night' : 'Morning', 'You wake up rested', 3); };
+  await pauseFor(1100); CITY.act(a, X); INDOORS.finishRest(); S.restedUntil = restEvent.until;
+  const innQuest = S.gear?.q?.inn === 1;
+  if (innQuest) S.gear.q.inn = 2;
+  store(); if (online()) PALS.slept(); INDOORS.tick(0, P); $('banner').style.opacity = 0; await pauseFor(500); c.style.opacity = 0; await pauseFor(1300);
+  c.style.visibility = 'hidden'; c.style.transition = 'opacity .15s'; c.style.background = '#0b1622'; hero.g.visible = true; P.x = b.x + 1.02; P.z = b.z + .1; P.safe = null; P.face = .25; yaw = P.face + Math.PI; P.y = height(P.x, P.z); look.x = look.y = look.z = undefined; asleep = false; resume();
+  if (innQuest) return banner('Quest complete · Well Rested', '+5% XP and +5% attack for 15 minutes', 5);
+  banner(CITY.night > .5 ? 'Night' : 'Morning', 'You wake up rested', 3); };
 const bedPanel = () => {
   state = 'pause'; unlock();
   showPanel('Your bed', restedLeft() > 0 ? '<p>You are already well rested.</p><button data-a="resume">Leave</button>' : CITY.night > .5
@@ -2111,7 +2130,7 @@ function motionSample(view) {
   m.drawn=!!drawn;
   return m;
 }
-const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ time, scene, cam, talking, cine, foes: online() ? [...foes, ...WATCH.theirs()] : foes, party: online() ? [...party, ...PALS.ghosts()] : party, npcs, folk: outside() ? online() ? CITY.folk.filter(c => !c.hot) : CITY.folk : indoors() ? INDOORS.folk : [], tam: cave || indoors() ? null : world.userData.tam || null }); if (!view && indoors() && state !== 'title') INDOORS.outlook(); // scene -> bright areas -> two blurs + shafts -> graded frame
+const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ save: S, time, scene, cam, talking, cine, foes: online() ? [...foes, ...WATCH.theirs()] : foes, party: online() ? [...party, ...PALS.ghosts()] : party, npcs, folk: outside() ? online() ? CITY.folk.filter(c => !c.hot) : CITY.folk : indoors() ? INDOORS.folk : [], tam: cave || indoors() ? null : world.userData.tam || null }); if (!view && indoors() && state !== 'title') INDOORS.outlook(); // scene -> bright areas -> two blurs + shafts -> graded frame
   if (airy()) { const h = view ? 0 : HIT.daze; let sunIn = 0; if (!view && !cave && !indoors()) { const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam); sunIn = s.z < 1 ? clamp(1.35 - Math.hypot(s.x, s.y) * .8, 0, 1) * sky.material.uniforms.k.value : 0; } post.final.uniforms.foc.value = view ? 0 : lerp(post.final.uniforms.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12);
     present.info = AIR.render({ motion: motionSample(view), scene: scn, cam: eye, view: !!view, grade: GRADE[view ? 0 : S.isle], sun: sunIn, haze: h, focus: post.final.uniforms.foc.value, lens: view || !window.FPV ? [0, 0, 0] : FPV.lens }); if (window.SMOOTH) SMOOTH.hold(); return; }
   if (!post) { ren.render(scn, eye); if (window.SMOOTH) SMOOTH.hold(); return; } const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
@@ -2176,13 +2195,24 @@ const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const bossBar = new window.BOSSBAR($('hud'));
 let nextRadar = 0;
-const hudTick = (dt = 0) => { if (TUTOR && state === 'play') { TUTOR.tick(P, dt, inTown()); townT = townNow() && !cine && !going && !indoors() ? townT + dt : 0; if (townT > 1.2) { townT = 0; setTimeout(() => { if (state === 'play' && !cine && !going) greet(); }); } }
+const hudTick = (dt = 0) => { if (TUTOR && state === 'play') { TUTOR.tick(P, dt, inTown()); townT = townNow() && !cine && !going && !indoors() ? townT + dt : 0; if (townT > 1.2) { townT = 0; setTimeout(() => { if (state === 'play' && !cine && !going && !greet()) offerFirstQuest(); }); } }
   hud.exp(S.xp, need()); if (window.BLOCK) BLOCK.sync(P.guard, dt);
   if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !(FPV.on || inTown() && !FPV.away); txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
   const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'Player', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), tired: time < (P.tired || 0) || (P.dry && P.rest > 0), winded: state === 'play' && (P.en < STAM.cost.s1 || time < (P.nope || 0)), coins: S.coin },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 })), ...(online() ? PALS.members() : [])]);
   const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? boss && !boss.deadT ? [`Defeat ${I.boss.name} again (level ${boss.B.lvl})`, '0 / 1'] : CHESTS && CHESTS.waiting() ? ['Open the treasure chest in the boss chamber', '0 / 1'] : [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
-  txt('questT', qt); txt('questN', qn);
+  const start = S.gear?.q?.boar;
+  if (i === 0 && !duel && !cave && ['inventory','loaf','gear','inn'].includes(CITY.tutorialStep(S))) {
+    txt('questT', CITY.goal(S)[0]);
+    txt('questN', '');
+  } else if (i === 0 && !inTown() && !duel && !cave && start >= 0) {
+    const count = Math.min(5, S.kills[0] - start);
+    txt('questT', count === 5 ? 'Return to Captain Aldric at the south gate' : 'Defeat Tuskbacks on Fernreach');
+    txt('questN', count + ' / 5');
+  } else {
+    txt('questT', qt);
+    txt('questN', qn);
+  }
   artEls.forEach((e, n) => { const k = S.bar[n]; if (k === null) return; if (SUPPLIES.is(k)) { const c = SUPPLIES.count(S, k), w = SUPPLIES.wait(k), b = e.lastChild; e.querySelector('i').style.height = (c || w ? w * 100 : 0) + '%'; e.classList.toggle('on', !!SUPPLIES.meal && SUPPLIES.meal.q.id === k); e.classList.toggle('off', !c); if (b.textContent !== String(c)) b.textContent = c; return; } const a = ARTS[k], has = S.skills[k] > 0, f = !has ? 0 : k === 4 ? 1 - P.link / 100 : P.cds[k] / cdOf(k); e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', !has || P.en < a.cost); e.classList.toggle('full', has && k === 4 && P.link >= 100); });
   const b = boss && boss.awake ? boss : duel; bossBar.sync(b, b && b.boss ? { level: b.B.lvl, tag: b.rerun ? `Floor ${i + 1} Boss, last fight` : `Floor ${i + 1} Boss`, dt, signs: BOSSES.signs(b, b.wind > 0 || hazards.some(h => h.src === b)) } : { tag: 'Duel', dt });
   if (window.FPV) { const w = strolling(), sat = !!P.sit; document.body.classList.toggle('stroll', w); $('fpH').hidden = !w && !(hintT > 0); txt('fpN', w ? 'First person' : 'Third person'); $('sitH').hidden = !w && !sat; txt('sitT', sat ? 'Stand up' : 'Sit down'); txt('pS', sat ? 'Stand' : 'Sit'); }
@@ -2272,7 +2302,10 @@ const lock = (again = true) => { if (touch || !view.requestPointerLock || docume
 const regrab = () => { if (state === 'play' && !going) lock(false); }; // playing with a free mouse: takes it back without a click
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 const setTouch = () => { document.body.classList.toggle('tch', touch); $('touch').hidden = !touch || state === 'title'; };
-const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; $('pB').innerHTML = html; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
+const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking); document.body.classList.toggle('cine', !!talking || !!cine); $('pH').textContent = h; const body = $('pB');
+  body.className = html.includes('class="asks"') ? 'questSheet conversation' : '';
+  body.innerHTML = html;
+  body.scrollTop = 0; $('panel').hidden = false; const b = $('pB').querySelector('button:not(:disabled)'); b && b.focus(); };
 // Escape resumes without grabbing the mouse yet: the browser drops the grab on that same key press, which would reopen the menu. Letting go of Escape grabs it, or else the next key.
 let slung = false; const resume = (grab = true) => { P.hold = null; camHeld = false; if (slung) { slung = false; FPV.sheathe(true, true); } if (panelVoice) { VX.hush(); panelVoice = false; } talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); SHOP.hide(); if (TUTOR) TUTOR.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
 const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); pausePanel(); };
@@ -2328,15 +2361,32 @@ const sunFor = town => { // the city needs shadows from tall buildings, the isle
 };
 const X = { get S() { return S; }, sfx, save: () => store(), heal: () => { P.hp = maxHp(); P.en = maxEn(); standing().forEach(c => { c.hp = maxHp(); }); }, banner: (a, b, s) => banner(a, b, s), get shop() { return shopOpen; } };
 const folkVoice = c => c.npc ? c.npc.id.replace(/^guard\d$/, 'guard') : (c.lady ? 'folk-f' : 'folk-m') + (c.tone ? '2' : '');
-const townTalk = c => { if (window.CHATTER) CHATTER.stop(c); state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; const [h, b] = CITY.talk(c, X); tell(folkVoice(c), b.split('<div')[0]); showPanel(h, b); };
+const showTownDialogue = () => {
+  const [heading, body] = CITY.talk(talking, X);
+  tell(folkVoice(talking), body.split('<div')[0]);
+  showPanel(heading, body);
+};
+const showTownQuest = detail => {
+  const body = CITY.questPanel(talking.npc, S, detail);
+  if (body) showPanel(talking.npc.name, body);
+  else showTownDialogue();
+};
+const townTalk = c => { if (window.CHATTER) CHATTER.stop(c); state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; showTownQuest(false); };
 const SOUL = window.SOULS;
 const soulAct = a => { // something you said to a person in the city, a companion or Tam: see souls.js
   const c = talking, tam = !c, id = tam ? 'tam' : c.d ? c.d.id : c.npc.id, who = tam ? 'tam' : c.d ? id : folkVoice(c), t = SOUL.act(id, a);
-  if (t) tell(who, SOUL.spoken(t)); const mid = t ? SOUL.html(t) : [...$('pB').querySelectorAll(':scope > p')].map(p => p.outerHTML).join('');
+  const reply = /^s-(ask-|tip-|dig|rude|sorry)/.test(a) ? '<div class="spokenChoice"></div>' : '';
+  if (t) tell(who, SOUL.spoken(t)); const mid = t ? reply + SOUL.html(t) : [...$('pB').querySelectorAll(':scope > p')].map(p => p.outerHTML).join('');
   if (tam) return tamTalk(mid); if (c.d) return dialog(c, null, mid); const [h, b] = CITY.talk(c, X, mid); showPanel(h, b); };
 const tamTalk = mid => { state = 'pause'; unlock(); showPanel('Tam the trader', mid + SOUL.choices('tam') + '<div class="row"><button class="go" data-a="shop">Trade or travel</button><button data-a="s-bye">Goodbye</button></div>'); };
 const parting = () => { const c = talking, tam = !c, id = tam ? 'tam' : c.d ? c.d.id : c.npc.id, t = SOUL.bye(id), n = tam ? 'Tam' : c.d ? c.name : c.npc.name, who = tam ? 'tam' : c.d ? id : folkVoice(c); resume(); if (t) say(n + ': ' + t, 3, who, t); }; // a last word as you leave
-const townAct = a => { if (a.startsWith('t-rest') && indoors()) return sleepTill(a); if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const p = CITY.act(a, X); if (!p) return resume(); if (p.items) { talking = null; bars(false); $('panel').hidden = true; document.body.classList.toggle('cine', !!cine); return SHOP.show(Object.assign(p, { coins: S.coin, act: (id, n) => townAct(n > 1 ? id + '-' + n : id) }, selling(() => townAct('t-shop-' + shopOpen)))); } talking = null; showPanel(p[0], p[1]); };
+const townAct = a => { if (a.startsWith('t-rest') && indoors()) return sleepTill(a); if (a.startsWith('t-shop-')) shopOpen = a.slice(7); const wasGearQuest = a.startsWith('t-a-') && CITY.tutorialStep(S) === 'gear';
+  const p = CITY.act(a, X);
+  if (wasGearQuest && S.gear.q.gearUpgrade) {
+    SHOP.hide();
+    return marketLesson();
+  }
+  if (!p) return resume(); if (p.items) { talking = null; bars(false); $('panel').hidden = true; document.body.classList.toggle('cine', !!cine); return SHOP.show(Object.assign(p, { coins: S.coin, act: (id, n) => townAct(n > 1 ? id + '-' + n : id) }, selling(() => townAct('t-shop-' + shopOpen)))); } talking = null; showPanel(p[0], p[1]); };
 const enter = (i, town = false) => { clearFieldBatch(); clearHunters(); P.sit = null; if (indoors()) { INDOORS.leave(); if (townWorld) townWorld.visible = true; }
   S.isle = i; VX.hush(); VX.quiet(); S.town = town && joined(); cave = false; setFloor(i);
   if (FX) { FX.clear(); FX.revive(hero); } if (BOAR) BOAR.clear(); clearHaz(); foes.forEach(e => drop(e.g)); foes = []; boss = target = null; locked = false; if (buildIsle()) makeMotes(); raiseStones(); thin(); WATCH.reset();
@@ -2353,12 +2403,50 @@ const interact = () => {
 // tutorial.js: the welcome window on your first new game, and the fighting card at your first attack. Both freeze the game. Someone who is already level 3 is past the second one
 const TUTOR = window.TUTOR, teach = (k, again, town) => { if (!TUTOR || (!again && TUTOR.seen(k, town))) return false; if (state === 'play') render(0); state = 'pause'; guardOn(false); unlock(); for (const q in keys) keys[q] = false; $('panel').hidden = true; TUTOR.show(k, town); return true; };
 // the first visit to a town opens a window about it. A new town needs NAME, SUB and CARD like CITY has, and a line in townNow
+const offerFirstQuest = () => {
+  if (!inTown() || indoors() || S.tutorials.firstOffer || S.gear?.q?.inventory || CITY.tutorialStep(S) !== 'inventory') return false;
+  const body = CITY.questPanel({id:'linnet'}, S, true, true);
+  S.tutorials.firstOffer = true;
+  store();
+  state = 'pause';
+  unlock();
+  guardOn(false);
+  showPanel('Linnet · First quest', body);
+  return true;
+};
 const townNow = () => inTown() ? CITY : null, greet = () => { const t = townNow(); return !!t && !!t.CARD && !indoors() && teach('town', false, t); }; let townT = 0;
-if (TUTOR) TUTOR.init({ progress: () => S.tutorials, save: store, town: greet, close: grab => resume(grab), sound: k => { if (k === 'tick') tone(1900, .05, 'sine', .035); else if (k === 'done') sfx.level(); else { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); } } });
+if (TUTOR) TUTOR.init({ progress: () => S.tutorials, save: store, town: greet, close: grab => { if (!offerFirstQuest()) resume(grab); }, sound: k => { if (k === 'tick') tone(1900, .05, 'sine', .035); else if (k === 'done') sfx.level(); else { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); } } });
 const begin = fresh => { TITLE.end(); firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); if (!fresh || !teach('hello', !online())) lock(); };
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
-  if (PALS && (a === 'mates' || a.startsWith('m-'))) return void PALS.act(a); if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a.slice(4)); if (a === 's-bye') return parting(); if (a.startsWith('s-')) return soulAct(a); if (a === 'shop') return shop(); if (a.startsWith('t-')) return townAct(a); if (a === 'town') return travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); });
+  if (a === 'open-journal') { resume(false); return openMenu('quests'); }
+  if (a === 'quest-talk') return showTownDialogue();
+  if (a === 'quest-list' || a === 'quest-detail') return showTownQuest(a === 'quest-detail');
+  if (PALS && (a === 'mates' || a.startsWith('m-'))) return void PALS.act(a); if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a.slice(4)); if (a === 's-bye') return parting(); if (a.startsWith('s-')) {
+    const question = ev.target.textContent;
+    soulAct(a);
+    const line = $('pB').querySelector('.spokenChoice');
+    if (line) line.textContent = question;
+    return;
+  } if (a === 'shop') return shop(); if (a.startsWith('t-')) {
+    if (a === 't-q-inventory') {
+      CITY.act(a, X);
+      resume(false);
+      return openMenu('practice');
+    }
+    townAct(a);
+    if (a === 't-q-inn') {
+      if (CITY.night > .5 && !restedLeft() && !INDOORS.open) CITY.act('t-room', X);
+      banner('A night at the Griffin', CITY.goal(S)[0], 4);
+    }
+    if (a === 't-q-boarpay' && CITY.tutorialStep(S) === 'gear') banner('New quest · Gear up', 'Visit Perrin east of the clock tower', 4);
+    if (a === 't-q-loafdone') say('Next, meet Captain Aldric at the south gate.', 5);
+    if (a === 't-q-boar' || a === 't-q-loaf') {
+      const goal = a === 't-q-boar' ? 'Cross the south bridge into Fernreach' : 'Find Old Pell west of the clock tower';
+      banner('Quest accepted', goal + ' · ' + KL('KeyL') + ' Quests', 3.5);
+    }
+    return;
+  } if (a === 'town') return travel(CITY.NAME, () => { enter(0, true); resume(); arrive(); });
   if (a === 'duel') return startDuel(nearNpc); if (a === 'join') { join(nearNpc); return resume(); } if (a.startsWith('bye-')) { leave(a.slice(4)); return shop(); }
   if (a === 'skills') { resume(false); return skillTree(); }
   if (a === 'resume') resume(); if (a === 'revive') { enter(S.isle, S.town); if (inTown() && window.FPV) FPV.sheathe(true, true); resume(); }
@@ -2381,7 +2469,7 @@ const bindInput = () => {
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP') && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return; if (k !== 'Escape' && k !== 'KeyP') regrab();
     if (HOTBAR.slot(k) >= 0) return useSlot(HOTBAR.slot(k));
-    const f = { Space: jump, KeyG: dodge, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyZ: sitOrStand, KeyJ: () => atkDown('key'), KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
+    const f = { Space: jump, KeyG: dodge, KeyE: interact, Tab: lockOn, KeyM: openMap, KeyN: mute, KeyV: () => setFP(!FPV.on), KeyX: sword, KeyZ: sitOrStand, KeyJ: () => atkDown('key'), KeyK: () => skillTree(), KeyC: () => openMenu('char'), KeyL: () => openMenu('quests'), KeyI: () => openMenu('bag'), Escape: pause, KeyP: pause }[k]; f && f();
   });
   addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Escape') regrab(); if (e.code === 'KeyF') block(false); if (e.code === 'KeyJ') atkUp('key'); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; P.padRun = 0; P.hold = null; block(false); });
@@ -2463,7 +2551,7 @@ const start = async d => {
     makeFolk: o => { sculpt.light = true; try { return makeFolk(o); } finally { sculpt.light = false; } }, spark: (x, y, z) => airy() ? AIR.strike(x, y, z, P.y) : burst(x, y, z, 26, 0xffc060, 3.2, .025, 1.6),
     sound: (k, v) => { if (k === 'clink') { tone(1750, .16, 'sine', .035 * v, 1700); noise(.05, 900, .10 * v); } else if (k === 'clang') { tone(1250, .5, 'triangle', .10 * v, 1190); tone(2630, .7, 'sine', .05 * v, 2600); noise(.05, 3400, .16 * v); } else { noise(.16, 420, .22 * v); tone(190, .2, 'triangle', .07 * v, 130, .05); if (id0() && v < .4) tone(2100, .5, 'sine', .03, 2080, .1); } } });
   await LOAD.step(0.1);
-  if (window.SOULS) SOULS.init({ get S() { return S; }, save: () => store(), voice: c => folkVoice(c), sheathe: () => { if (window.FPV) FPV.sheathe(true); }, shout: (v, t, c) => VX.aside && VX.aside(v, t, { ch: c, v: .8 }),
+  if (window.SOULS) SOULS.init({ label: KL, get S() { return S; }, save: () => store(), voice: c => folkVoice(c), sheathe: () => { if (window.FPV) FPV.sheathe(true); }, shout: (v, t, c) => VX.aside && VX.aside(v, t, { ch: c, v: .8 }),
     look: () => ({ hp: P.hp / maxHp(), open: S.open, tier: CITY ? CITY.gearOf(S).ai : 0, night: !!(CITY && inTown() && CITY.night > .5) }) });
   if (window.MARKERS) MARKERS.init({ T, scene });
   WATCH.init({ struck, shake: addPoise, mates: () => online() ? PALS.list : [], me: () => PALS.id, note: (t, s) => hud.warn(t, s), P, CITY, root: $('hud'), get S() { return S; }, state: () => state, time: () => time, inTown: () => CITY && inTown(), near: () => outside() && Math.hypot(P.x, P.z) < 235, sheathed: () => !window.FPV || FPV.away, yaw: () => yaw, height, bar, collide, hazard, clear: e => clearHaz(e), swing: (k, p) => swingAct(k, p, 1), flash: (c, dt) => flashTick(c, dt), sfx, banner: (...a) => banner(...a),

@@ -59,3 +59,11 @@
 #cmenu.v-bag #cmR .foot button{font-size:15px;padding:4px 10px;min-height:38px}
 #cmenu.v-bag #cmR .foot button[data-a^="sell-"]{color:#81460d;background:#fff1d7;border:1px solid #e3b26b}
 #cmenu.v-bag #cmR .foot button[data-a^="confirm-"]{background:#a04b13;color:white}
+
+#cmenu .jobRow{display:block;width:100%;padding:12px 10px;text-align:left;background:#fff;color:#3f464d;margin:5px 0;border-left:3px solid #cdd1d5}
+#cmenu .jobRow:hover,#cmenu .jobRow[aria-pressed=true]{background:#fff1d6;border-color:#ef9b1d}
+#cmenu .questHint{outline:3px solid #ffb515;outline-offset:1px;overflow:visible;z-index:3}
+#cmenu .questHint .potionDemo{position:absolute;inset:15%;width:70%;height:70%;opacity:0;pointer-events:none;z-index:5;filter:drop-shadow(0 0 5px #ffc941)}
+#cmenu:has(.questHint) .grid{overflow:visible}
+@media(max-height:610px) and (orientation:landscape){#cmenu nav,#cmT,#cmG{gap:4px}#cmenu nav i{width:clamp(26px,6vh,40px);height:clamp(26px,6vh,40px)}#cmenu nav{overflow-y:auto}}
+@media(max-width:760px) and (orientation:portrait){#cmenu nav{overflow-x:auto}#cmenu nav button{flex-shrink:0}}

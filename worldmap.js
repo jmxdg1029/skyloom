@@ -29,14 +29,32 @@ const GLYPH = {
   help: svg('M-1.800-8H1.800V-4.400H-1.800ZM-3-2H1.800V5H3.500V8H-3.500V5H-1.800V1H-3Z'),
 };
 const TONE = { shop: ['#123a63', '#ffd45a'], place: ['#123a63', '#e8f5ff'], gate: ['#0e5136', '#b5ffd0'], boss: ['#5e1018', '#ffd9d6'], duel: ['#6b3a12', '#ffe2c2'], way: ['#4a2a86', '#e6d2ff'] };
-const badge = (c, x, y, r, q) => { // quests: gold ! = someone has work, gold ? = collect your reward, cyan dot = go here
-  c.save(); c.translate(x, y); const s = r * 1.25; c.beginPath(); c.moveTo(0, -s); c.lineTo(s, 0); c.lineTo(0, s); c.lineTo(-s, 0); c.closePath(); c.lineJoin = 'round'; c.lineWidth = r * .5; c.strokeStyle = '#1b1405'; c.stroke(); c.fillStyle = q === 'active' ? '#5fe3ff' : '#ffcf33'; c.fill();
-  c.fillStyle = '#1b1405'; if (q === 'active') { c.beginPath(); c.arc(0, 0, r * .36, 0, TAU); c.fill(); } else { c.font = `700 ${r * 1.7}px "Barlow Semi Condensed",Bahnschrift,Arial,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(q === 'ready' ? '?' : '!', 0, r * .1); } c.restore();
+const badge = (c, x, y, r, q) => {
+  const active = q === 'active';
+  const radius = r * 1.16;
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  c.arc(0, 0, radius, 0, TAU);
+  c.fillStyle = '#192636';
+  c.fill();
+  c.lineWidth = Math.max(1, r * .12);
+  c.strokeStyle = active ? '#65eaff' : '#ffde32';
+  c.stroke();
+  if (active) {
+    c.rotate(Math.PI / 4);
+    c.fillStyle = '#65eaff';
+    c.fillRect(-r * .48, -r * .48, r * .96, r * .96);
+  } else {
+    const image = MARKERS.questImage(q === 'ready' ? '?' : '!');
+    c.drawImage(image, -radius, -radius, radius * 2, radius * 2);
+  }
+  c.restore();
 };
 const icon = (c, m, x, y, r, sel) => { // m.icon picks the glyph; a person who only has a quest is just the quest sign
   if (!m.icon) return badge(c, x, y, r * .95, m.quest);
   const [bg, fg] = TONE[m.tone] || TONE.place; c.save(); c.translate(x, y); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fillStyle = bg; c.fill(); c.lineWidth = r * (sel ? .26 : .15); c.strokeStyle = sel ? '#fff' : fg; c.stroke(); c.scale(r * .066, r * .066); c.fillStyle = fg; c.fill(GLYPH[m.icon], 'evenodd'); c.restore();
-  if (m.quest) badge(c, x + r * .78, y - r * .78, r * .56, m.quest);
+  if (m.quest) badge(c, x + r * .78, y - r * .78, r * .78, m.quest);
 };
 // moves crowded icons apart a little so each one can be read
 const spread = (l, gap) => { for (let n = 0; n < 12; n++) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j]; let x = b.px - a.px, y = b.py - a.py, d = Math.hypot(x, y); if (d >= gap) continue; if (d < .01) { x = 1; y = 0; d = 1; } const k = (gap - d) / 2 / d; a.px -= x * k; a.py -= y * k; b.px += x * k; b.py += y * k; } return l; };
@@ -47,7 +65,8 @@ const isle = () => {
   const at = K.cave ? K.ARENA : K.MOUTH, lord = { id: 'boss', icon: open ? 'gate' : 'boss', tone: open ? 'gate' : 'boss', x: at.x, z: at.z, group: 'Quests' }, where = K.cave ? '' : ' In the hidden cave';
   if (open) Object.assign(lord, { name: S.isle < 3 ? 'Thread to ' + K.ISLES[S.isle + 1].name : 'The last thread home', sub: 'The way onward is open.' + where, quest: 'active' }); else Object.assign(lord, { name: I.boss.name, sub: `Level ${I.boss.lvl} guardian. ` + (shut ? when : 'Its chamber is open') + '.' + where, quest: 'active' });
   if (!K.found()) { delete lord.x; Object.assign(lord, { id: 'find', name: `Find the cave of ${I.boss.name}`, sub: K.CAVES.clue + (shut ? '. ' + when : '') }); } // not on the map until you have found it
-  l.push(lord); jobs.forEach(j => { if (j.state === 'ready') { tam.quest = 'ready'; tam.sub = `${j.name} done. Tam can take you back to ${j.who}`; if (K.joined()) { delete tam.quest; tam.sub = 'Rest, tonics and travel'; } } else if (S.isle === 0 && j.id === 'boar' && !K.joined()) l.push({ id: 'job', quest: 'active', group: 'Quests', name: j.name, sub: j.text + '. They are the red dots' }); });
+  if (K.cave || !K.joined() || ['lord','done'].includes(K.CITY.tutorialStep(S))) l.push(lord);
+  jobs.forEach(j => { if (j.state === 'ready') { tam.quest = 'active'; tam.sub = `${j.name} done. Tam can take you back to ${j.who}`; if (K.joined()) { delete tam.quest; tam.sub = 'Rest, tonics and travel'; } } else if (S.isle === 0 && j.id === 'boar' && !K.joined()) l.push({ id: 'job', quest: 'active', group: 'Quests', name: j.name, sub: j.text + '. They are the red dots' }); });
   K.npcs.forEach((n, i) => l.push({ id: 'npc' + i, icon: 'duel', tone: 'duel', group: 'Fighters', name: n.name, sub: 'Win a duel and they can join you', x: n.x, z: n.z })); return l;
 };
 const exit = () => ({ id: 'exit', icon: 'gate', tone: 'gate', group: 'Exits', name: 'Way out', sub: 'Back to ' + K.ISLES[K.S.isle].name, x: 0, z: K.CAVES.CAVE_Z + 4 });
@@ -90,8 +109,8 @@ const ground = (c, P) => {
 };
 const corner = (c, P) => {
   const town = K.inTown(), s = 1.8, ox = P.x, oz = P.z, small = $('map').clientWidth < 120, r = small ? 21 : 17, rim = 128 - r, l = [];
-  marks().forEach(m => { if (m.x === undefined || m.group === 'Places') return; let x = (m.x - ox) * s, y = (m.z - oz) * s; const d = Math.hypot(x, y), far = d > rim; if (far) { if (!m.quest || (K.joined() && !K.cave && town !== (Math.hypot(m.x, m.z) < 172))) return; x *= rim / d; y *= rim / d; } l.push({ m: far && m.icon && m.tone !== 'gate' ? { quest: m.quest } : m, px: 132 + x, py: 132 + y }); });
-  spread(l, r * 1.9).forEach(q => { const x = q.px - 132, y = q.py - 132, d = Math.hypot(x, y); if (d > rim) { q.px = 132 + x * rim / d; q.py = 132 + y * rim / d; } icon(c, q.m, q.px, q.py, q.m.tone === 'duel' ? r * .8 : r); });
+  marks().forEach(m => { if (m.x === undefined || (m.group === 'Places' && !m.quest)) return; let x = (m.x - ox) * s, y = (m.z - oz) * s; const d = Math.hypot(x, y), far = d > rim; if (far) { if (!m.quest || (m.quest !== 'ready' && K.joined() && !K.cave && town !== (Math.hypot(m.x, m.z) < 172))) return; x *= rim / d; y *= rim / d; } l.push({ m: far && m.icon && m.tone !== 'gate' ? { quest: m.quest } : m, px: 132 + x, py: 132 + y }); });
+  spread(l, r * 1.9).sort((a,b) => Number(!!a.m.quest) - Number(!!b.m.quest)).forEach(q => { const x = q.px - 132, y = q.py - 132, d = Math.hypot(x, y); if (d > rim) { q.px = 132 + x * rim / d; q.py = 132 + y * rim / d; } icon(c, q.m, q.px, q.py, q.m.tone === 'duel' ? r * .8 : r); });
 };
 
 /* ---------- Full map ---------- */
@@ -202,6 +221,7 @@ const draw = () => {
   K.foes.forEach(e => { if (!e.boss && e.hp > 0 && !!e.den === K.cave && discovered(e)) dot(e, 4.5, '#ff4a3d'); }); K.standing().filter(discovered).forEach(a => dot(a, 5, '#8cf04a'));
   hits = spread(list.filter(m => m.x !== undefined).map(m => ({ m, px: X(m.x), py: Y(m.z) })), r * 2.1);
   hits.forEach(q => { const x = X(q.m.x), y = Y(q.m.z); if (Math.hypot(q.px - x, q.py - y) > r * .7) { c.beginPath(); c.moveTo(q.px, q.py); c.lineTo(x, y); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke(); c.beginPath(); c.arc(x, y, 2.5, 0, TAU); c.fillStyle = '#fff'; c.fill(); } });
+  hits.sort((a,b) => Number(!!a.m.quest) - Number(!!b.m.quest));
   hits.forEach(q => { if (q.m !== sel) icon(c, q.m, q.px, q.py, r); });
   // names, where there is room for them
   const used = hits.map(q => [q.px - r, q.py - r, q.px + r, q.py + r]); c.font = '600 14px "Barlow Semi Condensed",Bahnschrift,"Arial Narrow",Arial,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';

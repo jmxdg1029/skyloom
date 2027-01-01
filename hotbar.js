@@ -13,7 +13,9 @@ window.HOTBAR = (() => {
     let b = Array.isArray(bar) ? bar : [null, null, null, null, null]; if (b.length === 5) b = [b[0], b[1], b[2], b[3], null, 'tonic', b[4]];
     return KEYS.map((k, n) => known(b[n], skills) && b.indexOf(b[n]) === n ? b[n] : null); };
   const put = (e, n) => { // it sits in one slot only. If it came from another slot, the two trade places
-    const b = K.S.bar; if (!known(e, K.S.skills) || !(n in KEYS) || b[n] === e) return false; const was = at(e); if (was >= 0) b[was] = b[n]; b[n] = e; return true;
+    const b = K.S.bar; if (!known(e, K.S.skills) || !(n in KEYS) || b[n] === e) return false; const was = at(e); if (was >= 0) b[was] = b[n]; b[n] = e;
+    if (isSup(e) && SUPPLIES.get(e).kind === 'potion') K.S.tutorials.potionSlot = true;
+    return true;
   };
   const off = n => { if (K.S.bar[n] === null) return false; K.S.bar[n] = null; return true; };
   const icon = i => `<svg class="ski" viewBox="0 0 24 24" aria-hidden="true">${K.ICONS[i]}</svg>`;

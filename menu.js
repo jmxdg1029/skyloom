@@ -3,13 +3,13 @@
    game.js passes in what it knows through init(). The person on show stands on a small stage that is drawn on the
    game's own canvas behind the panels, so nothing here needs a second 3D view. */
 window.SKYMENU = (() => {
-const $ = id => document.getElementById(id), TABS = [['char', 'Character'], ['bag', 'Bag'], ['allies', 'Companions'], ['skills', 'Skills']], KINDS = [['all', 'All'], ['w', 'Weapons'], ['a', 'Armor'], ['s', 'Supplies']], SLOTS = 20;
+const $ = id => document.getElementById(id), TABS = [['char', 'Character'], ['bag', 'Bag'], ['quests', 'Quests'], ['allies', 'Companions'], ['skills', 'Skills']], KINDS = [['all', 'All'], ['w', 'Weapons'], ['a', 'Armor'], ['s', 'Supplies']], SLOTS = 20;
 let K = null, open = false, tab = 'char', kind = 'all', pick = '', ally = '', turn = 0, act = null, sure = '', stage = null, cam, light, floor, shade, glow, dark, shown = null, copies = {}, now = 0;
 const pct = v => Math.round(v * 100) + '%', num = v => Math.ceil(v).toLocaleString('en-US'), one = v => (+v.toFixed(1)).toString();
 
 /* ---------- Pictures (gear-art.js) and the round buttons' signs ---------- */
 const ART = window.GEAR_ART || {}, img = k => ART[k] ? `<img class="pic" alt="" src="${ART[k]}">` : '<span class="pic"></span>';
-const SIGN = { char: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2.500a8 6.500 0 0 1 16 0V21Z"/>', bag: '<path d="M8 8V6.500a4 4 0 0 1 8 0V8h3.500L21 21H3L4.500 8Zm2 0h4V6.500a2 2 0 0 0-4 0Z"/>', allies: '<circle cx="8.500" cy="8" r="3.600"/><circle cx="16.800" cy="9" r="2.900"/><path d="M1.500 20v-1.500a7 5.600 0 0 1 14 0V20ZM17 20v-1.500a8.400 8.400 0 0 0-1.700-5 5.600 5 0 0 1 7.200 4.700V20Z"/>',
+const SIGN = { quests: '<path fill-rule="evenodd" d="M4 3h5V1h6v2h5v20H4zm2 2v16h12V5h-3v2H9V5zm2 5h8v2H8zm0 5h8v2H8z"/>', char: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2.500a8 6.500 0 0 1 16 0V21Z"/>', bag: '<path d="M8 8V6.500a4 4 0 0 1 8 0V8h3.500L21 21H3L4.500 8Zm2 0h4V6.500a2 2 0 0 0-4 0Z"/>', allies: '<circle cx="8.500" cy="8" r="3.600"/><circle cx="16.800" cy="9" r="2.900"/><path d="M1.500 20v-1.500a7 5.600 0 0 1 14 0V20ZM17 20v-1.500a8.400 8.400 0 0 0-1.700-5 5.600 5 0 0 1 7.200 4.700V20Z"/>',
   skills: '<path d="M20.500 2.500 10 12l2 2 9.500-10.500ZM8.500 11 6.500 13l2 2-5.500 5.500 1 1L9.500 16l2 2 2-2Z"/>', map: '<path fill-rule="evenodd" d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.300a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400Z"/>' };
 const sign = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGN[k]}</svg>`;
 
@@ -42,6 +42,69 @@ const charView = () => { const S = K.S, g = K.gear(), v = K.stats(), w = K.WEAPO
     + `<h3 class="sec">Journey</h3><dl>${line('Enemies defeated', num(S.kills.reduce((x, y) => x + y, 0)))}${line('Guardians defeated', `${Math.min(4, S.open)} of 4`)}${line('Companions won over', `${S.beat.length} of ${Math.max(4, S.beat.length)}`)}${line('Waystones unlocked', `${S.way.length} of 9`)}</dl>`);
   return [L, R]; };
 
+let questPick = '', guiding = false;
+const potionOwned = () => SUPPLIES.LIST.find(o => o.kind === 'potion' && SUPPLIES.count(K.S, o.id));
+const questView = () => {
+  const done = K.S.tutorials.potionSlot;
+  const jobs = CITY.jobs(K.S);
+  const q = K.gear().q;
+  const tasks = [{ id: 'inventory', name: 'Pack a potion', who: 'Inventory tutorial',
+    state: q.inventory ? 'active' : 'available',
+    text: done ? 'You assigned a potion to your hotbar.' : potionOwned()
+      ? 'Drag a potion from your Bag to the hotbar. Use the slot key when you need to heal.'
+      : 'Buy a potion from Mirelle in the east market, then return here.' }, ...jobs];
+  const step = CITY.tutorialStep(K.S);
+  if (step !== 'inventory') tasks.shift();
+  if (step === 'gear') tasks.push({id:'gear', name:'Gear up', who:'Perrin · Light armour',
+    state:'active', text:'Visit Perrin east of the clock tower. Buy the Padded Coat for 35 gold, or equip armour you already own at the shop. Getting equipped completes the quest.'});
+  if (step === 'inn') tasks.push({id:'inn', name:'A night at the Griffin', who:'Osric · Sleeping Griffin', state:q.inn ? 'active' : 'available',
+    text:CITY.goal(K.S)[0] + '. The inn is west of the plaza. Sleep in Room 2 at night for 15 minutes of +5% XP and +5% attack.'});
+  if (!tasks.length && step === 'loaf') tasks.push({id:'loaf',name:'A loaf for Old Pell',who:'Nan Tully',state:'available',text:'Talk to Nan inside the bakery east of the clock tower.'});
+  if (!tasks.length && step === 'boar') tasks.push({id:'boar',name:'Boar bounty',who:'Captain Aldric',state:'available',text:'Meet Captain Aldric beside the south gate.'});
+  if (!tasks.length) return [pane('Quest list','<p>All tutorial quests completed.</p>'),pane('Free exploration','<p>Open the map to explore the next floor.</p>')];
+  const selected = tasks.find(t => t.id === questPick) || tasks[0];
+  const labels = { available:'Next quest', active: 'In progress', ready: 'Ready to turn in', complete: 'Completed' };
+  const list = ['available','ready','active','complete'].map(state => {
+    const group = tasks.filter(t => t.state === state);
+    if (!group.length) return '';
+    return `<h3 class="sec">${labels[state]}</h3>` + group.map(t =>
+      `<button class="jobRow" data-a="job-${t.id}" aria-pressed="${t === selected}">${t.name}</button>`).join('');
+  }).join('');
+  const guide = selected.id === 'inventory' && !done && potionOwned();
+  const detail = `<h3 class="sec">${selected.who}</h3><p>${selected.text}</p>` +
+    (selected.state === 'ready' ? `<p>Talk to ${selected.who}.</p>` : '') +
+    (guide ? '<div class="row">' + btn('practice',q.inventory ? 'Show me how' : 'Accept quest',true) + '</div>' : '');
+  return [pane('Quest list',list), pane(selected.name,detail)];
+};
+const guidePotion = () => {
+  if (!guiding || tab !== 'bag') return;
+  const bar = $('cmL').querySelector('.skB');
+  if (K.S.tutorials.potionSlot) {
+    bar.nextElementSibling.textContent = 'Quest complete! Next, visit Nan at the bakery.';
+    bar.nextElementSibling.setAttribute('role','status');
+    guiding = false;
+    return;
+  }
+  const potion = potionOwned();
+  if (!potion) return;
+  const source = $('cmL').querySelector('[data-a="item-' + potion.id + '"]');
+  if (!source) return;
+  const target = bar.querySelector('.none') || bar.querySelector('button');
+  source.classList.add('questHint');
+  target.classList.add('questHint');
+  bar.nextElementSibling.textContent = 'Drag the highlighted potion here, or select it and tap a slot.' +
+    (target.classList.contains('none') ? '' : ' This replaces the current shortcut.');
+  const ghost = source.querySelector('img')?.cloneNode();
+  if (!ghost) return;
+  ghost.className = 'potionDemo';
+  ghost.alt = '';
+  source.append(ghost);
+  const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
+  const move = 'translate(' + (to.left + to.width/2 - from.left - from.width/2) + 'px,' +
+    (to.top + to.height/2 - from.top - from.height/2) + 'px)';
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    ghost.animate([{opacity:0},{opacity:.9,offset:.2,transform:'translate(0,0)'},{opacity:.9,offset:.78,transform:move},{opacity:0,transform:move}],{duration:2200,iterations:Infinity});
+};
 const bagView = () => { const all = items(), l = all.filter(i => kind === 'all' || i.kind === kind), S = K.S; let it = l.find(i => i.id === pick) || l[0]; pick = it ? it.id : '';
   const L = pane('Items', `<div class="chips" role="group" aria-label="Show">${KINDS.map(([k, t]) => `<button data-a="kind-${k}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><div class="grid">${l.map(i => `<button class="slot${i.on ? ' on' : ''}${i.gear ? ' rare' : ''}${i.sup ? ' sup' : ''}"${i.gear ? ` style="--r:${rar(i.id)}"` : ''} data-a="item-${i.id}" aria-pressed="${i === it}" aria-label="${i.name}${i.gear ? ', ' + DROPS.RARITY[DROPS.rarity(i.id)].name : ''}${i.n ? ', ' + i.n : ''}${i.on ? ', equipped' : ''}" title="${i.name}">${i.pic}${i.n ? `<b>${i.n}</b>` : ''}${i.on ? '<em>E</em>' : ''}</button>`).join('')}${'<span class="slot"></span>'.repeat(Math.max(0, SLOTS - l.length))}</div>`, coins(), HOTBAR.strip(it && it.sup ? it.id : null, all.some(i => i.sup) ? 'Drag a potion or food onto a slot. Drag it off to take it away.' : 'Buy potions and food in the city, then drag them here.'));
   if (!it) return [L, pane('Items', `<p class="dim">Nothing here yet. The shops east of the clock tower sell weapons, armor and potions.</p>`)];
@@ -76,10 +139,10 @@ const allyView = () => { const S = K.S, order = { in: 0, won: 1, free: 2, hid: 3
     + `<h3 class="sec">Stats${s === 'in' ? '' : ' in your party'}</h3><dl>${line('Attack', Math.round(v.atk * (heavy ? .55 : .38)), 'Grows with your level, sword, honing and Attack skill')}${line('Attack pace', heavy ? 'Every 2.2 seconds' : 'Every 1.7 seconds')}${line('Maximum health', num(v.maxHp), 'Always the same as yours')}${line('Gets back up', 'After 14 seconds', 'With 70% health')}</dl>`
     + `<h3 class="sec">Home</h3><p>${isle}</p><p class="dim">${where}</p>`, '', s !== 'in' ? '' : sure === d.id ? `<button data-a="keep"><i>←</i>Keep</button><button class="no" data-a="bye-${d.id}"><i>✕</i>Yes, disband</button>` : `<button class="no" data-a="part-${d.id}"><i>✕</i>Disband</button>`)]; };
 
-const draw = () => { if (!open) return; const f = document.activeElement, a = f && f.dataset && $('cmenu').contains(f) ? f.dataset.a || f.dataset.t : '', [L, R] = { char: charView, bag: bagView, allies: allyView, skills: () => HOTBAR.view({ pane, line, btn }) }[tab](), top = $('cmR').scrollTop, topL = $('cmL').scrollTop, side = ($('cmL').querySelector('.folk') || {}).scrollLeft;
+const draw = () => { if (!open) return; const f = document.activeElement, a = f && f.dataset && $('cmenu').contains(f) ? f.dataset.a || f.dataset.t : '', [L, R] = { char: charView, bag: bagView, quests: questView, allies: allyView, skills: () => HOTBAR.view({ pane, line, btn }) }[tab](), top = $('cmR').scrollTop, topL = $('cmL').scrollTop, side = ($('cmL').querySelector('.folk') || {}).scrollLeft;
   $('cmenu').className = 'v-' + tab; $('cmL').innerHTML = L; $('cmR').innerHTML = R; $('cmL').scrollTop = topL; if (side) $('cmL').querySelector('.folk').scrollLeft = side; $('cmR').scrollTop = draw.key === tab + ally ? top : 0; draw.key = tab + ally;
   document.querySelectorAll('#cmT button').forEach(b => { const on = b.dataset.t === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-  wire(); if (a) { const b = $('cmenu').querySelector(`[data-a="${a}"]:not(:disabled),[data-t="${a}"]`) || $('cmenu').querySelector('#cmT [aria-selected=true]'); b && b.focus({ preventScroll: true }); } };
+  wire(); guidePotion(); if (a) { const b = $('cmenu').querySelector(`[data-a="${a}"]:not(:disabled),[data-t="${a}"]`) || $('cmenu').querySelector('#cmT [aria-selected=true]'); b && b.focus({ preventScroll: true }); } };
 
 /* ---------- The stage ---------- */
 const makeStage = () => { const T = K.T; stage = new T.Scene(); stage.fog = new T.Fog(0xffffff, 90, 100); cam = new T.PerspectiveCamera(30, 1, .1, 60);
@@ -107,10 +170,22 @@ const frame = dt => { if (!open) return; now += dt; const id = tab === 'allies' 
   floor.position.set(p.x, p.y + .004, p.z); shade.position.set(p.x, p.y + .008, p.z); glow.position.set(p.x - sx * 3, y + .1, p.z - cz * 3); glow.rotation.y = yaw; light.target.position.copy(p); light.position.set(p.x + sx * 5 - cz * 2.6, p.y + 5.5, p.z + cz * 5 + sx * 2.6); wire(); };
 
 /* ---------- Opening, closing and input ---------- */
-const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; if (t === 'skills') HOTBAR.fresh(); open = true; tab = t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); if (window.TUTOR) TUTOR.page(tab); };
-const hide = () => { if (!open) return; HOTBAR.stop(); home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
-const go = t => { if (t === tab) return; HOTBAR.stop(); tab = t; sure = ''; if (t === 'skills') HOTBAR.fresh(); if (t === 'bag') { kind = 'all'; pick = ''; } draw(); if (window.TUTOR) TUTOR.page(tab); };
+const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; if (t === 'skills') HOTBAR.fresh(); open = true; tab = t === 'practice' ? 'quests' : t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); if (t === 'practice') press('practice'); else draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); if (window.TUTOR && t !== 'practice') TUTOR.page(tab); };
+const hide = () => { guiding = false; if (!open) return; HOTBAR.stop(); home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
+const go = t => { if (t === tab) return; guiding = false; HOTBAR.stop(); tab = t; sure = ''; if (t === 'skills') HOTBAR.fresh(); if (t === 'bag') { kind = 'all'; pick = ''; } draw(); if (window.TUTOR) TUTOR.page(tab); };
 const press = a => { const [k, v] = a.split('-'); const previous = sure;
+  if (k === 'job') { questPick = v; return draw(); }
+  if (k === 'practice') {
+    const potion = potionOwned();
+    if (!potion) return draw();
+    K.gear().q.inventory = true;
+    guiding = true;
+    tab = 'bag';
+    kind = 's';
+    pick = potion.id;
+    $('cmL').scrollTop = 0;
+    return draw();
+  }
   sure = k === 'part' ? v : '';
   if (tab === 'bag' && v === pick && (k === 'sell' || k === 'confirm')) {
     if (k === 'sell') sure = 'sell:' + v;
@@ -121,7 +196,7 @@ const press = a => { const [k, v] = a.split('-'); const previous = sure;
   if (k === 'use' && K.use(v)) act = /^w\d/.test(v) ? { key: 's1', t: 0, dur: .47 } : { t: 0, dur: 1.3 };
   draw(); };
 const key = e => { const c = e.code; if (e.repeat && !/^Arrow/.test(c)) return; if (c === 'Escape' || c === 'KeyP') { e.preventDefault(); return K.close(c !== 'Escape'); }
-  const t = { KeyC: 'char', KeyI: 'bag', KeyK: 'skills' }[c]; if (t) return tab === t ? K.close(true) : go(t); if ((tab === 'skills' || tab === 'bag') && HOTBAR.key(c)) return draw(); if (c === 'KeyM') return K.map();
+  const t = { KeyC: 'char', KeyL: 'quests', KeyI: 'bag', KeyK: 'skills' }[c]; if (t) return tab === t ? K.close(true) : go(t); if ((tab === 'skills' || tab === 'bag') && HOTBAR.key(c)) return draw(); if (c === 'KeyM') return K.map();
   const f = document.activeElement; if (/^Arrow/.test(c) && f && f.dataset.t) { const i = TABS.findIndex(q => q[0] === tab), n = TABS[(i + (c === 'ArrowLeft' || c === 'ArrowUp' ? TABS.length - 1 : 1)) % TABS.length][0]; go(n); $('cmT').querySelector(`[data-t=${n}]`).focus(); } };
 const init = k => { K = k; HOTBAR.onChoose(id => { if (tab === 'bag' && SUPPLIES.count(K.S, id)) { sure = ''; if (kind !== 'all') kind = 's'; pick = id; } }); $('cmT').innerHTML = TABS.map(([i, t]) => `<button role="tab" data-t="${i}"><i>${sign(i)}</i>${t}</button>`).join(''); $('cmG').innerHTML = `<button data-g="map"><i>${sign('map')}</i>Map</button>`; $('cmT').onclick = e => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); }; $('cmG').onclick = e => { const b = e.target.closest('[data-g]'); if (b) K[b.dataset.g](); }; $('cmX').onclick = () => K.close(true); $('bagB').onclick = () => K.open('bag');
   $('cmL').onclick = $('cmR').onclick = e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) press(b.dataset.a); };
