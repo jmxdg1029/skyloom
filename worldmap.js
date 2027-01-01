@@ -95,9 +95,72 @@ const paintRadar = (P,s) => {
   landPath(c); c.fillStyle = 'rgba(80,165,190,.34)'; c.fill(); c.strokeStyle = 'rgba(150,215,255,.85)'; c.lineWidth = 1.4; c.stroke(); c.strokeStyle = 'rgba(200,232,250,.42)'; c.lineWidth = 4.4; c.lineCap = 'round'; c.beginPath(); for (let z = K.F.z + K.ROAD[0]; z <= K.F.z + K.ROAD[1]; z += 4) c.lineTo(K.F.x + K.roadX(z), z); c.stroke(); WILDS.drawMap(c);
   c.restore();
 };
+const radarScale = () => K.cave ? 4.6 : 1.8;
+const caveCell = 2, caveSight = 12;
+const surveys = new WeakMap();
+function caveSurvey(){
+  const run=K.CAVES.plan.run;
+  if(!run)return null;
+  if(!surveys.has(run))surveys.set(run,{seen:new Set(),cell:'',dirty:true,map:null});
+  return surveys.get(run);
+}
+const caveCellId = (x,z) => Math.floor(x/caveCell)+','+Math.floor(z/caveCell);
+function surveyCave(){
+  const survey=caveSurvey(), {x,z,y}=K.P;
+  if(!survey || y<-.25)return;
+  const id=caveCellId(x,z);
+  if(id===survey.cell)return;
+  survey.cell=id;
+  const [cx,cz]=id.split(',').map(Number);
+  for(let row=cz-6;row<=cz+6;row++)for(let col=cx-6;col<=cx+6;col++){
+    const key=col+','+row;
+    if(survey.seen.has(key))continue;
+    const dx=(col+.5)*caveCell-x,dz=(row+.5)*caveCell-z,d=Math.hypot(dx,dz);
+    if(d>caveSight)continue;
+    const samples=Math.max(1,Math.ceil(d));
+    let visible=true;
+    for(let sample=1;sample<=samples;sample++){
+      const fraction=sample/samples;
+      if(K.CAVES.probe(x+dx*fraction,z+dz*fraction)[0]<=0){
+        visible=false;
+        break;
+      }
+    }
+    if(visible){survey.seen.add(key);survey.dirty=true;}
+  }
+}
+function cavePicture(){
+  const survey=caveSurvey(), base=K.CAVES.picture();
+  if(!survey)return base;
+  if(!survey.dirty && survey.map)return survey.map;
+  const map=survey.map ||= document.createElement('canvas');
+  map.width=map.height=base.width;
+  const c=map.getContext('2d'),n=map.width;
+  c.drawImage(cloudTexture(),0,0,n,n);
+  c.fillStyle='rgba(20,33,53,.64)';
+  c.fillRect(0,0,n,n);
+  const span=K.CAVES.SPAN, left=-span/2, top=K.CAVES.CAVE_Z-58-span/2;
+  const pixels=n/span;
+  c.save();
+  c.beginPath();
+  for(const id of survey.seen){
+    const [col,row]=id.split(',').map(Number);
+    const x=Math.round((col*caveCell-left)*pixels);
+    const z=Math.round((row*caveCell-top)*pixels);
+    c.rect(x,z,Math.round(((col+1)*caveCell-left)*pixels)-x,Math.round(((row+1)*caveCell-top)*pixels)-z);
+  }
+  c.clip();
+  c.clearRect(0,0,n,n);
+  c.fillStyle='#101b2b';
+  c.fillRect(0,0,n,n);
+  c.drawImage(base,0,0);
+  c.restore();
+  survey.dirty=false;
+  return map;
+}
 const ground = (c, P) => {
-  const s = 1.8, dot = (q, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(132 + (q.x - P.x) * s, 132 + (q.z - P.z) * s, r, 0, TAU); c.fill(); }; c.save(); c.translate(132, 132); c.scale(s, s); c.translate(-P.x, -P.z);
-  if (K.cave) { const n = K.CAVES.SPAN; c.drawImage(K.CAVES.picture(), -n / 2, K.CAVES.CAVE_Z - 58 - n / 2, n, n); }
+  const s = radarScale(), dot = (q, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(132 + (q.x - P.x) * s, 132 + (q.z - P.z) * s, r, 0, TAU); c.fill(); }; c.save(); c.translate(132, 132); c.scale(s, s); c.translate(-P.x, -P.z);
+  if (K.cave) { const n = K.CAVES.SPAN; c.drawImage(cavePicture(), -n / 2, K.CAVES.CAVE_Z - 58 - n / 2, n, n); }
   else {
     const r = radar;
     if (!r.canvas || r.floor !== WILDS.L || Math.abs(P.x-r.x) > 64 || Math.abs(P.z-r.z) > 64)
@@ -105,11 +168,11 @@ const ground = (c, P) => {
     c.drawImage(r.canvas,r.x-256/s,r.z-256/s,512/s,512/s);
   }
   c.restore(); if (K.joined() && !K.cave) K.CITY.drawMap(c, P);
-  K.foes.forEach(e => { if (!e.boss && e.hp > 0 && !!e.den === K.cave) dot(e, 5.5, '#ff3b3b'); }); K.standing().forEach(q => dot(q, 5.5, '#8cf04a'));
+  K.foes.forEach(e => { if (!e.boss && e.hp > 0 && !!e.den === K.cave && (!K.cave || discovered(e))) dot(e, e.patrolGuard ? 7 : 5.5, e.patrolGuard ? '#ff2442' : '#ff7466'); }); K.standing().forEach(q => { if(!K.cave || discovered(q))dot(q, 5.5, '#8cf04a'); });
 };
 const corner = (c, P) => {
-  const town = K.inTown(), s = 1.8, ox = P.x, oz = P.z, small = $('map').clientWidth < 120, r = small ? 21 : 17, rim = 128 - r, l = [];
-  marks().forEach(m => { if (m.x === undefined || (m.group === 'Places' && !m.quest)) return; let x = (m.x - ox) * s, y = (m.z - oz) * s; const d = Math.hypot(x, y), far = d > rim; if (far) { if (!m.quest || (m.quest !== 'ready' && K.joined() && !K.cave && town !== (Math.hypot(m.x, m.z) < 172))) return; x *= rim / d; y *= rim / d; } l.push({ m: far && m.icon && m.tone !== 'gate' ? { quest: m.quest } : m, px: 132 + x, py: 132 + y }); });
+  const town = K.inTown(), s = radarScale(), ox = P.x, oz = P.z, small = $('map').clientWidth < 120, r = small ? 21 : 17, rim = 128 - r, l = [];
+  marks().forEach(m => { if ((K.cave && !discovered(m)) || m.x === undefined || (m.group === 'Places' && !m.quest)) return; let x = (m.x - ox) * s, y = (m.z - oz) * s; const d = Math.hypot(x, y), far = d > rim; if (far) { if (!m.quest || (m.quest !== 'ready' && K.joined() && !K.cave && town !== (Math.hypot(m.x, m.z) < 172))) return; x *= rim / d; y *= rim / d; } l.push({ m: far && m.icon && m.tone !== 'gate' ? { quest: m.quest } : m, px: 132 + x, py: 132 + y }); });
   spread(l, r * 1.9).sort((a,b) => Number(!!a.m.quest) - Number(!!b.m.quest)).forEach(q => { const x = q.px - 132, y = q.py - 132, d = Math.hypot(x, y); if (d > rim) { q.px = 132 + x * rim / d; q.py = 132 + y * rim / d; } icon(c, q.m, q.px, q.py, q.m.tone === 'duel' ? r * .8 : r); });
 };
 
@@ -121,7 +184,8 @@ let lastCell = '', lastSave = null, dirty = false, saveIn = 0;
 const cellId = (x,z) => Math.round(x/cellSize) + ',' + Math.round(z/cellSize);
 function explore(dt) {
   const save = K.S, floor = save.isle, {x,z} = K.P;
-  if (K.cave || !Number.isFinite(x+z)) return;
+  if (!Number.isFinite(x+z)) return;
+  if (K.cave) return surveyCave();
   if (lastSave !== save) {
     lastCell = '';
     lastSave = save;
@@ -148,7 +212,9 @@ function explore(dt) {
   }
 }
 function discovered(point) {
-  if (K.cave || point.x === undefined || (K.joined() && Math.hypot(point.x,point.z) <= townRadius)) return true;
+  if (point.x === undefined) return true;
+  if (K.cave) return caveSurvey()?.seen.has(caveCellId(point.x,point.z)) ?? true;
+  if ((K.joined() && Math.hypot(point.x,point.z) <= townRadius)) return true;
   const visited = K.S.explored?.[K.S.isle];
   if (!visited) return false;
   const x = Math.round(point.x/cellSize), z = Math.round(point.z/cellSize);
@@ -158,8 +224,7 @@ function discovered(point) {
   return false;
 }
 let mist;
-function foggedMap(base) {
-  if (K.cave) return base;
+function cloudTexture() {
   if (!mist) {
     mist = document.createElement('canvas');
     mist.width = mist.height = 768;
@@ -177,10 +242,14 @@ function foggedMap(base) {
       brush.fillRect(x-r,y-r,r*2,r*2);
     }
   }
+  return mist;
+}
+function foggedMap(base) {
+  if(K.cave)return cavePicture();
   const fog=document.createElement('canvas');
   fog.width=fog.height=1024;
   const ctx=fog.getContext('2d');
-  ctx.drawImage(mist,0,0,1024,1024);
+  ctx.drawImage(cloudTexture(),0,0,1024,1024);
   ctx.globalCompositeOperation='destination-out';
   ctx.scale(512/half,512/half);
   ctx.translate(half-mid.x,half-mid.z);

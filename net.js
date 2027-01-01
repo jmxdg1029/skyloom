@@ -11,6 +11,7 @@
    - The world's layout (where caves and companions are) is that of whoever opened the room. A guest's own layout comes back when they leave. */
 window.MATES = (() => {
   const SERVER = window.SKYLOOM_ROOMS || 'wss://skyloom-rooms.skyloom-rooms.workers.dev'; // the address of the room server, wss://...
+  let seeds;
   const VERSION = 1, MAX = 4, STEP = 100, SOON = 45, LAG = 170, NAME = 'skyloom-name', HUES = ['#8fe3ff', '#ffd76a', '#ff9ec4', '#a8f08a'];
   const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', KEY = Math.random().toString(36).slice(2, 14);
   const r2 = v => Math.round(v * 100) / 100, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, now = () => performance.now();
@@ -29,7 +30,7 @@ window.MATES = (() => {
     s.onmessage = e => { const m = String(e.data); if (!done) { const o = JSON.parse(m); if (o.t === 'no') { clearTimeout(late); return fail(o.why); } if (o.t !== 'in') return; clearTimeout(late); done = true; sock = s; enter(o, make, again); return ok(); } if (sock === s) hear(m); };
   });
   const enter = (o, make, again) => {
-    on = true; id = o.id; name = o.name; own = o.own || {}; area = ''; up = -1; mine = true; tries = 0; clear(); (o.mates || []).forEach(add);
+    seeds=o.world?.seeds; on = true; id = o.id; name = o.name; own = o.own || {}; area = ''; up = -1; mine = true; tries = 0; clear(); (o.mates || []).forEach(add);
     if (!again) { moved = K.crew(); guest = !make; home = guest ? K.world() : null; if (guest) K.dress(o.world); K.bench(true); }
     where();
   };
@@ -48,7 +49,7 @@ window.MATES = (() => {
   /* ---------- What arrives ---------- */
   const hear = m => {
     const k = m[0];
-    if (k === '{') { const o = JSON.parse(m); if (o.t === 'own') { own = o.own; const was = mine; mine = !(own[area] > 0) || own[area] === id; if (mine && !was) take(); else if (!mine && was) give(); }
+    if (k === '{') { const o = JSON.parse(m); if (o.t==='cache') return K.grantCache(o); if (o.t === 'own') { own = o.own; const was = mine; mine = !(own[area] > 0) || own[area] === id; if (mine && !was) take(); else if (!mine && was) give(); }
       if (o.t === 'join') { add(o); K.note(`${o.name} joined.${harder()}`, 4); K.ding(); paint(); } if (o.t === 'bye') { const q = mates.get(o.id); if (q) { gone(q); K.note(`${q.name} left.${harder()}`, 4); paint(); } } return; }
     const i = m.indexOf('|'), q = mates.get(+m.slice(1, i)); if (!q) return; let o; try { o = JSON.parse(m.slice(i + 1)); } catch (e) { return; } if (!o || typeof o !== 'object') return;
     if (k === 'e') return ask(q, o); if (!Number.isFinite(o.T)) return;
@@ -106,12 +107,12 @@ window.MATES = (() => {
   const give = () => { mine = false; sent = []; news = []; K.foes.forEach(e => { if (e.hp > 0 && ours(e)) calmed(e); }); };
   const tag = e => e.nid || (e.nid = id * 1e6 + ++mark);
   const line = e => { const b = (e.aggro ? 1 : 0) | (e.den ? 2 : 0) | (e.called ? 4 : 0) | (e.rose ? 8 : 0) | (e.down > 0 ? 16 : 0) | (e.boss ? 32 : 0), w = e.wind > 0, o = [tag(e), e.boss ? '' : e.k, r2(e.x), r2(e.z), r2(e.face), Math.round(e.hp), b, w ? r2(e.wind) : 0, w ? r2(e.w0) : 0, w && e.charge ? r2(e.charge.d0 || e.charge.d) : 0, e.stag > 0 ? r2(e.stag) : 0];
-    if (e.boss) o.push([e.mv || '', e.phase, e.guard ? 1 : 0, r2(Math.max(0, e.shift)), r2(Math.max(0, e.tired)), e.raged ? 1 : 0, e.awake ? 1 : 0, e.max, e.rerun ? 1 : 0]); return o; };
+    if (e.boss) o.push([e.mv || '', e.phase, e.guard ? 1 : 0, r2(Math.max(0, e.shift)), r2(Math.max(0, e.tired)), e.raged ? 1 : 0, e.awake ? 1 : 0, e.max, e.rerun ? 1 : 0]); else if(e.packId!==undefined)o.push(null,e.packId); return o; };
   const read = (q, A) => { // one report from whoever runs the enemies here
     if (mine || own[area] !== q.id || A.p !== area) return; const ids = new Set([...A.f.map(l => l[0]), ...(A.e || []).filter(v => v[0] === 'k').map(v => v[1])]); /* the ones that just fell are still needed below */ if (A.a && A.a[id]) sent = sent.filter(h => h[2] > A.a[id]);
     K.cut(e => ours(e) && e.hp > 0 && !ids.has(e.nid));
     for (const l of A.f) {
-      let e = find(l[0]); const b = l[6], X = l[11]; if (!e) { e = b & 32 ? K.guardian(!!X[8]) : K.birth(l[1], l[2], l[3], !!(b & 2)); if (!e) continue; e.nid = l[0]; e.x = l[2]; e.z = l[3]; e.face = l[4]; e.hp = l[5]; if (b & 32) { e.awake = !!X[6]; e.phase = X[1]; } } if (e.slain) continue; if (A.n > 0 && A.n < 9 && e.many !== A.n) { fit(e, A.n, true); e.nhp = undefined; }
+      let e = find(l[0]); const b = l[6], X = l[11]; if (!e) { e = b & 32 ? K.guardian(!!X[8]) : K.birth(l[1], l[2], l[3], !!(b & 2)); if (!e) continue; if(l[12]!==undefined) K.pack(e,l[12]); e.nid = l[0]; e.x = l[2]; e.z = l[3]; e.face = l[4]; e.hp = l[5]; if (b & 32) { e.awake = !!X[6]; e.phase = X[1]; } } if (e.slain) continue; if (A.n > 0 && A.n < 9 && e.many !== A.n) { fit(e, A.n, true); e.nhp = undefined; }
       if (X) { e.max = e.fitted = X[7]; e.base = X[7] / tough(e, e.many || 1); e.mv = X[0] || e.mv; e.guard = !!X[2]; e.shift = X[3]; e.tired = X[4]; e.raged = X[5]; if (X[6] && !e.awake) K.rouse(e); if (X[1] > e.phase) { e.phase = X[1]; K.phase(e); } }
       const owed = sent.reduce((s, h) => s + (h[0] === e.nid ? h[1] : 0), 0), hp = l[5] - owed; if (hp < e.hp - 1 && e.nhp !== undefined && l[5] < e.nhp - owed - 1) { e.flash = .1; e.fl = 1; } e.nhp = l[5]; e.hp = Math.max(e.boss ? K.low(e) : 1, hp);
       if (b & 1 && !e.aggro) { e.alert = .45; } e.aggro = b & 1; e.called = b & 4 ? 1 : e.called; if (b & 8) e.rose = 1; if (b & 16 && !(e.down > 0)) e.down = 1.7;
@@ -148,7 +149,7 @@ window.MATES = (() => {
   const heard = (q, A) => { if (A.g || q.watched) { q.watched = !!A.g; WATCH.mirror(q, A.g || null); } if (Array.isArray(A.n)) { q.fed = new Map(A.n.filter(l => Array.isArray(l) && l.length === 5 && l.every(Number.isFinite)).map(l => [l[0], l.slice(1)])); q.fedAt = now(); } };
   const mineNow = () => { const P = K.P, q = K.S.gear || {}, b = (P.guard ? 1 : 0) | (P.jump ? 2 : 0) | (P.sit ? P.sit.bench ? 4 : 8 : 0) | (P.ko ? 16 : 0) | (P.cheer > 0 ? 32 : 0) | (P.back ? 64 : 0) | (P.par > 0 ? 128 : 0) | (K.fighting ? 256 : 0);
     const o = { T: Math.round(now()), i: K.S.isle, c: K.cave ? 1 : 0, x: r2(P.x), y: r2(P.y + P.hop), z: r2(P.z), f: r2(P.face), v: r2(P.spd), h: Math.round(P.hp), m: K.maxHp(), l: K.S.lvl, o: K.S.open, b, u: up && K.awake ? 1 : 0, a: q.ai || 0, w: q.wi || 0 }; if (K.room) o.r = K.room; if (K.streets) { const l = [...mates.values()].filter(q => q.area === '0:0'), g = l.length && WATCH.pack(); if (g) o.g = g; const n = l.length && feed(l); if (n) o.n = n; } else WATCH.quiet(); if (P.mv) { o.k = P.key; o.t = r2(P.mt); } if (P.dodge > 0) o.d = r2(P.dodge); if (lead()) o.q = Math.round(K.tod * 1e4) / 1e4; return 's' + JSON.stringify(o); };
-  const report = () => { tune(); const l = near(), t = Math.round(now()), f = K.foes.filter(e => ours(e) && e.hp > 0 && (e.boss || l.some(q => Math.hypot(q.x - e.x, q.z - e.z) < 155))).map(line), o = { T: t, p: area, f, a: acks, n: size }; if (news.length) o.e = news.splice(0, 60); send('f' + JSON.stringify(o)); };
+  const report = () => { tune(); const l = near(), t = Math.round(now()), f = K.foes.filter(e => ours(e) && e.hp > 0 && (e.packId!==undefined || e.boss || l.some(q => Math.hypot(q.x - e.x, q.z - e.z) < 155))).map(line), o = { T: t, p: area, f, a: acks, n: size }; if (news.length) o.e = news.splice(0, 60); send('f' + JSON.stringify(o)); };
   const pump = () => { if (!on || !sock) return; const t = now(); where(); if (t - beat > 40000) { beat = t; send(JSON.stringify({ t: 'at', area, up })); } if (!mates.size) { news.length = 0; return; }
     const close = [...mates.values()].some(here); if (t - told >= (close ? STEP : STEP * 3)) { told = t; send(mineNow()); }
     if (mine) { if (!crowd()) news.length = 0; else if (t - toldF >= STEP || (news.length && t - toldF >= SOON)) { toldF = t; report(); } } };
@@ -187,7 +188,7 @@ window.MATES = (() => {
   const css = document.createElement('style'); css.textContent = `.mtF{display:grid;gap:14px;margin:0 0 14px}.mtF label{display:grid;gap:5px;font-size:15px}.mtF input{box-sizing:border-box;width:100%;min-height:42px;padding:0 12px;border:1px solid var(--line,rgba(170,215,250,.5));border-radius:0;background:rgba(12,34,64,.75);color:#fff;font:inherit;font-size:18px}.mtF input::placeholder{color:rgba(214,232,250,.6)}.mtF input:focus-visible{outline:2px solid var(--mp,#58c0ff);outline-offset:1px}.mtR{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-top:14px;border-top:1px solid rgba(170,215,250,.25)}.mtR small,.mtL small,.mtC small{font-size:14.5px;line-height:1.3;color:var(--dim,#cfe0f2)}.mtR small{flex:1 1 200px}.mtY{padding-top:0;border-top:0}.mtY b{color:#fff;font-weight:600}.mtF .mtR input{width:120px;letter-spacing:.14em;text-transform:uppercase}.mtF .mtR input::placeholder{letter-spacing:0;text-transform:none}.card .mtW,.mtW{min-height:1.3em;margin:0;font-size:15px;color:#ffd9a0}
 .mtC{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 14px}.mtC b{font-size:34px;font-weight:600;letter-spacing:.16em;line-height:1;color:#fff}.mtC small{width:100%}.mtL{display:grid;margin:0 0 14px;border-top:1px solid rgba(170,215,250,.25)}.mtL>div{display:flex;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid rgba(170,215,250,.25)}.mtL i{flex:none;width:10px;height:10px;transform:rotate(45deg)}.mtL span{flex:1;min-width:0}.mtL small{display:block}`; document.head.append(css);
 
-  return { init: k => { K = k; }, fed, frame, tick, follow, prey, closest, haz, connect, leave, act, go, form, wire, asked, show, ready: () => !!SERVER || !!window.SKYLOOM_LINE,
+  return { get seeds(){return on?seeds:null}, claim: (floor,seed,id)=>send(JSON.stringify({t:'cache',floor,seed,id})), init: k => { K = k; }, fed, frame, tick, follow, prey, closest, haz, connect, leave, act, go, form, wire, asked, show, ready: () => !!SERVER || !!window.SKYLOOM_LINE,
     get on() { return on; }, get name() { return name; }, get size() { return crew(); }, get force() { return 1 + MORE.blow * (crew() - 1); }, get mine() { return !on || mine; }, get guest() { return on && guest; }, get home() { return home; }, get code() { return code; }, get id() { return id; }, get list() { return [...mates.values()]; }, get own() { return own; }, get area() { return area; },
     pick: P => { if (!on || !mates.size) return P; const l = all(); return l.length ? l[Math.random() * l.length | 0] : P; }, ghosts: () => [...mates.values()].filter(q => q.g && q.g.visible), beside: r => on ? near().filter(q => q.hp > 0 && Math.hypot(q.x - K.P.x, q.z - K.P.z) < r).length : 0, around: () => on ? near().length : 0,
     members: () => [...mates.values()].map(q => ({ id: 'mate' + q.id, name: q.name, level: q.lvl, hp: q.hp, maxHp: q.max || 1, down: q.ko > 0 })),

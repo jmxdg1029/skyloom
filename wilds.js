@@ -497,7 +497,9 @@ const foot = dt => {
       }
     }
   }
+  if(K.cave)ground=K.spanGround(P,ground);
   const impact = fly(P, ground, dt, on);
+  if(K.cave&&!P.jump)K.onStone(P);
   if (P.on && P.on.move && !P.jump) { P.x += P.on.vx || 0; P.z += P.on.vz || 0; }
   const [wet, surface] = waterAt(P.x, P.z);
   const wasWet = P0.water > 0;

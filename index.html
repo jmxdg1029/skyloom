@@ -27,10 +27,15 @@ button:disabled{border-image:var(--btn);opacity:.5;cursor:default}
 #map{position:absolute;right:18px;top:18px;width:146px;height:146px;border-radius:50%;border:2px solid var(--line);box-shadow:0 0 0 3px rgba(12,34,64,.6),0 0 0 4px rgba(215,238,255,.45);background:rgba(12,42,74,.82)}
 #north{position:absolute;right:82px;top:7px;width:19px;height:19px;font-size:14px;line-height:18px;text-align:center;background:#123258;border:1px solid var(--line);border-radius:4px 4px 7px 7px}
 #quest{position:absolute;right:18px;top:182px;width:228px;display:grid;grid-template-columns:auto 1fr;gap:0 9px;padding:8px 13px;font-size:15px;line-height:1.25;border:1px solid transparent;border-image:var(--frame);text-shadow:0 1px 3px rgba(0,10,25,.9)}
-#quest::before{content:"";width:9px;height:9px;margin:5px 2px 0 3px;border:2px solid #ffd23c;transform:rotate(45deg);box-shadow:0 0 6px rgba(255,210,60,.7)}#questN{grid-column:2;text-align:right}#questN:empty{display:none}
+#quest::before{grid-row:1;grid-column:1;content:"";width:9px;height:9px;margin:5px 2px 0 3px;border:2px solid #ffd23c;transform:rotate(45deg);box-shadow:0 0 6px rgba(255,210,60,.7)}#questN{grid-column:2;text-align:right}#questN:empty,#questFloor:empty{display:none}#questFloor{grid-row:1;grid-column:2;color:#ffda81;font-weight:700}#questT{grid-column:2}
 #say{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);max-width:min(520px,88vw);padding:12px 22px;text-align:center;transition:opacity .3s}
-#banner{position:absolute;left:0;right:0;top:27%;text-align:center;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8),0 0 22px rgba(8,16,22,.9);opacity:0;transition:opacity .4s}
-#banner h2{font-size:clamp(32px,5.4vw,56px);letter-spacing:.06em}#banner p{margin:8px 0 0;font-size:18px}
+#banner,#roomObjective{position:absolute;left:0;right:0;top:27%;text-align:center;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8),0 0 22px rgba(8,16,22,.9);opacity:0;transition:opacity .4s}
+#banner h2,#roomObjective h2{font-size:clamp(32px,5.4vw,56px);letter-spacing:.06em}#banner p,#roomObjective p{margin:8px 0 0;font-size:18px}
+#roomObjective{padding:0 24px;pointer-events:none}
+#roomObjective h2{font-weight:400}
+#roomObjective h2::after{content:"";display:block;width:min(560px,70vw);height:1px;margin:10px auto 0;background:linear-gradient(90deg,transparent,#fff 25% 75%,transparent)}
+#roomObjective p{font-size:clamp(16px,2.4vw,21px)}
+@media(prefers-reduced-motion:reduce){#roomObjective{transition:none}}
 #arts{position:absolute;right:20px;bottom:14px;display:flex;gap:4px}
 .art{position:relative;width:72px;height:98px;padding:0;border:0;border-image:none;text-align:center;pointer-events:auto;text-shadow:0 1px 3px #05101f}
 .art:hover{border-image:none}.art .dia{position:absolute;left:0;top:0;width:72px;height:72px;overflow:visible}.dia .bg{fill:rgba(18,28,40,.78);stroke:rgba(215,238,255,.8);stroke-width:1.6}.dia .in{fill:none;stroke:rgba(215,238,255,.28)}.dia g{fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dia g .f{fill:#fff;stroke:none}
@@ -169,10 +174,11 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <button id="fpH" class="patch" hidden><b data-k="KeyV">V</b><span id="fpN">Third person</span></button>
   <button id="swH" class="patch" hidden><b data-k="KeyX">X</b><span id="swT">Put sword away</span></button>
   <button id="sitH" class="patch" hidden><b data-k="KeyZ">Z</b><span id="sitT">Sit down</span></button>
-  <div id="quest"><span id="questT"></span><span id="questN"></span></div>
+  <div id="quest"><span id="questFloor"></span><span id="questT"></span><span id="questN"></span></div>
   <div id="charge" hidden><i></i></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
   <div id="banner"><h2></h2><p></p></div>
+  <section id="roomObjective" aria-live="polite" aria-atomic="true" hidden><h2></h2><p></p></section>
   <div id="say" class="patch" style="opacity:0"></div>
   <button id="prompt" class="go" hidden></button>
   <div id="arts"></div>
@@ -197,7 +203,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <div id="tPane" hidden></div>
   <div id="tBar" role="status"><span id="tTip"></span></div>
 </section>
-<script src="net.js?v=a112cc8a31"></script>
+<script src="net.js?v=b13afd56e2"></script>
 <script src="title-art.js"></script>
 <script src="controls.js?v=ad7ec7c35b"></script>
 <script src="title.js"></script>
@@ -242,9 +248,10 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="city.js?v=c441d6cdaf"></script>
 <script src="drops.js"></script>
 <script src="trade.js?v=c348802cd2"></script>
-<script src="floors.js?v=968b8cf478"></script>
+<script src="dungeon.js?v=cf592114d7"></script>
+<script src="floors.js?v=5b2baa6d17"></script>
 <script src="waystone.js"></script>
-<script src="worldmap.js?v=16f02323b0"></script>
+<script src="worldmap.js?v=f588c73153"></script>
 <script src="gear-art.js"></script>
 <script src="drop-art.js"></script>
 <script src="supply-art.js"></script>
@@ -260,7 +267,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="markers.js?v=ee7fb503d3"></script>
 <script src="voice.js"></script>
 <script src="chatter.js"></script>
-<script src="chest.js"></script>
+<script src="chest.js?v=2f3f9257d5"></script>
 <script src="hits.js?v=3f3f1cdf7a"></script>
 <script src="blade.js"></script>
 <script src="block.js"></script>
@@ -269,14 +276,14 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="souls.js?v=9912ccfb01"></script>
 <script src="guards.js?v=75b0d0ac23"></script>
 <script src="rock-art.js"></script>
-<script src="rocks.js"></script>
+<script src="rocks.js?v=c312f3f0c8"></script>
 <script src="water.js"></script>
 <script src="plant-art.js"></script>
 <script src="grove-art.js?v=6e1c17a79c"></script>
 <script src="plants.js?v=3820e05d7d"></script>
 <script src="flora.js?v=080f42202b"></script>
 <script src="land.js?v=81d8a6d343"></script>
-<script src="wilds.js?v=0f3f26041e"></script>
+<script src="wilds.js?v=9eef2c9103"></script>
 <script src="vista-art.js"></script>
 <script src="vista.js"></script>
 <script src="site-art.js"></script>
@@ -288,7 +295,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="tutorial-art.js"></script>
 <script src="tutorial.js?v=56bff6c5ff"></script>
 <script src="atmos.js?v=2fce759ada"></script>
-<script src="game.js?v=b3a8268e11"></script>
+<script src="game.js?v=c73e98d1a4"></script>
 </template>
 <script src="loading.js"></script>
 </body>

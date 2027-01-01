@@ -117,6 +117,7 @@ const pose = (c, { hue = [1, .673, .238], lid = 0, shine = 0, time = 0, cam = nu
 /* ---------- In the game: waiting, appearing, opening ---------- */
 const AT = [-5.2, 2.4], FACE = .55; // from the middle of the chamber, out of the way of the thread that leads on
 let isle = 0, up = 0, ot = -1, shown = false, item = null, shards = null, lamp = null, el = null, won = null, windowOn = false, shut = 0, dummy = null, sparkT = 0;
+const pending = () => K.S.bossLoot?.[isle];
 const taken = () => K.S.chests.includes(isle), beaten = () => K.S.open > isle, here = () => K.cave() && shown;
 const load = S => { S.chests = (Array.isArray(S.chests) ? S.chests : []).filter((q, i, l) => LOOT[q] && l.indexOf(q) === i); S.wins = [0, 1, 2, 3].map(i => Math.max(S.chests.includes(i) ? 1 : 0, Math.floor(+(S.wins || [])[i]) || 0)); S.hard = [0, 1, 2, 3].map(i => (S.hard || [])[i] ? 1 : 0); }; // hard: guardians beaten a second time, in the harder fight. They never come back
 const init = k => {
@@ -126,7 +127,7 @@ const init = k => {
   dom();
 };
 const place = i => { // on arriving at a floor: the model is made while the loading screen is up
-  if (now) K.scene.remove(now.g); isle = i; now = make(i); now.g.position.set(K.ARENA.x + AT[0], 0, K.ARENA.z + AT[1]); now.g.rotation.y = FACE; K.scene.add(now.g); shown = beaten(); up = 9; ot = shown && taken() ? 99 : -1; shut = 0; won = null; item.visible = shards.visible = false;
+  if (now) K.scene.remove(now.g); isle = i; now = make(i); now.g.position.set(K.ARENA.x + AT[0], 0, K.ARENA.z + AT[1]); now.g.rotation.y = FACE; K.scene.add(now.g); shown = beaten(); up = 9; ot = shown && (taken() || pending()) ? 99 : -1; shut = 0; won = null; item.visible = shards.visible = false;
   now.ghosts.forEach(q => { q.visible = false; }); hue = GOLD; settle();
 };
 const GOLD = [1, .673, .238]; let hue = GOLD; // the color of the light inside
@@ -139,7 +140,7 @@ const settle = () => {
 const spot = () => now.g.position;
 const push = (o, rad) => { if (!now || !shown) return; const q = spot(), dx = o.x - q.x, dz = o.z - q.z, d = Math.hypot(dx, dz), m = .86 + rad; if (d < m && d > .001) { o.x = q.x + dx / d * m; o.z = q.z + dz / d * m; } };
 const empty = () => ot >= 0 && !K.S.hard[isle] && !windowOn && (won ? shut > .9 : ot > 90) && !K.boss();
-const near = () => here() && up > 1.4 && (ot < 0 || empty()) && Math.hypot(K.P.x - spot().x, K.P.z - spot().z) < 2.7;
+const near = () => here() && up > 1.4 && !windowOn && (ot < 0 || pending() || empty()) && Math.hypot(K.P.x - spot().x, K.P.z - spot().z) < 2.7;
 const chime = (l, gap, v = .1) => l.forEach((f, i) => { K.tone(f, .9, 'sine', v, f, i * gap); K.tone(f * 2, .5, 'triangle', v * .35, f * 2, i * gap); });
 const appear = () => { if (taken()) { up = 9; ot = 99; shown = true; now.body.visible = true; return; } /* already emptied: it just stands there again */ up = 0; shown = true; now.g.visible = true; now.body.visible = false; chime([523, 659, 784, 1047, 1319], .13, .07); K.noise(1.1, 3200, .06, .6); if (Math.hypot(K.P.x - spot().x, K.P.z - spot().z) < 30) K.play('chestUp', { x: spot().x, z: spot().z, tall: 1.3 }, 2.5); };
 const spark = () => won && won.id ? D.RARITY[won.r].glow : 0xffd873;
@@ -166,10 +167,27 @@ const frameShot = (c, p, shot, aim, w, h) => { // the camera for both moments. L
   shot.set(q.x + Math.sin(a) * d, lerp(2.1, 2.25, e), q.z + Math.cos(a) * d); aim.set(q.x + Math.cos(a) * side, tall && c.k === 'chest' ? lerp(.8, -.1, e) : .95, q.z - Math.sin(a) * side); shot.x += Math.cos(a) * side; shot.z -= Math.sin(a) * side;
 };
 const open = () => {
-  if (!near()) return; if (ot >= 0) return ask(); const S = K.S, first = !S.wins[isle], hard = !!S.hard[isle], B = first || hard ? LOOT[isle] : { coin: Math.round(LOOT[isle].coin / 4), n: 1 }, g = K.gear(), id = D.drop(isle, api.rnd || Math.random, hard), k = id[0], n = +id.slice(1), it = D.item(id), has = g[k].includes(n), sup = SUPPLIES.prize(S, isle), got = SUPPLIES.add(S, sup, B.n), spare = (B.n - got) * Math.round(SUPPLIES.get(sup).cost / 2); rise(id); S.wins[isle]++;
-  won = { point: first, hard, id, r: D.rarity(id), coin: B.coin + spare + (has ? TRADE.price(id) : 0), sup, got, gear: has ? null : id, had: has ? it.name : '', it, k, n, now: (k === 'w' ? K.WEAPONS : K.ARMOR)[g[k + 'i']] };
-  S.chests.push(isle); S.coin += won.coin; if (!has) g[k].push(n); K.store(); if (first) K.earned(); // the first time it also holds a skill point, which game.js counts from S.wins. Kept from the first moment, whatever happens to the page after
-  ot = 0; shut = 0; el.p.hidden = true; const q = spot(); K.stand(q.x, q.z, FACE); K.play('chest', { x: q.x, z: q.z, tall: 1.3 }, 2.5, () => { ot = Math.max(ot, 2.5); show(); });
+  if(!near())return;
+  if(pending())return show();
+  if(ot>=0)return ask();
+  const S=K.S, first=!S.wins[isle], hard=!!S.hard[isle];
+  const reward=first||hard?LOOT[isle]:{coin:Math.round(LOOT[isle].coin/4),n:1};
+  const id=Array.from({length:1+2*(K.tier?.()||0)},()=>D.drop(isle,api.rnd||Math.random,hard))
+    .sort((a,b)=>D.rarity(b)-D.rarity(a))[0];
+  const items=[{kind:'gear',id,amount:1},{kind:'coin',amount:reward.coin},
+    {kind:'supply',id:SUPPLIES.prize(S,isle),amount:reward.n}];
+  if(first)items.push({kind:'point',amount:1});
+  S.bossLoot ||= {};
+  S.bossLoot[isle]={items,hard};
+  K.store();
+  rise(id);
+  won={id,r:D.rarity(id)};
+  ot=0;
+  shut=0;
+  el.p.hidden=true;
+  const q=spot();
+  K.stand(q.x,q.z,FACE);
+  K.play('chest',{x:q.x,z:q.z,tall:1.3},2.5,()=>{ot=Math.max(ot,2.5);show();});
 };
 
 /* ---------- The sign and the reward window ---------- */
@@ -183,24 +201,46 @@ const dom = () => {
 #chL{position:fixed;inset:0;z-index:3;display:grid;align-items:center;justify-items:end;padding:24px max(6vw,24px);color:#fff;overflow:auto;touch-action:pan-y}#chL>div{position:relative;width:min(440px,100%);background:linear-gradient(rgba(20,40,80,.42),rgba(20,36,70,.5)),var(--ui-glass,rgba(44,82,146,.62));backdrop-filter:blur(5px);text-shadow:var(--ui-shadow,0 1px 3px rgba(5,16,31,.7));border:1px solid var(--ui-line,rgba(232,242,255,.9));box-shadow:0 0 22px rgba(70,160,255,.28);animation:chIn .32s cubic-bezier(.2,.8,.2,1)}@keyframes chIn{from{opacity:0;transform:translateX(26px)}}@media(prefers-reduced-motion:reduce){#chL>div{animation:none}}
 #chL>div::before,#chL>div::after{content:"";position:absolute;left:-1px;right:-1px;height:9px;pointer-events:none;--k:linear-gradient(#fff,#fff);background:linear-gradient(135deg,#dff2ff 6px,transparent 6.5px) 0 0/9px 9px no-repeat,linear-gradient(225deg,#dff2ff 6px,transparent 6.5px) 100% 0/9px 9px no-repeat}#chL>div::before{top:-1px}#chL>div::after{bottom:-1px;transform:scaleY(-1)}
 #chL h2{padding:18px 24px 0;font-size:27px;font-weight:500}#chL h2+p{display:flex;align-items:baseline;gap:9px;margin:3px 24px 0;padding-bottom:13px;font-size:16px;color:#d5e6fa;border-bottom:1px solid rgba(214,234,255,.7)}#chL h2+p b{font-weight:600;color:var(--k)}
+#chL li.loot-row{display:block;padding:0}
+#chL .loot-row button{width:100%;display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;padding:8px;border:1px solid transparent;border-image:none;border-radius:3px;color:inherit}
+#chL .loot-row button:hover,#chL .loot-row button[aria-pressed="true"]{background:#345786;border-color:#9cd5ff}
+#chL .loot-status{min-height:1.4em;margin:0 24px;padding:4px 0;color:#bed4eb;font-size:14px}
 #chL ul{margin:0;padding:4px 0;list-style:none}#chL li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:14px;align-items:center;margin:0 24px;padding:9px 0;font-size:19px;line-height:1.25;border-top:1px solid rgba(190,216,250,.28)}#chL li:first-child{border-top:0}#chL li.top{margin:8px 12px;padding:9px 12px;border:1px solid #9be3ff;background:linear-gradient(90deg,rgba(74,160,240,.75),rgba(54,120,205,.55));box-shadow:0 0 12px rgba(80,190,255,.45)}#chL .pic{display:block;width:54px;height:54px;object-fit:contain}#chL li>svg.pic{padding:7px}#chL small{display:block;font-size:15px;color:#d5e6fa}#chL li>b{font-weight:500;font-size:20px;font-variant-numeric:tabular-nums}
 #chL .rar{font-weight:600}#chL>.ask{width:min(700px,100%)}#chL .n{width:64px;font-variant-numeric:tabular-nums}#chL .o{color:#d5e6fa}#chL table{width:calc(100% - 48px);margin:8px 24px 12px;border-collapse:collapse;text-align:left;font-size:17px;line-height:1.2}#chL tr+tr>*{border-top:1px solid rgba(190,216,250,.28)}#chL th,#chL td{padding:7px 10px 7px 0;font-weight:400;color:var(--k);vertical-align:top}#chL th{width:104px;font-weight:600}#chL .hd>*{font-weight:600;color:#fff}#chL th small,#chL td small{font-weight:400;font-size:14px}
 #chL footer{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:flex-end;padding:12px 18px;background:rgba(14,28,58,.5);border-top:1px solid rgba(214,234,255,.5)}#chL footer button{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;font-size:18px;color:#fff;border:0;border-image:none;background:none}#chL footer button:hover{background:rgba(120,190,255,.28)}
 @media(max-aspect-ratio:1/1){#chL{align-items:end;justify-items:center;padding:16px}#chL li{padding:6px 0}#chL .pic{width:46px;height:46px}}@media(max-height:460px){#chL{padding:8px max(16px,env(safe-area-inset-right))}#chL h2{padding-top:9px;font-size:21px}#chL h2+p{padding-bottom:7px}#chL li{padding:4px 0;font-size:17px}#chL li.top{margin:4px 12px;padding:4px 12px}#chL .pic{width:38px;height:38px}#chL li{grid-template-columns:38px minmax(0,1fr) auto}#chL footer{padding:4px 12px}}`; document.head.append(css);
   const p = document.createElement('div'); p.id = 'chP'; p.hidden = true; p.innerHTML = `<svg aria-hidden="true"><path class="v"/><path class="l"/><circle r="4"/></svg><button>${key('E')}<span>Open Chest</span></button>`; document.getElementById('hud').append(p); const l = document.createElement('section'); l.id = 'chL'; l.hidden = true; l.setAttribute('role', 'dialog'); l.setAttribute('aria-label', 'Treasure chest'); document.body.append(l);
-  el = { p, l, t: p.querySelector('button span'), b: p.querySelector('button'), v: p.querySelector('.v'), line: p.querySelector('.l'), c: p.querySelector('circle') }; el.b.onclick = () => K.interact(); l.onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.a === 'fight' ? fight() : b.dataset.a === 'equip' ? equip() : close(); };
+  el = { p, l, t: p.querySelector('button span'), b: p.querySelector('button'), v: p.querySelector('.v'), line: p.querySelector('.l'), c: p.querySelector('circle') }; el.b.onclick = () => K.interact(); l.onclick = e => {
+    const b=e.target.closest('button');
+    if(!b)return;
+    if(b.dataset.item!==undefined)selectLoot(Number(b.dataset.item));
+    else if(b.dataset.a==='take')takeLoot();
+    else if(b.dataset.a==='fight')fight();
+    else if(b.dataset.a==='close')close();
+  };
+  l.ondblclick = e => {
+    const b=e.target.closest('[data-item]');
+    if(b)takeLoot(Number(b.dataset.item));
+  };
 };
 const hud = (on, w, h) => { // the sign hangs beside the chest, joined to it by a thin line
-  el.p.hidden = !on; if (!on) return; const word = ot < 0 ? 'Open Chest' : 'Fight Again'; if (el.t.textContent !== word) el.t.textContent = word; const v = hud.v || (hud.v = new T.Vector3()), q = spot(); v.set(q.x + Math.sin(FACE) * .55, .8, q.z + Math.cos(FACE) * .55).project(K.cam); if (window.FPV) FPV.unbend(v); const off = v.z > 1, sm = w < 700, bw = el.b.offsetWidth, bh = el.b.offsetHeight, x = off ? w / 2 : clamp((v.x + 1) * w / 2, 24, w - 24), y = off ? h * .6 : clamp((1 - v.y) * h / 2, 90, h - 60);
+  el.p.hidden = !on; if (!on) return; const word = ot < 0 || pending() ? 'Open Chest' : 'Fight Again'; if (el.t.textContent !== word) el.t.textContent = word; const v = hud.v || (hud.v = new T.Vector3()), q = spot(); v.set(q.x + Math.sin(FACE) * .55, .8, q.z + Math.cos(FACE) * .55).project(K.cam); if (window.FPV) FPV.unbend(v); const off = v.z > 1, sm = w < 700, bw = el.b.offsetWidth, bh = el.b.offsetHeight, x = off ? w / 2 : clamp((v.x + 1) * w / 2, 24, w - 24), y = off ? h * .6 : clamp((1 - v.y) * h / 2, 90, h - 60);
   let bx = x + (sm ? 40 : 128), s = 1; if (bx + bw > w - 16) { s = -1; bx = x - (sm ? 40 : 128) - bw; } bx = clamp(bx, 12, w - bw - 12); const by = clamp(y - (sm ? 96 : 84), 70, h - bh - 170), ex = s > 0 ? bx : bx + bw, ey = by + bh / 2; el.b.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
   const mx = ex - s * Math.min(34, Math.abs(ex - x) * .4); el.line.setAttribute('d', off ? '' : `M${x} ${y}L${mx} ${ey}H${ex - s * 4}`); el.v.setAttribute('d', off ? '' : `M${x} ${y - 46}V${y + 38}`); el.c.setAttribute('cx', x); el.c.setAttribute('cy', y); el.c.style.display = off ? 'none' : '';
 };
 const about = (k, a) => k === 'w' ? `+${a.atk} attack` : [a.def && `Takes ${Math.round(a.def * 100)}% off every hit`, a.hp && `+${a.hp} health`].filter(Boolean).join(', ');
 const show = () => {
-  const w = won, q = D.RARITY[w.r], rows = [`<li class="top" style="border-color:${q.tint};box-shadow:0 0 14px ${q.tint}66">${pic(w.id)}<span><span style="color:${q.tint}">${w.it.name}</span><small>${D.tag(w.id, 1)} ${w.k === 'w' ? 'weapon' : 'armor, ' + D.SETS[isle]}. ${about(w.k, w.it)}</small></span><b></b></li>`];
-  rows.push(`<li>${COIN}<span>Coins${w.had ? `<small>Includes ${TRADE.price(w.id)} for the ${w.had}, which you already own</small>` : ''}</span><b>+${w.coin.toLocaleString('en-US')}</b></li>`); if (w.got) { const q = SUPPLIES.get(w.sup); rows.push(`<li>${pic(w.sup)}<span>${q.name}<small>${SUPPLIES.effect(q)}</small></span><b>+${w.got}</b></li>`); }
-  if (w.point) rows.splice(1, 0, `<li>${POINT}<span>Skill point<small>Spend it on any tab of the skill tree</small></span><b>+1</b></li>`);
-  el.l.innerHTML = `<div><h2>Treasure Chest</h2><p><b style="--k:${q.tint}">${q.name}</b><span style="flex:1">${D.rate(w.r, w.hard)} drop from ${K.boss1(isle)}${w.hard ? ', second fight' : ''}</span></p><ul>${rows.join('')}</ul><footer>${w.gear ? `<button data-a="equip">${key('E')}Equip and close</button>` : ''}<button data-a="close">${key(w.gear ? 'Esc' : 'E')}${w.gear ? 'Keep in bag' : 'Close'}</button></footer></div>`; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); const b = el.l.querySelector('button'); b && b.focus({ preventScroll: true });
+  const S=K.S, stash=pending(), floor=isle;
+  if(!stash)return;
+  cache({title:'Treasure Chest',name:K.boss1(floor),items:stash.items,take:K.takeChestLoot,
+    changed:()=>{
+      if(stash.items.length)return;
+      delete S.bossLoot[floor];
+      S.wins[floor]++;
+      if(!S.chests.includes(floor))S.chests.push(floor);
+      K.earned();
+    }
+  });
 };
 // beside an emptied chest: what this guardian can drop, and calling it back for the second and last fight
 let asking = false;
@@ -208,8 +248,67 @@ const ask = () => { const g = K.gear(), name = K.boss1(isle), li = D.pool(isle).
   el.l.innerHTML = `<div class="ask"><h2>One last fight?</h2><p><span>${name} returns once more, stronger: level ${K.lvl1(isle)}, with an extra health bar and faster, harder hits. Win and the chest holds one of these, at better odds. If you fall you can try again. Once you win, it is gone for good.</span></p><table><tr class="hd"><th>Rarity</th><td class="n">Now</td><td class="n">Before</td><td>Weapon</td><td>${D.SETS[isle]}</td></tr>${li}</table><footer><button data-a="fight">${key('E')}Fight again</button><button data-a="close">${key('Esc')}Not now</button></footer></div>`; asking = true; el.l.hidden = false; windowOn = true; document.body.classList.add('chOn'); K.hold(); el.l.querySelector('button').focus({ preventScroll: true }); };
 const hide = () => { shown = false; won = null; ot = -1; shut = 0; item.visible = false; el.p.hidden = true; settle(); }; // the guardian is back, so the chest goes
 const fight = () => { close(); K.again(); };
-const close = (grab = true) => { if (!windowOn) return; windowOn = asking = false; el.l.hidden = true; document.body.classList.remove('chOn'); K.resume(grab); };
-const equip = () => { if (won && won.gear) K.use(won.gear); close(); };
-const key2 = e => { if (e.repeat) return; if (e.code === 'KeyE') { e.preventDefault(); if (asking) return fight(); won && won.gear ? equip() : close(); } else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); close(e.code !== 'Escape'); } };
-const api = { hide, refill: i => { K.S.chests = K.S.chests.filter(q => q !== i); if (now && i === isle) hide(); }, LOOT, LOOK, SIZE, prep, make, pose, init, load, place, push, near, tick, open, hud, shot: frameShot, key: key2, close, waiting: () => !!now && beaten() && !taken(), get isOpen() { return windowOn; }, get at() { return now && spot(); }, get dbg() { return { up, ot, shown, won, shut, asking }; } }; return api;
+let lootPanel=null, selectedLoot=null;
+function describeLoot(item){
+  switch(item.kind){
+    case 'gear': {
+      const gear=D.item(item.id), rarity=D.RARITY[D.rarity(item.id)];
+      const owned=K.gear()[item.id[0]].includes(+item.id.slice(1));
+      return {art:pic(item.id), name:gear.name, tint:rarity.tint,
+        detail:owned?'Already owned · converts to '+TRADE.price(item.id)+' coins':rarity.name+' · '+about(item.id[0],gear)};
+    }
+    case 'trait':
+      return {art:POINT,name:K.traitName(item.id)+' trait',detail:'Adds one rank to your skill tree'};
+    case 'point':
+      return {art:POINT,name:'Skill point',detail:'Spend it in the skill tree'};
+    case 'supply': {
+      const supply=SUPPLIES.get(item.id);
+      return {art:pic(item.id),name:supply.name,detail:SUPPLIES.effect(supply)};
+    }
+    default:
+      return {art:COIN,name:'Coins'};
+  }
+}
+function renderLoot(message=''){
+  const {title,name,items}=lootPanel;
+  const rows=items.map((item,i)=>{
+    const {art,name,detail,tint}=describeLoot(item);
+    return `<li class="loot-row"><button type="button" data-item="${i}" aria-pressed="false">${art}<span style="color:${tint||'inherit'}">${name}${detail?`<small>${detail}</small>`:''}</span><b>+${item.amount.toLocaleString()}</b></button></li>`;
+  });
+  el.l.innerHTML=`<div><h2>${title}</h2><p><b style="--k:#ffcd78">${name}</b>${items.length?' Select a reward to take':''}</p><ul>${rows.join('')}</ul><p class="loot-status" role="status">${message||(!items.length?'Chest emptied.':'')}</p><footer><button data-a="take" disabled>Add to Bag</button><button data-a="close">${key('Esc')}Leave Chest</button></footer></div>`;
+  selectedLoot=null;
+  el.l.querySelector('[data-item], [data-a="close"]').focus({preventScroll:true});
+}
+function selectLoot(index){
+  if(!lootPanel?.items[index])return;
+  selectedLoot=index;
+  el.l.querySelectorAll('[data-item]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.item)===index)));
+  el.l.querySelector('[data-a="take"]').disabled=false;
+}
+function takeLoot(index=selectedLoot){
+  const item=lootPanel?.items[index];
+  if(!item)return;
+  const count=lootPanel.take(item);
+  if(!count){
+    el.l.querySelector('.loot-status').textContent='Your bag is full for this item.';
+    return;
+  }
+  item.amount-=count;
+  if(item.amount<=0)lootPanel.items.splice(index,1);
+  lootPanel.changed();
+  K.store();
+  K.sfx.coin();
+  renderLoot(item.amount>0?'Added what fits. The rest is still in the chest.':'Reward collected.');
+}
+function cache(panel){
+  lootPanel=panel;
+  el.l.hidden=false;
+  windowOn=true;
+  document.body.classList.add('chOn');
+  K.hold();
+  renderLoot();
+}
+const close = (grab = true) => { if (!windowOn) return; lootPanel=null;selectedLoot=null;windowOn = asking = false; el.l.hidden = true; document.body.classList.remove('chOn'); K.resume(grab); };
+const key2 = e => { if (e.repeat) return; if (e.code === 'KeyE') { e.preventDefault(); if (asking) return fight(); if(lootPanel)takeLoot(); } else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); close(e.code !== 'Escape'); } };
+const api = { cache, hide, refill: i => { K.S.chests = K.S.chests.filter(q => q !== i); if (now && i === isle) hide(); }, LOOT, LOOK, SIZE, prep, make, pose, init, load, place, push, near, tick, open, hud, shot: frameShot, key: key2, close, waiting: () => !!now && beaten() && !taken(), get isOpen() { return windowOn; }, get at() { return now && spot(); }, get dbg() { return { up, ot, shown, won, shut, asking }; } }; return api;
 })();
