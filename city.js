@@ -899,7 +899,10 @@ const tutorialStep = S => {
   const q = S.gear?.q || {};
   if (q.loaf === 1) return 'loaf';
   if (q.boar >= 0) return 'boar';
-  if (!S.tutorials?.potionSlot && !q.loaf && q.boar === undefined) return 'inventory';
+  if (!S.tutorials?.potionSlot && !q.loaf && q.boar === undefined) {
+    if (!q.metLinnet && !q.inventory) return 'guide';
+    return 'inventory';
+  }
   if (!q.loaf) return 'loaf';
   if (q.boar === undefined) return 'boar';
   if (!q.lord && !q.gearUpgrade) return 'gear';
@@ -934,7 +937,7 @@ const quests = (n, S) => { // small jobs. Returns the extra line and button, if 
   if (n.id === 'osric' && step === 'inn' && !q.inn) return ['You’ve earned a night off. I’ll keep the middle room for you.', btn('t-q-inn', 'A night at the Griffin', 1)];
   if (n.id === 'aldric' && step !== 'boar' && step !== 'lord' && step !== 'done') return ['', ''];
   if (n.id === 'nan' && step !== 'loaf' && !q.loaf) return ['', ''];
-  if (n.id === 'linnet' && step === 'inventory') {
+  if (n.id === 'linnet' && (step === 'inventory' || step === 'guide')) {
     return ['Have a moment? I can show you how to keep a potion within reach.', btn('t-q-inventory', 'Pack a potion', 1)];
   }
   if (n.id === 'aldric') { if (q.boar === undefined) return ['There are too many Tuskbacks near the road. Thin them out for me, five should do, and the city will pay you.', btn('t-q-boar', 'I\'ll do it', 1)]; if (q.boar >= 0 && k - q.boar < 5) return [`${Math.max(0, k - q.boar)} of 5 so far. They roam all over Fernreach.`, '']; if (q.boar >= 0) return ['Five boars, just as I asked. The road is safer for it. Here is your pay.', btn('t-q-boarpay', 'Take 60 coins', 1)]; if (S.open < 1) return ['One last thing. The Crimson Warlord hides in a cave somewhere on Fernreach. Find him, bring him down and there are 150 coins in it for you. Get to level 3 first.', '']; if (!q.lord) return ['You beat the Warlord? The whole city heard the bells. You have earned this.', btn('t-q-lord', 'Take 150 coins', 1)]; return ['Good to see you in one piece.', '']; }
@@ -987,6 +990,7 @@ const goal = S => {
     if (night <= .5) return ['Return to the inn after dark', ''];
     return [window.INDOORS?.open ? 'Sleep upstairs in Room 2' : 'Ask Osric for a free room', ''];
   }
+  if (step === 'guide') return ['Talk to Linnet, the City Guide, at the clock tower', ''];
   if (step === 'inventory') return [q.inventory ? 'Drag a potion onto your hotbar' : 'Talk to Linnet at the clock tower', ''];
   if (step === 'loaf' && !q.loaf) return ['Meet Nan at Tully’s Bakery', ''];
   if (step === 'boar' && q.boar === undefined) return ['Meet Captain Aldric at the south gate', ''];
@@ -1016,7 +1020,7 @@ const marks = S => { // everything the maps point out in the city
   }
   J.forEach(j => { if (j.state === 'ready') person(j.id === 'loaf' ? 'pell' : 'aldric', j.who, j.id === 'loaf' ? j.text : j.name + ' done. Collect your reward', 'ready'); });
   const gate = { id: 'gate', icon: 'gate', tone: 'gate', group: 'Exits', name: 'South gate', sub: 'Fernreach starts across the bridge', x: GATE.x, z: GATE.z }; if (out.length) Object.assign(gate, { quest: 'active', job: out[0].name, jobSub: out[0].id === 'boar' ? out[0].text + ' on Fernreach' : out[0].text }); l.push(gate);
-  l.push({ id: 'linnet', icon: 'help', quest: MARKERS.questSymbol(at('linnet').npc, S) ? 'new' : null, job: 'Pack a potion', jobSub: 'Linnet, city guide', group: 'Places', name: 'Linnet, city guide', sub: 'Knows where everything is', x: at('linnet').x, z: at('linnet').z }, { id: 'clock', icon: 'clock', group: 'Places', name: 'Clock tower', sub: 'Central plaza', x: 0, z: 0 }, { id: 'church', icon: 'church', group: 'Places', name: 'Cathedral', sub: 'Landmark district', x: 0, z: -106 }, { id: 'garden', icon: 'tree', group: 'Places', name: 'Pavilion garden', sub: 'Quiet corner west of the plaza', x: -69.7, z: 28.9 }); return l; };
+  l.push({ id: 'linnet', icon: 'help', quest: MARKERS.questSymbol(at('linnet').npc, S) ? 'new' : null, job: tutorialStep(S) === 'guide' ? 'Talk to Linnet' : 'Pack a potion', jobSub: 'Linnet, city guide', group: 'Places', name: 'Linnet, city guide', sub: 'Knows where everything is', x: at('linnet').x, z: at('linnet').z }, { id: 'clock', icon: 'clock', group: 'Places', name: 'Clock tower', sub: 'Central plaza', x: 0, z: 0 }, { id: 'church', icon: 'church', group: 'Places', name: 'Cathedral', sub: 'Landmark district', x: 0, z: -106 }, { id: 'garden', icon: 'tree', group: 'Places', name: 'Pavilion garden', sub: 'Quiet corner west of the plaza', x: -69.7, z: 28.9 }); return l; };
 const daylight = (P, f) => { const t = tod, li = lights.map(l => l.intensity); tod = .42; shine(P); lights.forEach(l => { l.intensity = 0; }); f(); tod = t; shine(P); lights.forEach((l, i) => { l.intensity = li[i]; }); }; // the full map is always photographed by day
 const drawMap = (c, P) => { const s = 1.8; c.save(); c.translate(132, 132); c.scale(s, s); c.translate(-P.x, -P.z); c.imageSmoothingEnabled = true; c.drawImage(mapPic, -200, -200, 400, 400); c.restore(); };
 const gearStats = S => { const g = gearOf(S); return { atk: WEAPONS[g.wi].atk, def: ARMOR[g.ai].def, hp: ARMOR[g.ai].hp, en: ARMOR[g.ai].en, sword: WEAPONS[g.wi].name, armor: ARMOR[g.ai].name }; };

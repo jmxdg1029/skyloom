@@ -67,3 +67,6 @@
 #cmenu:has(.questHint) .grid{overflow:visible}
 @media(max-height:610px) and (orientation:landscape){#cmenu nav,#cmT,#cmG{gap:4px}#cmenu nav i{width:clamp(26px,6vh,40px);height:clamp(26px,6vh,40px)}#cmenu nav{overflow-y:auto}}
 @media(max-width:760px) and (orientation:portrait){#cmenu nav{overflow-x:auto}#cmenu nav button{flex-shrink:0}}
+
+#cmenu .questHint .potionDemo{position:absolute;inset:15%;width:70%;height:70%;opacity:0;pointer-events:none;z-index:20;filter:drop-shadow(0 0 5px #ffc941)}
+#cmenu:has(.questHint) .skT{overflow:visible}

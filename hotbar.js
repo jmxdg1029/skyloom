@@ -14,6 +14,7 @@ window.HOTBAR = (() => {
     return KEYS.map((k, n) => known(b[n], skills) && b.indexOf(b[n]) === n ? b[n] : null); };
   const put = (e, n) => { // it sits in one slot only. If it came from another slot, the two trade places
     const b = K.S.bar; if (!known(e, K.S.skills) || !(n in KEYS) || b[n] === e) return false; const was = at(e); if (was >= 0) b[was] = b[n]; b[n] = e;
+    if (e === K.S.tutorials.skillDrag) delete K.S.tutorials.skillDrag;
     if (isSup(e) && SUPPLIES.get(e).kind === 'potion') K.S.tutorials.potionSlot = true;
     return true;
   };
@@ -74,5 +75,6 @@ window.HOTBAR = (() => {
     K = k; const p = $('cmenu'); p.addEventListener('pointerdown', start); addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', end); addEventListener('pointercancel', end); addEventListener('blur', stop);
     p.addEventListener('click', e => { if (quiet) { quiet = false; e.stopPropagation(); } }, true); p.addEventListener('dragstart', e => e.preventDefault()); // the click that ends a drag is not a click
   };
-  return { init, KEYS, empty, clean, put, off, strip, slotIcon, onChoose: f => { choose = f; }, view, fresh, press, key, stop, slot: code => KEYS.indexOf(code) };
+  const firstLesson = () => { tree = K.TREES.find(t => t.id !== 'char').id; fresh(); };
+  return { firstLesson, init, KEYS, empty, clean, put, off, strip, slotIcon, onChoose: f => { choose = f; }, view, fresh, press, key, stop, slot: code => KEYS.indexOf(code) };
 })();

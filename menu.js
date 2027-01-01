@@ -55,6 +55,7 @@ const questView = () => {
       : 'Buy a potion from Mirelle in the east market, then return here.' }, ...jobs];
   const step = CITY.tutorialStep(K.S);
   if (step !== 'inventory') tasks.shift();
+  if (step === 'guide') tasks.push({id:'guide',name:'Talk to Linnet',who:'Linnet · City Guide',state:'active',text:'Find Linnet near the clock tower. Follow her yellow quest marker, approach her, and interact to talk.'});
   if (step === 'gear') tasks.push({id:'gear', name:'Gear up', who:'Perrin · Light armour',
     state:'active', text:'Visit Perrin east of the clock tower. Buy the Padded Coat for 35 gold, or equip armour you already own at the shop. Getting equipped completes the quest.'});
   if (step === 'inn') tasks.push({id:'inn', name:'A night at the Griffin', who:'Osric · Sleeping Griffin', state:q.inn ? 'active' : 'available',
@@ -76,6 +77,31 @@ const questView = () => {
     (guide ? '<div class="row">' + btn('practice',q.inventory ? 'Show me how' : 'Accept quest',true) + '</div>' : '');
   return [pane('Quest list',list), pane(selected.name,detail)];
 };
+const animateDrag = (source, target) => {
+  source.classList.add('questHint');
+  target.classList.add('questHint');
+  const art = source.querySelector('img,svg');
+  if (!art || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ghost = art.cloneNode(true);
+  ghost.removeAttribute('id');
+  ghost.setAttribute('aria-hidden','true');
+  ghost.classList.add('potionDemo');
+  source.append(ghost);
+  const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
+  const move = 'translate(' + (to.left + to.width/2 - from.left - from.width/2) + 'px,' +
+    (to.top + to.height/2 - from.top - from.height/2) + 'px)';
+  ghost.animate([{opacity:0},{opacity:.9,offset:.2,transform:'translate(0,0)'},{opacity:.9,offset:.78,transform:move},{opacity:0,transform:move}],{duration:2200,iterations:Infinity});
+};
+const guideSkill = () => {
+  const id = K.S.tutorials.skillDrag;
+  if (tab !== 'skills' || !Number.isInteger(id)) return;
+  const source = $('cmL').querySelector('[data-a="node-' + id + '"]');
+  const bar = $('cmL').querySelector('.skB');
+  if (!source || !bar) return;
+  const target = bar.querySelector('.none') || bar.querySelector('button');
+  bar.nextElementSibling.textContent = 'Drag the highlighted skill onto the hotbar. Use the slot key in combat.';
+  animateDrag(source, target);
+};
 const guidePotion = () => {
   if (!guiding || tab !== 'bag') return;
   const bar = $('cmL').querySelector('.skB');
@@ -94,16 +120,7 @@ const guidePotion = () => {
   target.classList.add('questHint');
   bar.nextElementSibling.textContent = 'Drag the highlighted potion here, or select it and tap a slot.' +
     (target.classList.contains('none') ? '' : ' This replaces the current shortcut.');
-  const ghost = source.querySelector('img')?.cloneNode();
-  if (!ghost) return;
-  ghost.className = 'potionDemo';
-  ghost.alt = '';
-  source.append(ghost);
-  const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
-  const move = 'translate(' + (to.left + to.width/2 - from.left - from.width/2) + 'px,' +
-    (to.top + to.height/2 - from.top - from.height/2) + 'px)';
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    ghost.animate([{opacity:0},{opacity:.9,offset:.2,transform:'translate(0,0)'},{opacity:.9,offset:.78,transform:move},{opacity:0,transform:move}],{duration:2200,iterations:Infinity});
+  animateDrag(source, target);
 };
 const bagView = () => { const all = items(), l = all.filter(i => kind === 'all' || i.kind === kind), S = K.S; let it = l.find(i => i.id === pick) || l[0]; pick = it ? it.id : '';
   const L = pane('Items', `<div class="chips" role="group" aria-label="Show">${KINDS.map(([k, t]) => `<button data-a="kind-${k}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><div class="grid">${l.map(i => `<button class="slot${i.on ? ' on' : ''}${i.gear ? ' rare' : ''}${i.sup ? ' sup' : ''}"${i.gear ? ` style="--r:${rar(i.id)}"` : ''} data-a="item-${i.id}" aria-pressed="${i === it}" aria-label="${i.name}${i.gear ? ', ' + DROPS.RARITY[DROPS.rarity(i.id)].name : ''}${i.n ? ', ' + i.n : ''}${i.on ? ', equipped' : ''}" title="${i.name}">${i.pic}${i.n ? `<b>${i.n}</b>` : ''}${i.on ? '<em>E</em>' : ''}</button>`).join('')}${'<span class="slot"></span>'.repeat(Math.max(0, SLOTS - l.length))}</div>`, coins(), HOTBAR.strip(it && it.sup ? it.id : null, all.some(i => i.sup) ? 'Drag a potion or food onto a slot. Drag it off to take it away.' : 'Buy potions and food in the city, then drag them here.'));
@@ -142,7 +159,17 @@ const allyView = () => { const S = K.S, order = { in: 0, won: 1, free: 2, hid: 3
 const draw = () => { if (!open) return; const f = document.activeElement, a = f && f.dataset && $('cmenu').contains(f) ? f.dataset.a || f.dataset.t : '', [L, R] = { char: charView, bag: bagView, quests: questView, allies: allyView, skills: () => HOTBAR.view({ pane, line, btn }) }[tab](), top = $('cmR').scrollTop, topL = $('cmL').scrollTop, side = ($('cmL').querySelector('.folk') || {}).scrollLeft;
   $('cmenu').className = 'v-' + tab; $('cmL').innerHTML = L; $('cmR').innerHTML = R; $('cmL').scrollTop = topL; if (side) $('cmL').querySelector('.folk').scrollLeft = side; $('cmR').scrollTop = draw.key === tab + ally ? top : 0; draw.key = tab + ally;
   document.querySelectorAll('#cmT button').forEach(b => { const on = b.dataset.t === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-  wire(); guidePotion(); if (a) { const b = $('cmenu').querySelector(`[data-a="${a}"]:not(:disabled),[data-t="${a}"]`) || $('cmenu').querySelector('#cmT [aria-selected=true]'); b && b.focus({ preventScroll: true }); } };
+  if (tab === 'skills' && !K.S.tutorials.firstSkill && K.points() > 0) {
+    const learn = $('cmR').querySelector('[data-a^="learn-"]:not(:disabled),[data-a^="grow-"]:not(:disabled)');
+    if (learn) {
+      learn.classList.add('questHint');
+      const hint = document.createElement('p');
+      hint.textContent = 'Your first skill · Read the effect, then press Learn to spend 1 point.';
+      hint.setAttribute('role','status');
+      $('cmR').querySelector('.body').prepend(hint);
+    }
+  }
+  wire(); guidePotion(); guideSkill(); if (a) { const b = $('cmenu').querySelector(`[data-a="${a}"]:not(:disabled),[data-t="${a}"]`) || $('cmenu').querySelector('#cmT [aria-selected=true]'); b && b.focus({ preventScroll: true }); } };
 
 /* ---------- The stage ---------- */
 const makeStage = () => { const T = K.T; stage = new T.Scene(); stage.fog = new T.Fog(0xffffff, 90, 100); cam = new T.PerspectiveCamera(30, 1, .1, 60);
@@ -170,11 +197,12 @@ const frame = dt => { if (!open) return; now += dt; const id = tab === 'allies' 
   floor.position.set(p.x, p.y + .004, p.z); shade.position.set(p.x, p.y + .008, p.z); glow.position.set(p.x - sx * 3, y + .1, p.z - cz * 3); glow.rotation.y = yaw; light.target.position.copy(p); light.position.set(p.x + sx * 5 - cz * 2.6, p.y + 5.5, p.z + cz * 5 + sx * 2.6); wire(); };
 
 /* ---------- Opening, closing and input ---------- */
-const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; if (t === 'skills') HOTBAR.fresh(); open = true; tab = t === 'practice' ? 'quests' : t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); if (t === 'practice') press('practice'); else draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); if (window.TUTOR && t !== 'practice') TUTOR.page(tab); };
+const show = (t = 'char') => { if (!stage) makeStage(); backdrop(); sure = ''; if (t === 'skills') HOTBAR.fresh(); if (t === 'firstskill') HOTBAR.firstLesson(); open = true; tab = t === 'firstskill' ? 'skills' : t === 'practice' ? 'quests' : t; turn = .35; act = null; $('cmenu').hidden = false; document.body.classList.add('menuOn'); if (t === 'practice') press('practice-now'); else draw(); $('cmT').querySelector('[aria-selected=true]').focus({ preventScroll: true }); if (window.TUTOR && t !== 'practice' && t !== 'firstskill') TUTOR.page(tab); };
 const hide = () => { guiding = false; if (!open) return; HOTBAR.stop(); home(); for (const k in copies) { copies[k].g.traverse(m => { if (m.userData.was) m.material = m.userData.was; }); K.drop(copies[k].g); } copies = {}; open = false; $('cmenu').hidden = true; document.body.classList.remove('menuOn'); };
 const go = t => { if (t === tab) return; guiding = false; HOTBAR.stop(); tab = t; sure = ''; if (t === 'skills') HOTBAR.fresh(); if (t === 'bag') { kind = 'all'; pick = ''; } draw(); if (window.TUTOR) TUTOR.page(tab); };
 const press = a => { const [k, v] = a.split('-'); const previous = sure;
   if (k === 'job') { questPick = v; return draw(); }
+  if (k === 'practice' && a !== 'practice-now') return K.inventoryLesson();
   if (k === 'practice') {
     const potion = potionOwned();
     if (!potion) return draw();

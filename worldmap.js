@@ -39,11 +39,11 @@ const badge = (c, x, y, r, q) => {
   c.fillStyle = '#192636';
   c.fill();
   c.lineWidth = Math.max(1, r * .12);
-  c.strokeStyle = active ? '#65eaff' : '#ffde32';
+  c.strokeStyle = '#ffde32';
   c.stroke();
   if (active) {
     c.rotate(Math.PI / 4);
-    c.fillStyle = '#65eaff';
+    c.fillStyle = '#ffde32';
     c.fillRect(-r * .48, -r * .48, r * .96, r * .96);
   } else {
     const image = MARKERS.questImage(q === 'ready' ? '?' : '!');

@@ -20,7 +20,7 @@ const questSymbol = (npc, save) => {
   const q = save.gear?.q || {};
   const step = CITY.tutorialStep(save);
   switch (npc.id) {
-    case 'linnet': return step === 'inventory' && !q.inventory ? '!' : '';
+    case 'linnet': return ['guide','inventory'].includes(step) && !q.inventory ? '!' : '';
     case 'osric': return step === 'inn' && !q.inn ? '!' : '';
     case 'nan': return step === 'loaf' && !q.loaf ? '!' : '';
     case 'pell': return q.loaf === 1 ? '?' : '';
@@ -99,6 +99,20 @@ const lift = (c, foe) => {
 const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
   if (!mesh) return;
   let used = 0;
+  const showQuest = (symbol, x, y, z, d, far = 44) => {
+    if (!o.cam.isPerspectiveCamera || d >= far) return;
+    let icon = questIcons[used++];
+    if (!icon) {
+      icon = new T.Sprite(questMaterials[symbol]);
+      questIcons.push(icon);
+      o.scene.add(icon);
+    }
+    icon.material = questMaterials[symbol];
+    icon.visible = true;
+    const size = Math.max(.64, d * .082) * Math.min(1, (far - d) / 4);
+    icon.scale.setScalar(size);
+    icon.position.set(x, y + size * .5 + .035 * Math.sin(o.time * 3), z);
+  };
   for (const icon of questIcons) icon.visible = false;
   const dt = Math.min(.1, Math.max(0, o.time - was)), cp = o.cam.position; was = o.time; let n = 0; mesh.visible = !o.cine; if (o.cine) return;
   const put = (c, foe, on) => {
@@ -109,18 +123,8 @@ const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
     const y = lift(c, foe); let m = mem.get(c); if (!m) mem.set(c, m = { y, s: on ? 1 : 0, a: n * 1.7 }); const k = Math.min(1, dt * 9); m.y += (y - m.y) * k; if (!foe) m.y = Math.max(m.y,y-.015); m.s += ((on ? 1 : 0) - m.s) * Math.min(1, dt * 12); if (m.s < .02) return;
     if (symbol) {
       if (!on || !o.cam.isPerspectiveCamera) return;
-      let icon = questIcons[used++];
-      if (!icon) {
-        icon = new T.Sprite(questMaterials[symbol]);
-        questIcons.push(icon);
-        o.scene.add(icon);
-      }
-      icon.material = questMaterials[symbol];
-      icon.visible = true;
-      const size = Math.max(.64, d * .082) * Math.min(1, (far - d) / 4);
-      icon.scale.setScalar(size);
-      const clearance = c.npc.id === 'aldric' ? .48 : .17; // clear the raised spear
-      icon.position.set(v.x, v.y + m.y + size * .5 + clearance + .035 * Math.sin(o.time * 3), v.z);
+      const clearance = c.npc.id === 'aldric' ? .48 : .17;
+      showQuest(symbol, v.x, v.y + m.y + clearance, v.z, d, far);
       return;
     }
     const near = Math.min(1, Math.max(0, (d - .5) / 1.2)), s = m.s * near * Math.min(1, (far - d) / 6) * Math.min(1.35, Math.max(1, d / 14)) * (c.boss ? 3.2 : foe ? 1.15 : .35 * (c.small || 1)), i = n++ * 4, q = foe ? RED : GREEN;
@@ -128,6 +132,20 @@ const tick = o => { // o: time, cam, folk, npcs, party, foes, tam, talking, cine
   };
   const free = c => c !== o.talking && !(c.bubble && c.bubble.visible);
   o.foes.forEach(c => put(c, true, c.hp > 0)); o.party.forEach(c => put(c, false, !c.out && free(c))); o.npcs.forEach(c => put(c, false, !c.kneel && free(c))); if (o.tam) { o.tam.deep = true; put(o.tam, false, free(o.tam)); } o.folk.forEach(c => put(c, !!c.foe, c.hp !== 0 && free(c))); // red while a guard is after you
+  if (o.doors) {
+    for (const npc of CITY.CAST) {
+      if (!npc.shop) continue;
+      const symbol = questSymbol(npc, o.save);
+      const destination = npc.id === 'perrin' && CITY.tutorialStep(o.save) === 'gear'
+        || npc.id === 'osric' && CITY.tutorialStep(o.save) === 'inn';
+      if (!symbol && !destination) continue;
+      const door = INDOORS.doorOf(npc.shop);
+      const x = door.x + Math.sin(door.ry) * 1.35;
+      const z = door.z + Math.cos(door.ry) * 1.35;
+      const y = CITY.height(x, z) + .75;
+      showQuest(symbol || '!', x, y, z, Math.hypot(x - cp.x, y - cp.y, z - cp.z));
+    }
+  }
   mesh.geometry.instanceCount = n; pos.needsUpdate = tint.needsUpdate = true;
 };
 const lockAt = e => (e.boss && !e.duel && TOPS[e.B.top] || e.tall || 2) * .55; // the lock-on sign sits on the body, so it never covers the diamond

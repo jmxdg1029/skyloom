@@ -1392,7 +1392,9 @@ const gain = (xp, coin) => {
   xp = Math.round(xp * part * (restedLeft() > 0 ? 1.05 : 1)); coin = Math.round(coin * part);
   const shut = sealed();
   S.xp += xp; S.coin += coin; sfx.coin();
-  while (S.xp >= need()) { S.xp -= need(); S.lvl++; P.hp = maxHp(); P.en = maxEn(); sfx.level(); burst(P.x, P.y + 1, P.z, 40, 0xffe08a, 7, .15, 4); if (airy()) { AIR.pillar(P.x, P.y, P.z, 1.5, 9, 0xffb84a, 1.7, fp() ? .5 : 1); AIR.ring(P.x, P.y, P.z, 5, 0xffb84a, fp() ? .8 : 1.6, 1); AIR.rise(P.x, P.y, P.z, 46, 0xffdc8a, 1.3, 3); } banner('Level ' + S.lvl, spendable() ? 'You earned a skill point' + (touch ? '' : `. Press ${KL('KeyK')} to spend it`) : 'Stronger and fully healed', 3.2); drawArts(); }
+  while (S.xp >= need()) { S.xp -= need(); S.lvl++;
+    if (!S.tutorials.firstSkill && !S.skills.some(n => n > 0) && !S.traits.some(n => n > 0)) S.tutorials.skillPending = true;
+    P.hp = maxHp(); P.en = maxEn(); sfx.level(); burst(P.x, P.y + 1, P.z, 40, 0xffe08a, 7, .15, 4); if (airy()) { AIR.pillar(P.x, P.y, P.z, 1.5, 9, 0xffb84a, 1.7, fp() ? .5 : 1); AIR.ring(P.x, P.y, P.z, 5, 0xffb84a, fp() ? .8 : 1.6, 1); AIR.rise(P.x, P.y, P.z, 46, 0xffdc8a, 1.3, 3); } banner('Level ' + S.lvl, spendable() ? 'You earned a skill point' + (touch ? '' : `. Press ${KL('KeyK')} to spend it`) : 'Stronger and fully healed', 3.2); drawArts(); }
   if (shut && !sealed()) { sfx.parry(); talk(`Level ${S.lvl}! The boss chamber is open now. ` + (found() ? ISLES[S.isle].boss.name + ' is waiting in the cave.' : denClue() + '.'), 7); }
   store();
 };
@@ -2130,7 +2132,7 @@ function motionSample(view) {
   m.drawn=!!drawn;
   return m;
 }
-const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ save: S, time, scene, cam, talking, cine, foes: online() ? [...foes, ...WATCH.theirs()] : foes, party: online() ? [...party, ...PALS.ghosts()] : party, npcs, folk: outside() ? online() ? CITY.folk.filter(c => !c.hot) : CITY.folk : indoors() ? INDOORS.folk : [], tam: cave || indoors() ? null : world.userData.tam || null }); if (!view && indoors() && state !== 'title') INDOORS.outlook(); // scene -> bright areas -> two blurs + shafts -> graded frame
+const present = (view = null) => { const scn = view ? view.scene : scene, eye = view ? view.cam : cam; if (!view && window.MARKERS && world) MARKERS.tick({ doors: outside() && !!window.INDOORS, save: S, time, scene, cam, talking, cine, foes: online() ? [...foes, ...WATCH.theirs()] : foes, party: online() ? [...party, ...PALS.ghosts()] : party, npcs, folk: outside() ? online() ? CITY.folk.filter(c => !c.hot) : CITY.folk : indoors() ? INDOORS.folk : [], tam: cave || indoors() ? null : world.userData.tam || null }); if (!view && indoors() && state !== 'title') INDOORS.outlook(); // scene -> bright areas -> two blurs + shafts -> graded frame
   if (airy()) { const h = view ? 0 : HIT.daze; let sunIn = 0; if (!view && !cave && !indoors()) { const s = sunV().copy(sunDir).multiplyScalar(400).add(cam.position).project(cam); sunIn = s.z < 1 ? clamp(1.35 - Math.hypot(s.x, s.y) * .8, 0, 1) * sky.material.uniforms.k.value : 0; } post.final.uniforms.foc.value = view ? 0 : lerp(post.final.uniforms.foc.value, cine || state === 'pause' || state === 'title' ? 1 : .22, .12);
     present.info = AIR.render({ motion: motionSample(view), scene: scn, cam: eye, view: !!view, grade: GRADE[view ? 0 : S.isle], sun: sunIn, haze: h, focus: post.final.uniforms.foc.value, lens: view || !window.FPV ? [0, 0, 0] : FPV.lens }); if (window.SMOOTH) SMOOTH.hold(); return; }
   if (!post) { ren.render(scn, eye); if (window.SMOOTH) SMOOTH.hold(); return; } const p = post, G2 = GRADE[view ? 0 : S.isle], draw = (m, t) => { p.q.material = m; ren.setRenderTarget(t); ren.render(p.sc, p.c); };
@@ -2176,9 +2178,12 @@ const drawArts = () => {
   const press = (e, f) => { e.onpointerdown = ev => { ev.preventDefault(); ev.stopPropagation(); f(); }; return e; }; artEls = S.bar.map((i, n) => press($('art' + n), () => useSlot(n))); if ($('sp')) press($('sp'), () => skillTree());
 };
 const plural = n => n + (n === 1 ? ' skill point' : ' skill points');
-const skillTree = () => openMenu('skills'); // a page of the character menu, see hotbar.js
-const learn = i => { if (!canLearn(i)) return sfx.no(); S.skills[i]++; sfx.level(); store(); drawArts(); MENU.refresh(); };
-const grow = i => { if (!canGrow(i)) return sfx.no(); const h = maxHp(), e = maxEn(); S.traits[i]++; P.hp += maxHp() - h; P.en += maxEn() - e; sfx.level(); store(); drawArts(); MENU.refresh(); }; // new health and stamina arrive full
+const skillTree = () => {
+  const first = !S.tutorials.firstSkill && points() > 0 && !S.skills.some(n => n > 0) && !S.traits.some(n => n > 0);
+  openMenu(first ? 'firstskill' : 'skills');
+}; // a page of the character menu, see hotbar.js
+const learn = i => { if (!canLearn(i)) return sfx.no(); S.skills[i]++; if (!S.tutorials.firstSkill) S.tutorials.skillDrag = i; S.tutorials.firstSkill = true; S.tutorials.skillPending = false; sfx.level(); store(); drawArts(); MENU.refresh(); };
+const grow = i => { if (!canGrow(i)) return sfx.no(); const h = maxHp(), e = maxEn(); S.traits[i]++; S.tutorials.firstSkill = true; S.tutorials.skillPending = false; P.hp += maxHp() - h; P.en += maxEn() - e; sfx.level(); store(); drawArts(); MENU.refresh(); }; // new health and stamina arrive full
 /* Face portraits, photographed once each from the game's own characters. */
 const faces = {};
 const portrait = d => {
@@ -2195,14 +2200,23 @@ const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent
 const hud = new window.SAOHUD({ root: $('hud'), showParty: innerWidth > 700 && !matchMedia('(pointer:coarse)').matches });
 const bossBar = new window.BOSSBAR($('hud'));
 let nextRadar = 0;
-const hudTick = (dt = 0) => { if (TUTOR && state === 'play') { TUTOR.tick(P, dt, inTown()); townT = townNow() && !cine && !going && !indoors() ? townT + dt : 0; if (townT > 1.2) { townT = 0; setTimeout(() => { if (state === 'play' && !cine && !going && !greet()) offerFirstQuest(); }); } }
+const hudTick = (dt = 0) => {
+  if (S.tutorials.skillPending && !S.tutorials.firstSkill && state === 'play' && P.hp > 0 && !cine && !going && !online()) {
+    state = 'pause';
+    unlock();
+    guardOn(false);
+    showPanel('Your first skill point', '<div class="questSheet skillPrompt"><h3>Press <kbd>' + KL('KeyK') + '</kbd> to open Skills</h3><p>You earned a skill point! Choose a skill, read its effect, and press Learn to spend your point.</p><footer><button data-a="resume">Later</button><button class="go" data-a="skill-open">Open Skills</button></footer></div>');
+    S.tutorials.skillPending = false;
+    store();
+  }
+ if (TUTOR && state === 'play') { TUTOR.tick(P, dt, inTown()); townT = townNow() && !cine && !going && !indoors() ? townT + dt : 0; if (townT > 1.2) { townT = 0; setTimeout(() => { if (state === 'play' && !cine && !going) greet(); }); } }
   hud.exp(S.xp, need()); if (window.BLOCK) BLOCK.sync(P.guard, dt);
   if (window.FPV) { if (hintT > 0 && state === 'play' && (hintT -= dt) <= 0) viewHint(0); txt('swB', FPV.away ? 'Draw sword' : 'Sword away'); $('swH').hidden = !(FPV.on || inTown() && !FPV.away); txt('swT', FPV.away ? 'Draw sword' : 'Put sword away'); }
   const i = S.isle, I = ISLES[i]; hud.sync([{ id: 'hero', name: 'Player', level: S.lvl, hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), tired: time < (P.tired || 0) || (P.dry && P.rest > 0), winded: state === 'play' && (P.en < STAM.cost.s1 || time < (P.nope || 0)), coins: S.coin },
     ...party.map(c => ({ id: c.d.id, name: c.name, face: portrait(c.d), role: c.d.weapon[0].toUpperCase() + c.d.weapon.slice(1), level: S.lvl, hp: c.hp, maxHp: maxHp(), down: c.out > 0 })), ...(online() ? PALS.members() : [])]);
   const [qt, qn] = inTown() ? CITY.goal(S) : duel ? ['Win the duel against ' + duel.name, ''] : S.open > i ? boss && !boss.deadT ? [`Defeat ${I.boss.name} again (level ${boss.B.lvl})`, '0 / 1'] : CHESTS && CHESTS.waiting() ? ['Open the treasure chest in the boss chamber', '0 / 1'] : [i < 3 ? 'Take the thread in the cave to ' + ISLES[i + 1].name : 'Take the last thread home', ''] : sealed() ? [`Reach level ${I.boss.entry} to open the boss chamber`, `${S.lvl} / ${I.boss.entry}`] : !found() ? [`Find the cave of ${I.boss.name}`, ''] : [`Defeat ${I.boss.name} (level ${I.boss.lvl})`, '0 / 1'];
   const start = S.gear?.q?.boar;
-  if (i === 0 && !duel && !cave && ['inventory','loaf','gear','inn'].includes(CITY.tutorialStep(S))) {
+  if (i === 0 && !duel && !cave && ['guide','inventory','loaf','gear','inn'].includes(CITY.tutorialStep(S))) {
     txt('questT', CITY.goal(S)[0]);
     txt('questN', '');
   } else if (i === 0 && !inTown() && !duel && !cave && start >= 0) {
@@ -2322,6 +2336,17 @@ const useStone = () => { // the first click wakes it, then the list opens. After
 const wayMenu = () => { state = 'pause'; unlock(); guardOn(false); showPanel('Waystone', `<p>${S.way.length > 1 ? 'Choose where to teleport.' : 'Unlock more waystones and you can teleport between them.'}</p>` + ['town', 0, 10, 1, 11, 2, 12, 3, 13].filter(id => id === 'town' ? CITY : id < 10 || S.way.includes(id) || id === wayId()).map(id => { const has = S.way.includes(id), here = id === wayId(); return `<div class="ware"><div>${wayName(id)}<small>${has ? id === 'town' ? CITY.SUB : `Floor ${id % 10 + 1}. ` + (id >= 10 ? 'At the far end of the road' : ISLES[id].sub) : 'Go there and click its waystone to unlock it'}</small></div><button data-a="way-${id}" ${has && !here ? '' : 'disabled'}>${here ? 'You are here' : has ? 'Teleport' : 'Locked'}</button></div>`; }).join('') + '<div class="row" style="margin-top:16px"><button class="go" data-a="resume">Close</button></div>'); };
 const warp = id => { if (S.way.includes(id) && id !== wayId()) travel(wayName(id), () => warpTo(id)); };
 const warpTo = id => { id === 'town' ? enter(0, true) : enter(id % 10); stone = stones.find(q => q.id === id); P.x = stone.x + 2.2; P.z = stone.z + 1.6; P.y = height(P.x, P.z); party.forEach((c, k) => place(c, P.x + [1.5, .3, 2.6][k], P.z + [1, 1.9, 2][k], Math.PI)); resume(); arrive(); sfx.parry(); if (airy()) { AIR.pillar(P.x, P.y, P.z, 1.7, 14, 0x6fb8ff, 1.9, 1.5); AIR.ring(P.x, P.y, P.z, 5, 0x8fd0ff, 2.2, 1); AIR.shards(P.x, P.y + 1.2, P.z, 46, 0x7fc8ff, 4.5, .1); AIR.rise(P.x, P.y, P.z, 50, 0x9fdcff, 1.4, 3.6); } else burst(P.x, P.y + 1, P.z, 30, 0xc08cff, 4, .1, 3); const w = $('warp'); w.className = ''; void w.offsetWidth; w.className = 'on'; };
+const inventoryLessonPrompt = () => {
+  resume(false);
+  state = 'pause';
+  unlock();
+  guardOn(false);
+  showPanel('Open your inventory', '<div class="questSheet inventoryPrompt"><h3>Press <kbd>' + KL('KeyI') + '</kbd> to open your Bag</h3><p>Next, we’ll show you how to drag a potion onto your hotbar.</p><footer><button data-a="resume">Later</button><button class="go" data-a="inventory-open">Open Bag</button></footer></div>');
+};
+const startInventoryLesson = () => {
+  resume(false);
+  openMenu('practice');
+};
 const openMenu = tab => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); for (const k in keys) keys[k] = false; if (window.FPV) { slung = inTown() && FPV.away; FPV.whole(); FPV.sheathe(false, true); } MENU.show(tab); };
 const useItem = id => { // from the bag: put on a sword or armor, or use a potion or food. True when it worked
   if (SUPPLIES.is(id)) return supply(id); const q = CITY.gearOf(S), i = +id.slice(1), k = id[0]; if (!q[k] || !q[k].includes(i)) return false;
@@ -2371,7 +2396,11 @@ const showTownQuest = detail => {
   if (body) showPanel(talking.npc.name, body);
   else showTownDialogue();
 };
-const townTalk = c => { if (window.CHATTER) CHATTER.stop(c); state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; showTownQuest(false); };
+const townTalk = c => { if (window.CHATTER) CHATTER.stop(c); state = 'pause'; unlock(); guardOn(false); c.mark = c.mark || { visible: false }; talking = c; talkShot(c); if (c.tag) c.tag.visible = false; if (c.npc.id === 'linnet' && CITY.tutorialStep(S) === 'guide') {
+    CITY.gearOf(S).q.metLinnet = true;
+    store();
+    showPanel('Linnet · City Guide', '<div class="questSheet conversation"><p>Welcome to the Town of Beginnings! The clock tower is the easiest landmark to find your way home.</p><p>The shopping district is east of the tower. You’ll find armour, swords, and potions there. The Sleeping Griffin inn is to the west, and the south gate leads to Fernreach.</p><p>Before you head out, let me show you how to keep a healing potion within reach.</p><footer><button class="go" data-a="linnet-continue">Continue</button></footer></div>');
+  } else showTownQuest(false); };
 const SOUL = window.SOULS;
 const soulAct = a => { // something you said to a person in the city, a companion or Tam: see souls.js
   const c = talking, tam = !c, id = tam ? 'tam' : c.d ? c.d.id : c.npc.id, who = tam ? 'tam' : c.d ? id : folkVoice(c), t = SOUL.act(id, a);
@@ -2403,23 +2432,15 @@ const interact = () => {
 // tutorial.js: the welcome window on your first new game, and the fighting card at your first attack. Both freeze the game. Someone who is already level 3 is past the second one
 const TUTOR = window.TUTOR, teach = (k, again, town) => { if (!TUTOR || (!again && TUTOR.seen(k, town))) return false; if (state === 'play') render(0); state = 'pause'; guardOn(false); unlock(); for (const q in keys) keys[q] = false; $('panel').hidden = true; TUTOR.show(k, town); return true; };
 // the first visit to a town opens a window about it. A new town needs NAME, SUB and CARD like CITY has, and a line in townNow
-const offerFirstQuest = () => {
-  if (!inTown() || indoors() || S.tutorials.firstOffer || S.gear?.q?.inventory || CITY.tutorialStep(S) !== 'inventory') return false;
-  const body = CITY.questPanel({id:'linnet'}, S, true, true);
-  S.tutorials.firstOffer = true;
-  store();
-  state = 'pause';
-  unlock();
-  guardOn(false);
-  showPanel('Linnet · First quest', body);
-  return true;
-};
 const townNow = () => inTown() ? CITY : null, greet = () => { const t = townNow(); return !!t && !!t.CARD && !indoors() && teach('town', false, t); }; let townT = 0;
-if (TUTOR) TUTOR.init({ progress: () => S.tutorials, save: store, town: greet, close: grab => { if (!offerFirstQuest()) resume(grab); }, sound: k => { if (k === 'tick') tone(1900, .05, 'sine', .035); else if (k === 'done') sfx.level(); else { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); } } });
+if (TUTOR) TUTOR.init({ progress: () => S.tutorials, save: store, town: greet, close: grab => resume(grab), sound: k => { if (k === 'tick') tone(1900, .05, 'sine', .035); else if (k === 'done') sfx.level(); else { tone(1320, .10, 'sine', .07); tone(1980, .22, 'sine', .05, 1980, .05); } } });
 const begin = fresh => { TITLE.end(); firstTime(); initAudio(); $('title').hidden = true; $('hud').hidden = false; state = 'play'; drawArts(); setTouch(); arrive(); view.focus(); if (!fresh || !teach('hello', !online())) lock(); };
 $('panel').onclick = ev => {
   const a = ev.target.dataset && ev.target.dataset.a; if (!a || ev.target.disabled) return;
+  if (a === 'skill-open') { resume(false); return skillTree(); }
+  if (a === 'inventory-open') return startInventoryLesson();
   if (a === 'open-journal') { resume(false); return openMenu('quests'); }
+  if (a === 'linnet-continue' && talking?.npc?.id === 'linnet') return showTownQuest(true);
   if (a === 'quest-talk') return showTownDialogue();
   if (a === 'quest-list' || a === 'quest-detail') return showTownQuest(a === 'quest-detail');
   if (PALS && (a === 'mates' || a.startsWith('m-'))) return void PALS.act(a); if (a.startsWith('way-')) return warp(a === 'way-town' ? 'town' : +a.slice(4)); if (a === 's-bye') return parting(); if (a.startsWith('s-')) {
@@ -2431,8 +2452,7 @@ $('panel').onclick = ev => {
   } if (a === 'shop') return shop(); if (a.startsWith('t-')) {
     if (a === 't-q-inventory') {
       CITY.act(a, X);
-      resume(false);
-      return openMenu('practice');
+      return inventoryLessonPrompt();
     }
     townAct(a);
     if (a === 't-q-inn') {
@@ -2465,6 +2485,16 @@ const bindInput = () => {
     if (e.code === 'KeyV' && e.repeat && window.FPV && FPV.on && !e.ctrlKey && !e.metaKey && !e.altKey) toThird(true);
     if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey && state !== 'title') P.want || block(true);
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code; if (cine && !e.repeat && skipCine()) return;
+    if (!$('panel').hidden && $('pB').querySelector('.skillPrompt') && k === 'KeyK') {
+      e.preventDefault();
+      if (!e.repeat) { resume(false); skillTree(); }
+      return;
+    }
+    if (!$('panel').hidden && $('pB').querySelector('.inventoryPrompt') && k === 'KeyI') {
+      e.preventDefault();
+      if (!e.repeat) startInventoryLesson();
+      return;
+    }
     if (TUTOR && TUTOR.isOpen) return TUTOR.key(e); if (MAPS.isOpen) return MAPS.key(e); if (MENU.isOpen) return MENU.key(e); if (SHOP.isOpen) return SHOP.key(e); if (CHESTS && CHESTS.isOpen) return CHESTS.key(e);
     if (state === 'pause') { if ((k === 'Escape' || k === 'KeyP') && !e.repeat) resume(k !== 'Escape'); return; } if (state !== 'play') return;
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) e.preventDefault(); keys[k] = true; if (e.repeat) return; if (k !== 'Escape' && k !== 'KeyP') regrab();
@@ -2581,7 +2611,7 @@ const start = async d => {
   MAPS.init({ get radius() { return R; }, save: store, get stone() { return stone; }, CITY, CAVES, ISLES, CAMP, ARENA, MOUTH, F, P, inTown, joined, found, sealed, edge, roadX, ROAD, get cave() { return cave; }, get stones() { return stones; }, standing: () => online() ? [...standing(), ...PALS.ghosts()] : standing(), small: () => touch || lite, get S() { return S; }, get foes() { return [...foes, ...WATCH.foes(), ...WATCH.theirs()]; }, get npcs() { return npcs; }, get world() { return world; }, photo: mapPhoto, open: openMap, close: grab => { document.body.classList.remove('mapOn'); resume(grab); } });
   HOTBAR.init({ TREES, TRAITS, TRAIT_RANKS, canGrow, grow, now: () => ({ hp: maxHp(), atk: atk(), en: maxEn(), def: guarded(gear().def), crit: critical(), rest: enRate() }), ARTS, ICONS, RANKS, label: KL, points, canLearn, power, cdOf, linkHeal, learn, get S() { return S; }, changed: () => { sfx.coin(); store(); drawArts(); }, refresh: () => MENU.refresh(), no: () => sfx.no(), demo: i => { const k = i === 4 ? 'link' : 'art' + i; MENU.demo(k, MOVES[k].dur); } });
   SHOP.init({ close: grab => resume(grab), no: () => sfx.no() });
-  MENU.init({ part: id => leave(id), T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, q: {} }, party: () => party,
+  MENU.init({ inventoryLesson: inventoryLessonPrompt, part: id => leave(id), T, ren, scene, cam, hero, makeFolk, drop, ROSTER, ISLES, ARTS, RANKS, PARTY_MAX, points, need, get S() { return S; }, WEAPONS: CITY ? CITY.WEAPONS : [{ name: 'Worn Sword', atk: 0 }], ARMOR: CITY ? CITY.ARMOR : [{ name: 'Traveler\'s Clothes', def: 0, hp: 0, en: 0 }], gear: () => CITY ? CITY.gearOf(S) : { w: [0], a: [0], wi: 0, ai: 0, q: {} }, party: () => party,
     face: id => portrait(id === 'hero' ? HERO : byId(id)), stats: () => ({ hp: P.hp, maxHp: maxHp(), en: P.en, maxEn: maxEn(), enRate: (g = 0) => enRate() / (1 + gear().en) * (1 + g), link: P.link, crit: critical(), prot: guarded, up, atk: atk(), atkLvl: 12 + 3 * (S.lvl - 1) }), use: useItem, sell: sellItem, open: openMenu, close: grab => resume(grab), map: () => { resume(false); openMap(); } });
   await LOAD.step(.22); load(d); size(); enter(S.isle, S.town); await LOAD.step(.42); bindInput(); requestAnimationFrame(frame); loaded().then(() => LOAD.step(.5)).then(() => ready(v => LOAD.step(.5 + .5 * v))).then(() => { TITLE.ready({ save: hasSave, lvl: S.lvl, xp: S.xp / need() }); });
   if (location.hash === '#debug') window.dbg = { get online() { return online(); }, get target() { return target; }, spawnBoss, goTo, together, tick, frame, damage, get stop() { return stop; }, goRoom, goStreet, sleepTill, travel, sun, hemi, frameNow: () => present(), T, sculpt, S_M, ball, rbox, ISLES, scene, cam, hero, ROSTER, CITY, MENU, openMenu, dress, makeFolk, makeFoe, makeBoss, P, MOVES, dialog, startDuel, endDuel, join, leave, get party() { return party; }, get npcs() { return npcs; }, get duel() { return duel; }, height, get cine() { return cine; }, get info() { return present.info; }, present, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); }, render: () => render(1 / 60), get S() { return S; }, get foes() { return foes; }, get boss() { return boss; }, get state() { return state; }, get hazards() { return hazards; }, get near() { return near; }, slash, atkDown, atkUp, jump, art, block, hurt, hazard, addPoise, gain, learn, points, skillTree, shop, tamGoods, townAct, townTalk, SHOP, hud, dodge, guardOn, enter, interact, resume, ren, setYaw: (y, p) => { yaw = y; pitch = p; }, keys, goIn, goOut, SUPPLIES, useSlot, maxHp, CAVES, CAMP, ARENA, MOUTH, F, edge, pathD, collide, see, get cave() { return cave; }, get chunks() { return chunks; }, get solids() { return solids; }, get stones() { return stones; }, get stone() { return stone; }, warp, setState: v => { state = v; }, look };
