@@ -88,7 +88,7 @@ window.TUTOR = (() => {
     const s = el.querySelector('.spot').style, b = el.querySelector('.say'), w = b.offsetWidth, h = b.offsetHeight, m = 22, mid = (a, z, n, N) => Math.max(12, Math.min(N - n - 12, (a + z - n) / 2)); s.left = x0 + 'px'; s.top = y0 + 'px'; s.width = x1 - x0 + 'px'; s.height = y1 - y0 + 'px';
     const o = [[W - x1 - m - w, x1 + m, mid(y0, y1, h, H)], [x0 - m - w, x0 - m - w, mid(y0, y1, h, H)], [H - y1 - m - h, mid(x0, x1, w, W), y1 + m], [y0 - m - h, mid(x0, x1, w, W), y0 - m - h]].filter(p => p[0] >= 0), p = o[0] || [0, mid(x0, x1, w, W), y0 > H - y1 ? 12 : H - h - 12]; b.style.left = p[1] + 'px'; b.style.top = p[2] + 'px'; };
   const focus = () => { const d = el.querySelector('[role=dialog]'); if (d) d.focus({ preventScroll: true }); };
-  const id = (k, t) => k === 'town' ? 'town:' + t.CARD.id : k === 'boss' && t.floor ? 'boss:' + t.floor : k; // the boss guide comes once per floor. Floor 1 keeps the plain name, which older saves have
+  const id = (k, t) => k === 'town' ? 'town:' + t.CARD.id : k;
   const show = (k, t) => { if (el) return; kind = k; place1 = t; at = 0; el = document.createElement('section'); el.id = 'tut'; if (GUIDE[k]) { el.className = 'point'; eye = setInterval(place, 120); } document.body.append(el); document.body.classList.add('tutOn'); draw(); mark(id(k, t)); el.onclick = click; focus(); K.sound('open'); };
   const page = k => { if (K && GUIDE[k] && !progress()[k]) show(k); }; // from menu.js, when a page of the character menu opens
   const hide = () => { if (!el) return; clearInterval(eye); el.remove(); el = null; document.body.classList.remove('tutOn'); };
