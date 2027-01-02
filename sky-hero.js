@@ -65,7 +65,7 @@ window.installSkyHero = (() => {
     let mood='calm',transition=1,combat=0;
     const make=(group,key,kind)=>{
       group.clear();
-      const mat=CEL.mat(T,{kind,map:key==='head'?faces.calm:null});
+      const mat=CEL.mat(T,{kind,metal:key==='blade',map:key==='head'?faces.calm:null});
       mat.userData.cel=1;
       const compile=mat.onBeforeCompile;
       mat.customProgramCacheKey=()=>'skyloom-hero-3-'+key;
