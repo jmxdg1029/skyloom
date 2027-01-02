@@ -409,11 +409,11 @@ const edge = a => R * (.9 + .1 * Math.sin(a * 3 + S.isle) * Math.cos(a * 2 + 1))
 let run, record, caches=[];
 const LAYOUT=2; // goes up when the same seed starts to give another cave
 const newRun = () => ({layout:LAYOUT,seed:crypto.getRandomValues(new Uint32Array(1))[0],taken:[],dead:[]});
-function selectDungeon(i, fresh=false){
+function selectDungeon(i){
   S.dungeons ||= {};
   // A shared entrance angle comes from the room's world snapshot.
   const key=online()?'party'+i:i, shared=PALS?.seeds?.[i] ?? (Math.round(S.den[i]*1e6)^Math.imul(i+1,2654435761))>>>0;
-  if(fresh || !S.dungeons[key] || online() && S.dungeons[key].seed!==shared){
+  if(!S.dungeons[key] || online() && S.dungeons[key].seed!==shared){
     S.dungeons[key]=newRun();if(online())S.dungeons[key].seed=shared;
   }
   record=S.dungeons[key];
@@ -1453,13 +1453,7 @@ const moveTo = (x, z, face) => { if(cave)footing=DUNGEON.surface(run.pit,x,z-CAV
 const setCave = v => { cave = v; if (v) cavelight(); else daylight(); see(); };
 const blink = () => { const b = $('blink'); b.className = ''; void b.offsetWidth; b.className = 'on'; };
 const goIn = () => {
-  // A cave keeps its map, its dead and its chests until its guardian is beaten and every reward is collected.
-  if(!online() && record.entered && record.done && !Object.keys(record.loot||{}).length && S.chests.includes(S.isle) && !(boss?.awake)){
-    const replay=S.open>S.isle && S.chests.includes(S.isle);
-    clearHaz();foes=foes.filter(e=>{if(!e.den)return true;drop(e.g);return false});
-    boss=target=null;locked=false;drop(den);selectDungeon(S.isle,true);record.replay=replay;
-    buildDungeon(ISLES[S.isle]);populateDungeon();
-  }
+  // A cave keeps its map, its dead and its chests for good. The guardian comes back only for the rematch.
   record.entered=true; S.found[S.isle] = true; store(); blink(); setCave(true); const p = CAVES.plan.at[0]; moveTo(p[0], CAVES.CAVE_Z + 2.4, Math.PI); sfx.heavy(); announceDungeon(); };
 const goOut = () => { store(); blink(); setCave(false); moveTo(MOUTH.x + Math.sin(MOUTH.face) * 3.4, MOUTH.z + Math.cos(MOUTH.face) * 3.4, MOUTH.face); sfx.step(); };
 // Through the door of a shop, and back out to the street. interiors.js has the rooms
@@ -2143,7 +2137,7 @@ const tickFoes = dt => {
     if (e.bar) { e.bar.b.visible = e.patrolGuard || e.hp < e.max || e === target; const f = clamp(e.hp / e.max, 0, 1); e.bar.c.scale.x = 1.24 * f + .001; e.bar.c.position.x = -.62 * (1 - f); e.bar.b.rotation.y = yaw - e.face; }
   }
   foes = foes.filter(e => e.hp > 0 || e.deadT > 0); if (boss && !foes.includes(boss)) boss = null;
-  if (!duel && !indoors() && !(online() && !PALS.mine) && !(boss && boss.awake) && (respawn -= dt) < 0) { respawn = cave ? 5 : 1.6; if (!cave) { const e = foes.find(q => !q.den && !q.boss && !q.duel && q.hp > 0 && !q.aggro && q !== target && closest(q.x, q.z) > 135 && !GATEFOES.some(p => q.hx === p[0] && q.hz === p[1])); if (e) { foes = foes.filter(q => q !== e); drop(e.g); } } if (cave) { /* Finite encounters until the next expedition. */ } else if (foes.filter(e => !e.den).length < FIELD + (online() ? PALS.around() * 9 : 0)) spawnFoe(); }
+  if (!duel && !indoors() && !(online() && !PALS.mine) && !(boss && boss.awake) && (respawn -= dt) < 0) { respawn = cave ? 5 : 1.6; if (!cave) { const e = foes.find(q => !q.den && !q.boss && !q.duel && q.hp > 0 && !q.aggro && q !== target && closest(q.x, q.z) > 135 && !GATEFOES.some(p => q.hx === p[0] && q.hz === p[1])); if (e) { foes = foes.filter(q => q !== e); drop(e.g); } } if (cave) { /* Whoever falls in a cave stays down. */ } else if (foes.filter(e => !e.den).length < FIELD + (online() ? PALS.around() * 9 : 0)) spawnFoe(); }
 };
 
 /* ---------- Companions: found on the isles, won over in a duel, then fight beside you ---------- */
