@@ -171,7 +171,7 @@ const DOME = GLSL_AIR + `uniform vec3 s, sunk; uniform float k, cm, stars, tw; u
   void main(){ vec3 n = normalize(p); float q = max(dot(n, s), 0.); vec3 c = airSky(n);
     if (stars > .01 && n.y > 0.) { vec3 g = n * 90., i = floor(g), r = h33(i); vec3 o = g - i - (.2 + .6 * r); float b = pow(fract(r.x * 17.3 + r.y * 9.1), 7.), m = smoothstep(.0, .35, n.y); c += mix(vec3(.65, .8, 1.), vec3(1., .85, .7), r.z) * smoothstep(.07 + .07 * b, .0, length(o)) * (.10 + b * 2.2) * (.75 + .25 * sin(tw * (1.5 + r.x * 3.) + r.y * 40.)) * m * stars; }
     float disc = mix(smoothstep(.99955, .99972, q) * .9, smoothstep(.99985, .99991, q) * 14., smoothstep(.25, .5, k)); c += sunk * (disc + pow(q, 2600.) * 1.2);
-    vec2 m = n.xz / (1. + max(n.y, -.3)) / ${SPREAD} * .5 + .5; vec4 v = vec4(0.); vec2 ct = .75 / vec2(textureSize(c1, 0)); for (int i = 0; i < 4; i++) { vec2 o = m + vec2(float(i & 1) * 2. - 1., float(i >> 1) * 2. - 1.) * ct; v += mix(texture2D(c0, o), texture2D(c1, o), cm) * .25; } v = mix(vec4(0., 0., 0., 1.), v, smoothstep(-.02, .035, n.y)); c = c * v.a + v.rgb;
+    vec2 m = n.xz / (1. + max(n.y, -.3)) / ${SPREAD} * .5 + .5; vec4 v = vec4(0.); vec2 ct = 1. / vec2(textureSize(c1, 0)); /* three by three: the grain of the cloud picture repeats in that step and cancels out */ for (int i = 0; i < 9; i++) { vec2 o = m + vec2(float(i % 3) - 1., float(i / 3) - 1.) * ct; v += mix(texture2D(c0, o), texture2D(c1, o), cm) * (1. / 9.); } v = mix(vec4(0., 0., 0., 1.), v, smoothstep(-.02, .035, n.y)); c = c * v.a + v.rgb;
     gl_FragColor = vec4(c, 1.);\n#include <encodings_fragment>\n}`;
 const cloudTile = (target, i) => { const n = target.width / TILES, x = i % TILES * n, y = Math.floor(i / TILES) * n; target.scissorTest = true; target.scissor.set(x, y, n, n); target.viewport.set(0, 0, target.width, target.width); draw(march, target); target.scissorTest = false; };
 const clouds = (defer = false) => {
@@ -248,7 +248,8 @@ const makeFinal = () => {
     vec3 gt(vec3 x){ const float P = 1., a = 1., m = .22, l = .4, c = 1.36, b = 0.; const float l0 = (P - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a * P / (P - S1), CP = -C2 / P; vec3 w0 = 1. - smoothstep(0., m, x), w2 = step(m + l0, x), w1 = 1. - w0 - w2; return m * pow(max(x, 0.) / m, vec3(c)) * w0 + (m + a * (x - m)) * w1 + (P - (P - S1) * exp(CP * (x - S0))) * w2; }
     vec3 tm(vec3 c){ float l = c.r + c.g + c.b; return c / (1. + l * .5); }
     void main(){ vec2 w0 = lens(u), q = u - .5; float r = dot(q * vec2(asp / 1.5, 1.), q * vec2(asp / 1.5, 1.)); vec3 c = px(w0); if (hz > .002) { vec2 o = vec2(.017, .004) * hz; c = mix(c, (px(w0 + o) + px(w0 - o)) * .5, hz * smoothstep(.004, .12, r)); }
-      float sf = foc * smoothstep(.06, .24, r); if (sf > .01) c = mix(c, (px(w0 + vec2(.0022, 0.)) + px(w0 - vec2(.0022, 0.)) + px(w0 + vec2(0., .0034)) + px(w0 - vec2(0., .0034)) + px(w0 + vec2(.0016, .0024)) + px(w0 - vec2(.0016, .0024))) / 6., sf);
+      // the sides of the picture are always a little soft, and much softer while somebody talks to you: a round lens, sixteen looks in a spiral
+      float sf = foc * smoothstep(.06, .24, r); if (sf > .01) { vec3 b = c; float n = 1.; for (int i = 0; i < 16; i++) { float g = float(i) + .5, an = g * 2.39996; vec2 o = vec2(cos(an) / asp, sin(an)) * sqrt(g / 16.) * .0052; vec3 s = px(w0 + o); float k = 1. + dot(s, vec3(.3)) * .6; b += s * k; n += k; } c = mix(c, b / n, sf); }
       if (crisp > .01 && hz < .02) { /* sharper where there is little contrast, hardly where there is much already, so edges get no halo (the idea of AMD's CAS) */ vec3 n = tm(px(w0 + vec2(0., one.y))), s = tm(px(w0 - vec2(0., one.y))), e = tm(px(w0 + vec2(one.x, 0.))), w = tm(px(w0 - vec2(one.x, 0.))), m = tm(c); vec3 mn = min(m, min(min(n, s), min(e, w))), mx = max(m, max(max(n, s), max(e, w))); vec3 am = sqrt(clamp(min(mn, 1.6 - mx) / max(mx, 1e-3), 0., 1.)) * -crisp * (1. - sf); vec3 o = clamp((m + (n + s + e + w) * am) / (1. + 4. * am), mn * .85, mx * 1.12); if(smoothEdges > .5){
           vec3 y = vec3(.299,.587,.114);
           vec2 grad = vec2(dot(e-w,y),dot(n-s,y));
@@ -490,7 +491,7 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   if (o.motion) {
     f.turnBlur.value.copy(o.motion.turn); f.swing.value.copy(o.motion.swing); f.bladeLine.value.copy(o.motion.line);
   } else { f.turnBlur.value.set(0,0,0); f.swing.value.set(0,0); }
-  f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .16 : .36) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; if (on && AA.smooth) { f.lumaA.value = 1; draw(final, shown); edgeP.uniforms.one.value.set(1 / shown.width, 1 / shown.height); draw(edgeP, null); } else { f.lumaA.value = 0; draw(final, null); } return info;
+  f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .34 : .5) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; if (on && AA.smooth) { f.lumaA.value = 1; draw(final, shown); edgeP.uniforms.one.value.set(1 / shown.width, 1 / shown.height); draw(edgeP, null); } else { f.lumaA.value = 0; draw(final, null); } return info;
 };
 let still = false;
 
