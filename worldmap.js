@@ -101,12 +101,12 @@ const surveys = new WeakMap();
 function caveSurvey(){
   const run=K.CAVES.plan.run;
   if(!run)return null;
-  if(!surveys.has(run))surveys.set(run,{seen:new Set(),cell:'',dirty:true,map:null});
+  if(!surveys.has(run))surveys.set(run,{seen:new Set(run.seen),cell:'',dirty:true,map:null});
   return surveys.get(run);
 }
 const caveCellId = (x,z) => Math.floor(x/caveCell)+','+Math.floor(z/caveCell);
 function surveyCave(){
-  const survey=caveSurvey(), {x,z,y}=K.P;
+  const run=K.CAVES.plan.run, survey=caveSurvey(), {x,z,y}=K.P;
   if(!survey || y<-.25)return;
   const id=caveCellId(x,z);
   if(id===survey.cell)return;
@@ -126,7 +126,7 @@ function surveyCave(){
         break;
       }
     }
-    if(visible){survey.seen.add(key);survey.dirty=true;}
+    if(visible){survey.seen.add(key);run.seen?.push(key);survey.dirty=dirty=true;}
   }
 }
 function cavePicture(){
@@ -185,7 +185,6 @@ const cellId = (x,z) => Math.round(x/cellSize) + ',' + Math.round(z/cellSize);
 function explore(dt) {
   const save = K.S, floor = save.isle, {x,z} = K.P;
   if (!Number.isFinite(x+z)) return;
-  if (K.cave) return surveyCave();
   if (lastSave !== save) {
     lastCell = '';
     lastSave = save;
@@ -193,7 +192,8 @@ function explore(dt) {
     saveIn = 0;
   }
   const id = cellId(x,z);
-  if (lastCell !== floor + '/' + id) {
+  if (K.cave) surveyCave();
+  else if (lastCell !== floor + '/' + id) {
     lastCell = floor + '/' + id;
     if (!K.joined() || Math.hypot(x,z) > townRadius) {
       save.explored ??= {};

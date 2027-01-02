@@ -425,6 +425,7 @@ function selectDungeon(i, fresh=false){
     if(left.length)record.loot={0:left};
   }
   run=DUNGEON.generate(record.seed,i);
+  run.seen=record.seen ||= []; // the map cells explored so far, filled in by worldmap.js
   CAVES.use(i,run).a=S.den[i];
   Object.assign(ARENA,CAVES.boss()); // every cave has its chamber somewhere else
 }
@@ -1452,14 +1453,15 @@ const moveTo = (x, z, face) => { if(cave)footing=DUNGEON.surface(run.pit,x,z-CAV
 const setCave = v => { cave = v; if (v) cavelight(); else daylight(); see(); };
 const blink = () => { const b = $('blink'); b.className = ''; void b.offsetWidth; b.className = 'on'; };
 const goIn = () => {
-  if(!online() && record.entered && !Object.keys(record.loot||{}).length && (!record.done || S.chests.includes(S.isle)) && !(boss?.awake)){
+  // A cave keeps its map, its dead and its chests until its guardian is beaten and every reward is collected.
+  if(!online() && record.entered && record.done && !Object.keys(record.loot||{}).length && S.chests.includes(S.isle) && !(boss?.awake)){
     const replay=S.open>S.isle && S.chests.includes(S.isle);
     clearHaz();foes=foes.filter(e=>{if(!e.den)return true;drop(e.g);return false});
     boss=target=null;locked=false;drop(den);selectDungeon(S.isle,true);record.replay=replay;
     buildDungeon(ISLES[S.isle]);populateDungeon();
   }
   record.entered=true; S.found[S.isle] = true; store(); blink(); setCave(true); const p = CAVES.plan.at[0]; moveTo(p[0], CAVES.CAVE_Z + 2.4, Math.PI); sfx.heavy(); announceDungeon(); };
-const goOut = () => { blink(); setCave(false); moveTo(MOUTH.x + Math.sin(MOUTH.face) * 3.4, MOUTH.z + Math.cos(MOUTH.face) * 3.4, MOUTH.face); sfx.step(); };
+const goOut = () => { store(); blink(); setCave(false); moveTo(MOUTH.x + Math.sin(MOUTH.face) * 3.4, MOUTH.z + Math.cos(MOUTH.face) * 3.4, MOUTH.face); sfx.step(); };
 // Through the door of a shop, and back out to the street. interiors.js has the rooms
 const roomLight = () => { sky.visible = false; const c = sun.shadow.camera; sun.shadow.radius = 1; Object.assign(c, { left: -9, right: 9, top: 9, bottom: -9, far: 60 }); c.updateProjectionMatrix(); sun.shadow.normalBias = .025; const d = INDOORS.sunDir(); sunDir.set(d[0], d[1], d[2]).normalize(); INDOORS.sunAt(sun); };
 const goRoom = d => travel(d.name, async () => {
