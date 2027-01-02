@@ -44,8 +44,20 @@ window.TUTOR = (() => {
   const DIA = '<i class="dia" aria-hidden="true"></i>', RULE = `<div class="rule">${DIA}</div>`, img = k => `<img src="${ART[k] || ''}" alt="" draggable="false">`;
   const townCard = () => { const { NAME, SUB, CARD: c } = place1; return `<div class="town box" role="dialog" aria-modal="true" aria-labelledby="tutH" tabindex="-1"><div class="pic">${img(c.pic)}<div><h2 id="tutH">${NAME}</h2><span>${SUB}</span></div></div><p class="about">${c.about}</p><h3>What you can do here</h3><ul>${c.todo.map(([i, t, h, s]) => `<li><canvas width="88" height="88" data-i="${i}" data-o="${t}" aria-hidden="true"></canvas><div><b>${h}</b><span>${s}</span></div></li>`).join('')}</ul><footer><p>${touch() ? 'Open the map to find these signs.' : `Press ${key('KeyM')} to find these signs on your map.`}</p><button class="hex" data-t="next">Explore</button></footer></div>`; };
   const signs = () => el.querySelectorAll('canvas').forEach(c => SKYMAP.icon(c.getContext('2d'), { icon: c.dataset.i, tone: c.dataset.o }, 44, 44, 38)); // the same signs as on the map
-  const pages = () => kind === 'boss' ? 4 : kind === 'town' ? 1 : kind === 'hello' ? STEPS.length : kind === 'fight' ? 2 : GUIDE[kind][1].length;
+  const pages = () => kind === 'field' ? 2 : kind === 'boss' ? 4 : kind === 'town' ? 1 : kind === 'hello' ? STEPS.length : kind === 'fight' ? 2 : GUIDE[kind][1].length;
   const body = () => {
+    if(kind==='field'){
+      const {floor,target,boss,level}=place1;
+      const map=touch()?'Tap the minimap':'Press '+key('KeyM');
+      const caption=at?'The path beneath the vines':'The entrance from the field';
+      const copy=at?
+        `Defeat <b>${target} field mobs on Floor ${floor}</b> to reveal the entrance. Check your kills below your quests. ${map} to see the marker. The boss chamber opens at <b>level ${level}</b>.`:
+        `<b>${boss}</b> waits inside a hidden cave. Look for a dark opening behind vines or falling water. Walk up to it to mark your world map immediately, even with zero kills.`;
+      return ['step fieldGuide',`<div class="bg"><img src="entrance${at+1}.jpg" alt=""></div>
+        <div class="mid"><h2 id="tutH">${at?'Or reveal it by hunting':'Find the boss entrance'}</h2>${RULE}
+        <figure><img src="entrance${at+1}.jpg" alt="${caption}"><figcaption>Floor 1 &nbsp; ◇ &nbsp; ${caption}</figcaption></figure>
+        <p>${copy}</p></div>`];
+    }
     if (kind === 'boss') {
       const card = (title, content) => ['step', `<div class="bg">${img('boss')}</div><div class="mid"><h2 id="tutH">${title}</h2>${RULE}<div style="max-height:52vh;overflow:auto;width:min(92vw,760px);display:grid;justify-items:center;gap:8px">${content}</div></div>`];
       if (!at) return card('The guardian’s chamber', '<p>Watch the ground for attack warnings. Dodge out of the marked area, then strike while the guardian recovers.</p><p>Keep enough stamina for another dodge. Defeat the guardian to open the portal.</p>');
@@ -64,7 +76,7 @@ window.TUTOR = (() => {
     if (!at) return ['fight', `<div class="bg"></div><div class="cards"><h2 id="tutH">Your first fight</h2>${RULE}<div class="row4" style="--n:4">${MOVES.map(([k, h, f, t]) => `<div class="mv box">${img(k)}<h3>${h}</h3><div class="how">${f(touch())}</div><p>${t}</p></div>`).join('')}</div><div class="tip box">${DIA}<p>Attacking, dodging and sprinting use stamina, the blue line under your health. Ease off and it refills.</p></div></div>`];
     return ['fight', `<div class="bg"></div><div class="cards"><h2 id="tutH">Don't let your block break</h2>${RULE}<div class="row4 three" style="--n:3">${BREAK.map(([k, w, v, c, h, t]) => `<div class="mv box">${img(k)}<div class="bar${v ? '' : ' bad'}"><span>${w}</span><i style="--v:${v}%;--bc:${c}"></i></div><h3>${h}</h3><p>${t}</p></div>`).join('')}</div><div class="tip box">${DIA}<p>Lower your sword between hits. The Block bar starts to refill after a second.</p></div></div>`];
   };
-  const LAST = { boss: 'Enter battle', bag: 'Got it', hello: 'Start playing', fight: 'Start fighting', char: 'Got it', skills: 'Got it' };
+  const LAST = { field:'Explore the field', boss: 'Enter battle', bag: 'Got it', hello: 'Start playing', fight: 'Start fighting', char: 'Got it', skills: 'Got it' };
   const draw = () => { const n = pages(), last = at === n - 1, next = `<button class="hex" data-t="next">${last ? LAST[kind] : 'Next'}${last ? '' : '<i aria-hidden="true"></i>'}</button>`, back = `<button data-t="back" ${at ? '' : 'hidden'}>Back</button>`, skip = `<button data-t="close" ${last ? 'hidden' : ''}>Skip</button>`;
     if (kind === 'town') { el.innerHTML = townCard(); signs(); return; }
     if (GUIDE[kind]) { const [h, l] = GUIDE[kind], q = l[at]; if (kind === 'skills') tabFor(q[0] === '.skB' ? 1 : 0); el.innerHTML = `<div class="spot"></div><div class="say box" role="dialog" aria-modal="true" aria-labelledby="tutH" tabindex="-1"><header>${DIA}<h2 id="tutH" style="font-size:inherit">${q[1]}</h2><span>${at + 1} / ${n}</span></header><p>${q[2](touch())}</p><footer>${skip}${back}${next}</footer></div>`; const t = document.querySelector(q[0]); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); place(); return; }

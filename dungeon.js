@@ -66,7 +66,21 @@ globalThis.DUNGEON = (() => {
       if(r===vault||major||r.type==='Treasury'||(r===second&&has('Treasure hoard')))
         loot.push({roomId:r.id,x:r.x+sign()*1.5,z:r.z-2,guard:major});
     }
-    return {pit,pits,gates,seed,floor,name:themes[floor],tier,rarity:tiers[tier],mods:mods.filter(Boolean),has,at,links,rooms,packs,loot,angle:random()*.48,pillars:10+int(5)};
+    // Append after the other rolls to preserve existing room and pack IDs.
+    const angle=random()*.48,pillars=10+int(5);
+    const mode=int(3), hand=sign(), ledge=rooms.find(r=>r.id===3);
+    const spikes=[];
+    ledge.type=['Spike crossing','Crossing ambush','Trapped ambush'][mode];
+    if(mode!==1){
+      for(const dx of (mode===0?[-2.7,-1.25,.2,2.8]:[-2.85,2.85])){
+        spikes.push({x:turn+hand*dx,z:ledge.z+(random()-.5)*.85});
+      }
+    }
+    if(mode!==0){
+      for(const side of [-1,1])packs.push({roomId:3,x:turn+side*(1.45+random()*.3),
+        z:ledge.z-.8+random()*.5,rank:0,boar:side===hand});
+    }
+    return {spikes,pit,pits,gates,seed,floor,name:themes[floor],tier,rarity:tiers[tier],mods:mods.filter(Boolean),has,at,links,rooms,packs,loot,angle,pillars};
   }
   const stoneX=(step,time)=>step.baseX+step.amplitude*Math.sin(time*step.rate);
   const radius=.30, thickness=1.35, bodyHeight=1.78;

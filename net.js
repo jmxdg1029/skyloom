@@ -54,7 +54,7 @@ window.MATES = (() => {
     const i = m.indexOf('|'), q = mates.get(+m.slice(1, i)); if (!q) return; let o; try { o = JSON.parse(m.slice(i + 1)); } catch (e) { return; } if (!o || typeof o !== 'object') return;
     if (k === 'e') return ask(q, o); if (!Number.isFinite(o.T)) return;
     const d = now() - o.T; q.off = q.off === undefined || d < q.off ? d : q.off + (d - q.off) * .003; const l = k === 's' ? q.qs : q.qf; if (l.length && l[l.length - 1].T >= o.T) return; l.push(o); if (l.length > 60) l.splice(0, l.length - 60);
-    if (k === 's') { q.isle = o.i; q.cave = !!o.c; q.room = o.r || ''; q.area = o.i + ':' + (o.c ? 1 : 0); q.up = !!o.u; q.open = o.o; q.lvl = o.l; if (o.q !== undefined) K.clock(o.q); }
+    if (k === 's') { q.isle = o.i; q.cave = !!o.c; q.room = o.r || ''; q.area = o.i + ':' + (o.c ? 1 : 0); q.up = !!o.u; q.arenaState = {x:o.x,z:o.z,alive:o.h>0 && !(o.b & 16)}; q.open = o.o; q.lvl = o.l; if (o.q !== undefined) K.clock(o.q); }
   };
   const find = n => K.foes.find(e => e.nid === n);
   const ask = (q, o) => { // something a friend wants from you, since you run the enemies here
@@ -191,6 +191,10 @@ window.MATES = (() => {
   return { get seeds(){return on?seeds:null}, claim: (floor,seed,id)=>send(JSON.stringify({t:'cache',floor,seed,id})), init: k => { K = k; }, fed, frame, tick, follow, prey, closest, haz, connect, leave, act, go, form, wire, asked, show, ready: () => !!SERVER || !!window.SKYLOOM_LINE,
     get on() { return on; }, get name() { return name; }, get size() { return crew(); }, get force() { return 1 + MORE.blow * (crew() - 1); }, get mine() { return !on || mine; }, get guest() { return on && guest; }, get home() { return home; }, get code() { return code; }, get id() { return id; }, get list() { return [...mates.values()]; }, get own() { return own; }, get area() { return area; },
     pick: P => { if (!on || !mates.size) return P; const l = all(); return l.length ? l[Math.random() * l.length | 0] : P; }, ghosts: () => [...mates.values()].filter(q => q.g && q.g.visible), beside: r => on ? near().filter(q => q.hp > 0 && Math.hypot(q.x - K.P.x, q.z - K.P.z) < r).length : 0, around: () => on ? near().length : 0,
+    arenaSurvivor: (arena,radius) => near().some(q => {
+      const a=q.arenaState;
+      return a?.alive && Math.hypot(a.x-arena.x,a.z-arena.z)<radius;
+    }),
     members: () => [...mates.values()].map(q => ({ id: 'mate' + q.id, name: q.name, level: q.lvl, hp: q.hp, maxHp: q.max || 1, down: q.ko > 0 })),
     hit: (e, d, heavy, block) => { if (e.by) return send(`e${e.by.id}|` + JSON.stringify({ w: [WATCH.at(e), d, heavy ? 1 : 0, block ? 1 : 0] })); if (!e.nid) return; sent.push([e.nid, d, ++seq]); send(`e${own[area]}|` + JSON.stringify({ h: [e.nid, d, heavy ? 1 : 0, block ? 1 : 0, seq] })); }, poise: (e, n) => { if (e.by) return send(`e${e.by.id}|` + JSON.stringify({ wp: [WATCH.at(e), n] })); if (e.nid) send(`e${own[area]}|` + JSON.stringify({ p: [e.nid, n] })); }, recall: () => send(`e${own[area]}|{"boss":1}`),
     restParty: event => {

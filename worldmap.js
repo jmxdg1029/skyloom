@@ -65,7 +65,7 @@ const isle = () => {
   const at = K.cave ? K.ARENA : K.MOUTH, lord = { id: 'boss', icon: open ? 'gate' : 'boss', tone: open ? 'gate' : 'boss', x: at.x, z: at.z, group: 'Quests' }, where = K.cave ? '' : ' In the hidden cave';
   if (open) Object.assign(lord, { name: S.isle < 3 ? 'Thread to ' + K.ISLES[S.isle + 1].name : 'The last thread home', sub: 'The way onward is open.' + where, quest: 'active' }); else Object.assign(lord, { name: I.boss.name, sub: `Level ${I.boss.lvl} guardian. ` + (shut ? when : 'Its chamber is open') + '.' + where, quest: 'active' });
   if (!K.found()) { delete lord.x; Object.assign(lord, { id: 'find', name: `Find the cave of ${I.boss.name}`, sub: K.CAVES.clue + (shut ? '. ' + when : '') }); } // not on the map until you have found it
-  if (K.cave || !K.joined() || ['lord','done'].includes(K.CITY.tutorialStep(S))) l.push(lord);
+  if (K.found() || K.cave || !K.joined() || ['lord','done'].includes(K.CITY.tutorialStep(S))) l.push(lord);
   jobs.forEach(j => { if (j.state === 'ready') { tam.quest = 'active'; tam.sub = `${j.name} done. Tam can take you back to ${j.who}`; if (K.joined()) { delete tam.quest; tam.sub = 'Rest, tonics and travel'; } } else if (S.isle === 0 && j.id === 'boar' && !K.joined()) l.push({ id: 'job', quest: 'active', group: 'Quests', name: j.name, sub: j.text + '. They are the red dots' }); });
   K.npcs.forEach((n, i) => l.push({ id: 'npc' + i, icon: 'duel', tone: 'duel', group: 'Fighters', name: n.name, sub: 'Win a duel and they can join you', x: n.x, z: n.z })); return l;
 };
@@ -214,6 +214,8 @@ function explore(dt) {
 function discovered(point) {
   if (point.x === undefined) return true;
   if (K.cave) return caveSurvey()?.seen.has(caveCellId(point.x,point.z)) ?? true;
+  // Reveal only the entrance icon, leaving unexplored terrain fogged.
+  if (point.id === 'boss' && K.found()) return true;
   if ((K.joined() && Math.hypot(point.x,point.z) <= townRadius)) return true;
   const visited = K.S.explored?.[K.S.isle];
   if (!visited) return false;

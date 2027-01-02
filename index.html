@@ -27,6 +27,7 @@ button:disabled{border-image:var(--btn);opacity:.5;cursor:default}
 #map{position:absolute;right:18px;top:18px;width:146px;height:146px;border-radius:50%;border:2px solid var(--line);box-shadow:0 0 0 3px rgba(12,34,64,.6),0 0 0 4px rgba(215,238,255,.45);background:rgba(12,42,74,.82)}
 #north{position:absolute;right:82px;top:7px;width:19px;height:19px;font-size:14px;line-height:18px;text-align:center;background:#123258;border:1px solid var(--line);border-radius:4px 4px 7px 7px}
 #quest{position:absolute;right:18px;top:182px;width:228px;display:grid;grid-template-columns:auto 1fr;gap:0 9px;padding:8px 13px;font-size:15px;line-height:1.25;border:1px solid transparent;border-image:var(--frame);text-shadow:0 1px 3px rgba(0,10,25,.9)}
+#entranceProgress{grid-column:1/-1;white-space:pre-line;color:#ffe196;margin-top:7px;padding:6px 0 0 4px;border-top:1px solid #ffe19677;line-height:1.4;font-variant-numeric:tabular-nums}#entranceProgress:empty{display:none}
 #quest::before{grid-row:1;grid-column:1;content:"";width:9px;height:9px;margin:5px 2px 0 3px;border:2px solid #ffd23c;transform:rotate(45deg);box-shadow:0 0 6px rgba(255,210,60,.7)}#questN{grid-column:2;text-align:right}#questN:empty,#questFloor:empty{display:none}#questFloor{grid-row:1;grid-column:2;color:#ffda81;font-weight:700}#questT{grid-column:2}
 #say{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);max-width:min(520px,88vw);padding:12px 22px;text-align:center;transition:opacity .3s}
 #banner,#roomObjective{position:absolute;left:0;right:0;top:27%;text-align:center;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8),0 0 22px rgba(8,16,22,.9);opacity:0;transition:opacity .4s}
@@ -100,7 +101,7 @@ body::before,body::after{content:"";position:fixed;left:0;right:0;height:0;backg
 .stroll #swH{margin-top:0}#sitH{margin-top:44px}.tch #sitH{display:none}#pS{display:none}.stroll #pS{display:block}.stroll :is(#pA,#pD,#pG,#pL){display:none}.stroll #arts .art:not(.sup){display:none}.cine #sitH{visibility:hidden}#swH{margin-top:44px}.tch #swH{display:none}#fpH,#swH,#sitH{position:absolute;left:18px;top:46%;display:flex;align-items:center;gap:9px;min-height:0;padding:6px 13px 6px 8px;font-size:15px;pointer-events:auto}#fpH b,#swH b,#sitH b{padding:0 7px;font-weight:500;line-height:21px;background:rgba(16,28,44,.85);border:1px solid rgba(215,238,255,.7);border-radius:3px}.tch #fpH b{display:none}.tch #fpH{left:12px;padding:9px 13px;top:42%}@media(max-height:500px){.tch #swB{left:278px;top:172px;bottom:auto;min-height:34px}.tch #fpH{left:278px;top:124px}}
 body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-height:18px;border:0;border-image:none;background:none;color:#fff;text-shadow:0 0 3px rgba(8,16,28,.95),0 1px 2px rgba(8,16,28,.95),0 0 8px rgba(8,16,28,.6)}body:not(.tch) :is(#fpH,#swH,#sitH):hover{color:#cfeaff}body:not(.tch) :is(#fpH,#swH,#sitH) b{min-width:18px;padding:0 4px;font-size:11px;line-height:16px;text-align:center;text-shadow:none;border-color:rgba(215,238,255,.6)}body:not(.tch) #swH{margin-top:25px}body:not(.tch) #sitH{margin-top:50px}body:not(.tch) #swH[hidden]+#sitH{margin-top:25px}.stroll #blk{display:none}
 </style>
-<link rel="stylesheet" href="tutorial.css">
+<link rel="stylesheet" href="tutorial.css?v=field1">
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="bossbar.css">
 <link rel="stylesheet" href="block.css">
@@ -174,7 +175,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <button id="fpH" class="patch" hidden><b data-k="KeyV">V</b><span id="fpN">Third person</span></button>
   <button id="swH" class="patch" hidden><b data-k="KeyX">X</b><span id="swT">Put sword away</span></button>
   <button id="sitH" class="patch" hidden><b data-k="KeyZ">Z</b><span id="sitT">Sit down</span></button>
-  <div id="quest"><span id="questFloor"></span><span id="questT"></span><span id="questN"></span></div>
+  <div id="quest"><span id="questFloor"></span><span id="questT"></span><span id="questN"></span><span id="entranceProgress"></span></div>
   <div id="charge" hidden><i></i></div>
   <svg id="lock" viewBox="0 0 26 26" style="display:none" aria-hidden="true"><path d="M13 1 25 13 13 25 1 13Z" fill="rgba(255,45,74,.25)" stroke="#ff5a70" stroke-width="2"/><path d="M13 9 17 13 13 17 9 13Z" fill="#ffd9de"/></svg>
   <div id="banner"><h2></h2><p></p></div>
@@ -203,7 +204,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
   <div id="tPane" hidden></div>
   <div id="tBar" role="status"><span id="tTip"></span></div>
 </section>
-<script src="net.js?v=b13afd56e2"></script>
+<script src="net.js?v=fb3d3901b7"></script>
 <script src="title-art.js"></script>
 <script src="controls.js?v=ad7ec7c35b"></script>
 <script src="title.js"></script>
@@ -248,10 +249,11 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="city.js?v=c441d6cdaf"></script>
 <script src="drops.js"></script>
 <script src="trade.js?v=c348802cd2"></script>
-<script src="dungeon.js?v=9f6d31fc4b"></script>
+<script src="cave-spikes.js?v=1"></script>
+<script src="dungeon.js?v=a0e004a466"></script>
 <script src="floors.js?v=96c056ef08"></script>
 <script src="waystone.js"></script>
-<script src="worldmap.js?v=f588c73153"></script>
+<script src="worldmap.js?v=1d072dcb19"></script>
 <script src="gear-art.js"></script>
 <script src="drop-art.js"></script>
 <script src="supply-art.js"></script>
@@ -276,7 +278,7 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="souls.js?v=9912ccfb01"></script>
 <script src="guards.js?v=75b0d0ac23"></script>
 <script src="rock-art.js"></script>
-<script src="rocks.js?v=8647513704"></script>
+<script src="rocks.js?v=ea84ffe331"></script>
 <script src="water.js"></script>
 <script src="plant-art.js"></script>
 <script src="grove-art.js?v=6e1c17a79c"></script>
@@ -293,9 +295,9 @@ body:not(.tch) :is(#fpH,#swH,#sitH){gap:7px;padding:2px 4px;font-size:13px;line-
 <script src="interiors.js?v=fc1c995b78"></script>
 <script src="hotbar.js?v=e5998288e6"></script>
 <script src="tutorial-art.js"></script>
-<script src="tutorial.js?v=56bff6c5ff"></script>
+<script src="tutorial.js?v=d718e371e0"></script>
 <script src="atmos.js?v=2fce759ada"></script>
-<script src="game.js?v=c499121e99"></script>
+<script src="game.js?v=456799d512"></script>
 </template>
 <script src="loading.js"></script>
 </body>
