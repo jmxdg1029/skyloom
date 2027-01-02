@@ -134,8 +134,8 @@ window.MATES = (() => {
   const near = () => area !== K.S.isle + ':' + (K.cave ? 1 : 0) ? [] : [...mates.values()].filter(q => q.area === area && !q.room), crowd = () => on && near().length > 0;
   const tell = (...v) => { if (mine && crowd()) news.push(v); };
   const all = () => [...(K.awake && !K.room ? [K.P] : []), ...near().filter(q => q.up)];
-  const prey = e => { // who an enemy goes for: whoever is closest, and it stays on them unless someone else is clearly closer. A guardian picks again after every attack
-    if (!on || !mates.size) return K.P; const l = all(); if (!l.length) return K.P; if (l.length === 1) return e.prey = l[0]; const d = q => Math.hypot(q.x - e.x, q.z - e.z), best = l.reduce((a, b) => d(b) < d(a) ? b : a);
+  const prey = (e, near = () => true) => { // who an enemy goes for: whoever is closest, and it stays on them unless someone else is clearly closer. A guardian picks again after every attack
+    if (!on || !mates.size) return K.P; const l = all().filter(near); if (!l.length) return K.P; if (l.length === 1) return e.prey = l[0]; const d = q => Math.hypot(q.x - e.x, q.z - e.z), best = l.reduce((a, b) => d(b) < d(a) ? b : a);
     if (e.boss && e.pick && !(e.wind > 0)) { const l2 = l.filter(q => d(q) < 24); if (l2.length) e.prey = l2[Math.random() * l2.length | 0]; } else if (!l.includes(e.prey) || (!e.boss && d(best) * 1.35 + 1.5 < d(e.prey)) || (e.boss && d(e.prey) > 24)) e.prey = best; return e.prey; };
   const closest = (x, z) => { let d = Math.hypot(x - K.P.x, z - K.P.z); if (on) for (const q of near()) d = Math.min(d, Math.hypot(x - q.x, z - q.z)); return d; };
 

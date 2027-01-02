@@ -139,7 +139,7 @@ function cavePicture(){
   c.drawImage(cloudTexture(),0,0,n,n);
   c.fillStyle='rgba(20,33,53,.64)';
   c.fillRect(0,0,n,n);
-  const span=K.CAVES.SPAN, left=-span/2, top=K.CAVES.CAVE_Z-58-span/2;
+  const span=K.CAVES.SPAN, left=-span/2, top=K.CAVES.MID-span/2;
   const pixels=n/span;
   c.save();
   c.beginPath();
@@ -160,7 +160,7 @@ function cavePicture(){
 }
 const ground = (c, P) => {
   const s = radarScale(), dot = (q, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(132 + (q.x - P.x) * s, 132 + (q.z - P.z) * s, r, 0, TAU); c.fill(); }; c.save(); c.translate(132, 132); c.scale(s, s); c.translate(-P.x, -P.z);
-  if (K.cave) { const n = K.CAVES.SPAN; c.drawImage(cavePicture(), -n / 2, K.CAVES.CAVE_Z - 58 - n / 2, n, n); }
+  if (K.cave) { const n = K.CAVES.SPAN; c.drawImage(cavePicture(), -n / 2, K.CAVES.MID - n / 2, n, n); }
   else {
     const r = radar;
     if (!r.canvas || r.floor !== WILDS.L || Math.abs(P.x-r.x) > 64 || Math.abs(P.z-r.z) > 64)
@@ -278,7 +278,7 @@ function foggedMap(base) {
 }
 
 const photo = () => {
-  if (K.cave) { half = K.CAVES.SPAN / 2; mid = { x: 0, z: K.CAVES.CAVE_Z - 58 }; return K.CAVES.picture(); }
+  if (K.cave) { half = K.CAVES.SPAN / 2; mid = { x: 0, z: K.CAVES.MID }; return K.CAVES.picture(); }
   const J = K.joined(), id = 'floor' + K.S.isle, was = pics[id], seen = K.found(); const north = J ? -208 : K.F.z - K.radius - 8, south = K.F.z + K.radius + 8; half = (south - north) / 2; mid = { x: K.F.x, z: (south + north) / 2 }; if (was && was.world === K.world && was.seen === seen) return was;
   const cv = pics[id] = K.photo(half, J ? K.small() ? 1536 : 2560 : K.small() ? 1024 : 1536, mid.x, mid.z), n = cv.width, c = cv.getContext('2d'), m = document.createElement('canvas'); m.width = m.height = n; const x = m.getContext('2d'); // only the land is kept, with a soft rim of cloud
   x.scale(n / half / 2, n / half / 2); x.translate(half - mid.x, half - mid.z); x.lineJoin = 'round'; [[18, .12], [13, .16], [8, .25], [4, .4], [0, 1]].forEach(([w, a]) => { x.globalAlpha = a; [() => landPath(x), J && (() => { x.beginPath(); x.arc(0, 0, 197, 0, TAU); })].forEach(f => { if (!f) return; f(); x.fill(); if (w) { x.lineWidth = w; x.stroke(); } }); });

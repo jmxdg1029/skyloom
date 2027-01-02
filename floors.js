@@ -32,6 +32,8 @@ const collide = (o, rad) => {
   if (o.z > CAVE_Z + 5.4) o.z = CAVE_Z + 5.4;
 };
 const camDist = (x, y, z, dx, dy, dz, d) => { for (let t = .6; t < d; t += .3) { const q = probe(x + dx * t, z + dz * t); if (q[0] < .45 || y + dy * t > q[1] - .35) return Math.max(1.1, t - .35); } return d; };
+// true when nothing but open cave lies between two places
+const clear = (a, b) => { const x = b.x - a.x, z = b.z - a.z, n = Math.ceil(Math.hypot(x, z) / .6); for (let i = 1; i < n; i++) if (probe(a.x + x * i / n, a.z + z * i / n)[0] <= 0) return false; return true; };
 const rooms = () => [plan.at[2], plan.at[4]].map(p => ({ x: p[0], z: p[1] + CAVE_Z, r: p[2] })), boss = () => { const p = plan.at[6]; return { x: p[0], z: p[1] + CAVE_Z }; };
 
 /* ---------- Building ---------- */
@@ -53,7 +55,7 @@ const carve = (isle, B) => {
   segs.forEach(([p, q], k) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), dir = Math.atan2(q[1] - p[1], q[0] - p[0]); for (let t = 4, n = k; t < L - 2; t += 7.5, n++) { const x = lerp(p[0], q[0], t / L), z = lerp(p[1], q[1], t / L); if (inArena(x, z)) continue; const s = n % 2 ? 1 : -1, w = wall(x, z, dir + s * 1.57), v = wall(x, z, dir - s * 1.4); if (w) { torch(w, dir); lamps.push([w[0], 2.6, w[1] + CAVE_Z, 0xff9a4a, 1.5]); } if (v && n % 2) { R.gem(v[0], 0, v[1] + CAVE_Z, 1 + rnd() * .5); lamps.push([v[0], 1.6, v[1] + CAVE_Z, glow, .9]); } } });
   rooms().forEach((q, k) => { for (let i = 0; i < 4; i++) { const a = i * 1.57 + k + .6, w = wall(q.x, q.z - CAVE_Z, a); if (!w) continue; if (i % 2) { R.gem(w[0], 0, w[1] + CAVE_Z, 1.8); lamps.push([w[0], 2, w[1] + CAVE_Z, glow, 1.1]); } else { torch(w, a); lamps.push([w[0], 2.7, w[1] + CAVE_Z, 0xff9a4a, 1.7]); } const v = wall(q.x, q.z - CAVE_Z, a + .8); if (v) R.pillar(lerp(v[0], q.x, .02), lerp(v[1], q.z - CAVE_Z, .02), .42, 6.4, i + k); } });
   // the lair at the end: great pillars all round, crystals between them, and a heart of crystal under the roof
-  for (let i = 0; i < (plan.run?.pillars||12); i++) { const a = i / (plan.run?.pillars||12) * TAU + (plan.run?.angle??.26), x = arena[0] + Math.cos(a) * 21.2, z = arena[1] + Math.sin(a) * 21.2; if (Math.abs(x - arena[0]) < 7 && z > arena[1]) continue; R.pillar(x, z, i % 2 ? .95 : 1.2, 12.5, i); const X = arena[0] + Math.cos(a + .1) * 20.3, Z = arena[1] + Math.sin(a + .1) * 20.3; R.gem(X, 0, Z + CAVE_Z, i % 2 ? 1.5 : 2.3); ground.push([x, z + CAVE_Z, 1.3]); if (i % 3 === 0) lamps.push([x * .9, 3.4, arena[1] + (z - arena[1]) * .9 + CAVE_Z, glow, 1.5]); }
+  for (let i = 0; i < (plan.run?.pillars||12); i++) { const a = i / (plan.run?.pillars||12) * TAU + (plan.run?.angle??.26), x = arena[0] + Math.cos(a) * 21.2, z = arena[1] + Math.sin(a) * 21.2; if (Math.abs(x - arena[0]) < 7 && z > arena[1]) continue; R.pillar(x, z, i % 2 ? .95 : 1.2, 12.5, i); const X = arena[0] + Math.cos(a + .1) * 20.3, Z = arena[1] + Math.sin(a + .1) * 20.3; R.gem(X, 0, Z + CAVE_Z, i % 2 ? 1.5 : 2.3); ground.push([x, z + CAVE_Z, 1.3]); if (i % 3 === 0) lamps.push([lerp(arena[0], x, .9), 3.4, arena[1] + (z - arena[1]) * .9 + CAVE_Z, glow, 1.5]); }
   { const day = new T.Mesh(new T.PlaneGeometry(9, 8), new T.MeshBasicMaterial({ color: new T.Color(1.5, 1.6, 1.6), side: T.DoubleSide, fog: false })); day.position.set(plan.at[0][0], 3, CAVE_Z + 7); g.add(day); } // daylight where you came in
   lights = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffffff, 0, 17, 1.4); g.add(l); return l; }); const big = new T.PointLight(new T.Color(glow).lerp(new T.Color(0xffffff), .45), .95, 46, 1.1); big.position.set(arena[0], 10.5, arena[1] + CAVE_Z); g.add(big);
   g.add(R.done()); g.visible = false; return g;
@@ -74,7 +76,7 @@ const build = (isle, B) => {
     if (w) { K.add(g, K.cyl(), wood, w[0], 1.05, w[1] + CAVE_Z, .06, 2.1, .06); flames.push(flame(g, w[0], 2.22, w[1] + CAVE_Z)); lamps.push([w[0], 2.6, w[1] + CAVE_Z, 0xff9a4a, 1.5]); } if (v && n % 2) { crystal(g, v[0], 0, v[1] + CAVE_Z, 1.1 + rnd() * .6, gem); lamps.push([v[0], 1.6, v[1] + CAVE_Z, glow, .9]); } } });
   rooms().forEach((q, k) => { for (let i = 0; i < 4; i++) { const a = i * 1.57 + k + .6, w = wall(q.x, q.z - CAVE_Z, a); if (!w) continue; if (i % 2) { crystal(g, w[0], 0, w[1] + CAVE_Z, 1.9, gem); lamps.push([w[0], 2, w[1] + CAVE_Z, glow, 1.1]); } else { K.add(g, K.cyl(), wood, w[0], 1.05, w[1] + CAVE_Z, .06, 2.1, .06); flames.push(flame(g, w[0], 2.22, w[1] + CAVE_Z)); lamps.push([w[0], 2.7, w[1] + CAVE_Z, 0xff9a4a, 1.7]); } } });
   for (let i = 0; i < 260; i++) { const x = lerp(x0, x1, rnd()), z = lerp(z0, z1 - 6, rnd()), [d, h] = probe(x, z + CAVE_Z); if (d < .5) continue; if (d < 1.1) { const s = .5 + rnd() * .9; K.add(g, K.cone(), stone, x, s * .8, z + CAVE_Z, s * .42, s * 2, s * .42); } else if (d > 1.6 && h > 4.5) { const s = .5 + rnd() * (h > 10 ? 2.2 : .9); K.add(g, K.cone(), stone, x, h * .97 - s * .7, z + CAVE_Z, s * .34, s * 1.9, s * .34, Math.PI).castShadow = false; } }
-  for (let i = 0; i < (plan.run?.pillars||12); i++) { const a = i / (plan.run?.pillars||12) * TAU + (plan.run?.angle??.26), x = arena[0] + Math.cos(a) * 21.2, z = arena[1] + Math.sin(a) * 21.2; if (Math.abs(x - arena[0]) < 7 && z > arena[1]) continue; K.add(g, K.crag(), stone, x, .5, z + CAVE_Z, 1.7, 1.5, 1.7, 0, i); crystal(g, x, .9, z + CAVE_Z, 2.7, gem); ground.push([x, z + CAVE_Z, 1.3]); if (i % 3 === 0) lamps.push([x * .9, 3.4, arena[1] + (z - arena[1]) * .9 + CAVE_Z, glow, 1.5]); }
+  for (let i = 0; i < (plan.run?.pillars||12); i++) { const a = i / (plan.run?.pillars||12) * TAU + (plan.run?.angle??.26), x = arena[0] + Math.cos(a) * 21.2, z = arena[1] + Math.sin(a) * 21.2; if (Math.abs(x - arena[0]) < 7 && z > arena[1]) continue; K.add(g, K.crag(), stone, x, .5, z + CAVE_Z, 1.7, 1.5, 1.7, 0, i); crystal(g, x, .9, z + CAVE_Z, 2.7, gem); ground.push([x, z + CAVE_Z, 1.3]); if (i % 3 === 0) lamps.push([lerp(arena[0], x, .9), 3.4, arena[1] + (z - arena[1]) * .9 + CAVE_Z, glow, 1.5]); }
   { const day = new T.Mesh(new T.PlaneGeometry(9, 8), new T.MeshBasicMaterial({ color: new T.Color(1.5, 1.6, 1.6), side: T.DoubleSide, fog: false })); day.position.set(plan.at[0][0], 3, CAVE_Z + 7); g.add(day); } // daylight where you came in
   lights = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffffff, 0, 17, 1.4); g.add(l); return l; }); const big = new T.PointLight(new T.Color(glow).lerp(new T.Color(0xffffff), .45), .95, 46, 1.1); big.position.set(arena[0], 10.5, arena[1] + CAVE_Z); g.add(big);
   weld(g, flames); g.visible = false; return g;
@@ -85,10 +87,12 @@ let t = 0; const tick = (dt, P) => {
   l.slice(0, 4).forEach(([q]) => { if (lights.some(o => o.userData.q === q)) return; const o = lights.find(o => o.userData.free && o.intensity < .06); if (o) { o.userData.q = q; o.userData.free = 0; o.position.set(q[0], q[1], q[2]); o.color.set(q[3]); } });
   lights.forEach((o, i) => { const q = o.userData.q, want = q && !o.userData.free ? q[4] * (q[3] === 0xff9a4a ? 1 + Math.sin(t * 12 + i * 4) * .07 : 1) : 0; o.intensity += (want - o.intensity) * Math.min(1, dt * (o.userData.free ? 9 : 5)); });
 };
-const SPAN = 278, picture = () => { if (pic) return pic; const N = 512; pic = document.createElement('canvas'); pic.width = pic.height = N; const x = pic.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = probe((i / N - .5) * SPAN, (j / N - .5) * SPAN + CAVE_Z - 58)[0], o = (j * N + i) * 4, v = d > 0 ? d < .9 ? [214, 236, 252] : [92, 122, 152] : [22, 34, 52], f = d > 0 ? 1 : clamp(1 + d / 7, 0, 1); im.data.set([v[0], v[1], v[2], f * 255], o); } x.putImageData(im, 0, 0);
+const NORTH = CAVE_Z - 260; // everything south of this line is cave, and the land ends well before it
+const SPAN = 278, MID = CAVE_Z - 112, // the part of the south the map shows: how wide, and its middle
+  picture = () => { if (pic) return pic; const N = 512; pic = document.createElement('canvas'); pic.width = pic.height = N; const x = pic.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = probe((i / N - .5) * SPAN, (j / N - .5) * SPAN + MID)[0], o = (j * N + i) * 4, v = d > 0 ? d < .9 ? [214, 236, 252] : [92, 122, 152] : [22, 34, 52], f = d > 0 ? 1 : clamp(1 + d / 7, 0, 1); im.data.set([v[0], v[1], v[2], f * 255], o); } x.putImageData(im, 0, 0);
   if(plan.run){
     const {pits,gates}=plan.run, scale=N/SPAN;
-    x.translate(N/2,N/2+58*scale);x.scale(scale,scale);
+    x.translate(N/2,N/2+(CAVE_Z-MID)*scale);x.scale(scale,scale);
     for(const pit of pits){
     x.fillStyle='#101726';x.fillRect(pit.x-5.5,pit.north,11,pit.south-pit.north);
     x.fillStyle='#75faff';for(const p of pit.steps)x.fillRect(p.x-p.w/2,p.z-p.d/2,p.w,p.d);
@@ -96,5 +100,5 @@ const SPAN = 278, picture = () => { if (pic) return pic; const N = 512; pic = do
     x.fillStyle='#ffbb64';for(const g of gates)x.fillRect(g.x-4,g.z-.5,8,1);
   }
   return pic; };
-return { init: k => { K = k; T = k.T; }, PLAN, CAVE_Z, SPAN, use, build, probe, collide, camDist, rooms, boss, tick, picture, get plan() { return plan; }, HOME, wind, get clue() { return plan.clue(wind(plan.a)); } };
+return { init: k => { K = k; T = k.T; }, PLAN, CAVE_Z, SPAN, MID, NORTH, use, build, probe, clear, collide, camDist, rooms, boss, tick, picture, get plan() { return plan; }, HOME, wind, get clue() { return plan.clue(wind(plan.a)); } };
 })();

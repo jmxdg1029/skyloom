@@ -221,12 +221,12 @@ const sfx = {
 };
 const bell = (v, n) => { for (let i = 0; i < n; i++) [[220, .5, 3.2], [440, .28, 2.4], [523, .16, 1.8], [659, .12, 1.3], [880, .07, .9]].forEach(([f, a, d]) => tone(f, d, 'sine', a * v * .4, f, i * 1.5)); };
 // Each place has its own theme. A guardian fight, or a theme that could not load, falls back to a pluck over a drone.
-const themeHere = () => boss && boss.awake ? null : inTown() ? CITY.night > (MUSIC.key === 'town-night' ? .4 : .6) ? 'town-night' : 'town' : 'isle' + S.isle;
+const themeHere = () => fightOn() ? null : inTown() ? CITY.night > (MUSIC.key === 'town-night' ? .4 : .6) ? 'town-night' : 'town' : 'isle' + S.isle;
 const music = dt => {
   if (state === 'title') return; // the menu theme is playing
   if (MUSIC && MUSIC.want(themeHere())) return;
   if (!AC || (noteT -= dt) > 0) return;
-  const fight = boss && boss.awake, root = [196, 174.6, 220, 164.8][S.isle], sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
+  const fight = fightOn(), root = [196, 174.6, 220, 164.8][S.isle], sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
   tone(root * pick(sc) * (Math.random() < .3 ? 2 : 1), fight ? .5 : 1.8, 'triangle', .05, undefined, 0, bus.music);
   if (Math.random() < .3 || fight) tone(root / 2, fight ? .25 : 3, 'sine', .08, undefined, 0, bus.music);
   noteT = fight ? .21 : pick([.45, .9, .9, 1.35]);
@@ -407,7 +407,8 @@ const vnoise = (x, y) => {
 };
 const edge = a => R * (.9 + .1 * Math.sin(a * 3 + S.isle) * Math.cos(a * 2 + 1)); // seen from the middle of the floor
 let run, record, caches=[];
-const newRun = () => ({seed:crypto.getRandomValues(new Uint32Array(1))[0],taken:[],dead:[]});
+const LAYOUT=2; // goes up when the same seed starts to give another cave
+const newRun = () => ({layout:LAYOUT,seed:crypto.getRandomValues(new Uint32Array(1))[0],taken:[],dead:[]});
 function selectDungeon(i, fresh=false){
   S.dungeons ||= {};
   // A shared entrance angle comes from the room's world snapshot.
@@ -415,8 +416,17 @@ function selectDungeon(i, fresh=false){
   if(fresh || !S.dungeons[key] || online() && S.dungeons[key].seed!==shared){
     S.dungeons[key]=newRun();if(online())S.dungeons[key].seed=shared;
   }
-  record=S.dungeons[key];run=DUNGEON.generate(record.seed,i);
+  record=S.dungeons[key];
+  if(record.layout!==LAYOUT){
+    // Saved room and chest numbers belong to the old cave. Keep what was earned,
+    // and put loot nobody has picked up yet into the first chest.
+    const {seed,entered,done,replay,rewardTier,loot}=record, left=Object.values(loot||{}).flat();
+    record=S.dungeons[key]={...newRun(),seed,entered,done,replay,rewardTier};
+    if(left.length)record.loot={0:left};
+  }
+  run=DUNGEON.generate(record.seed,i);
   CAVES.use(i,run).a=S.den[i];
+  Object.assign(ARENA,CAVES.boss()); // every cave has its chamber somewhere else
 }
 function tunePack(e,id){
     if(!run.packs[id]||!e.den||e.boss)return;
@@ -679,7 +689,7 @@ function routeGoal(room){
   }
   if(gates[0].left)return ['Clear the patrol to open the first gate',gates[0].left+' left'];
   if(P.z>CAVES.CAVE_Z+run.pits[1].north)return ['Jump across the broken span',footing+' / '+run.pit.steps.length];
-  if(gates[1].left)return [defenders([4])?'Clear the guard post':'Defeat the Champion in the '+(run.pit.x>0?'west':'east')+' chamber',gates[1].left+' left'];
+  if(gates[1].left)return [defenders([4])?'Clear the guard post':'Find and defeat the Champion',gates[1].left+' left'];
   if(room?.type!=='Guardian' && !sealed() && boss?.hp>0)return ['Enter the Guardian’s chamber',''];
 }
 function dressDungeon(){
@@ -809,7 +819,7 @@ const roadD = (x, z) => { const q = clamp(z, F.z + ROAD[0], F.z + ROAD[1]), s = 
 const pathD = (x, z) => Math.min(roadD(x, z), WILDS.trailD(x, z)); // to the next road or trail, see wilds.js
 const inland = (x, z) => edge(Math.atan2(z - F.z, x - F.x)) - Math.hypot(x - F.x, z - F.z); // metres to the cliff, below 0 past it
 const rawHeight = (x, z) => joined() ? CITY.height(x, z) : 0; // under the city. Everything else is in wilds.js and land.js
-const height = (x, z) => z < -2000 ? indoors() ? INDOORS.height(x, z) : 0 : z > 1200 ? 0 : WILDS.at(x, z, rawHeight);
+const height = (x, z) => z < -2000 ? indoors() ? INDOORS.height(x, z) : 0 : z > CAVES.NORTH ? 0 : WILDS.at(x, z, rawHeight);
 // New places for every new game: drawn once, kept in the save, and away from where they were in the game before
 const LAST = k => i => ((S.last || {})[k] || [])[i];
 const drawPals = () => ISLES.forEach((I, i) => { const l = ROSTER.filter(q => q.isle === i).map(q => q.id); if (!l.includes(S.pals[i])) S.pals[i] = S.party.find(q => l.includes(q)) || S.beat.find(q => l.includes(q)) || pick(l); });
@@ -1708,14 +1718,15 @@ let healT = 0, hero, foes = [], boss = null, target = null, locked = false, stat
 const keys = {}, stick = { x: 0, y: 0 };
 const PALS = window.MATES, online = () => !!PALS && PALS.on, live = () => online() && state === 'pause' && !going && !asleep && !partyResting, afar = e => online() && (e.folk ? !!e.by : !PALS.mine && !e.duel); // live: you are in a menu, but the world goes on because friends are in it.
 // // net.js: playing with friends. afar: a friend runs this enemy, you only see it
-const closest = (x, z) => online() ? PALS.closest(x, z) : Math.hypot(P.x - x, P.z - z), preyOf = e => online() ? PALS.prey(e) : e.hunter && !e.hunter.out && e.hunter.g.visible && !e.playerHit ? e.hunter : P; // the distance to the nearest player, and who an enemy is after
-const fightOn = () => !!(boss && boss.awake) && (!online() || Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 19.5); // you are in a guardian's fight. A friend can have one going while you are elsewhere in the cave
-const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : [...foes.filter(e => e.hp > 0 && (!e.boss || e.awake)), ...WATCH.foes()], inReach = () => WILDS.aloft() && !P.jump ? [] : [...alive(), ...WATCH.marks()].filter(e => !P.jump || P.y - height(e.x, e.z) < 2.6); // inReach: also the people of the city, see guards.js
+const closest = (x, z) => online() ? PALS.closest(x, z) : Math.hypot(P.x - x, P.z - z), preyOf = e => online() ? PALS.prey(e, e.boss ? inLair : undefined) : e.hunter && !e.hunter.out && e.hunter.g.visible && !e.playerHit ? e.hunter : P; // the distance to the nearest player, and who an enemy is after
+const inLair = o => cave && Math.hypot(o.x - ARENA.x, o.z - ARENA.z) < 19.5 && CAVES.clear(o, ARENA); // inside the boss chamber itself, not behind one of its walls
+const fightOn = () => !!(boss && boss.awake) && inLair(P); // you are in a guardian's fight. A friend can have one going while you are elsewhere in the cave
+const alive = () => duel ? (duel.hp > 0 ? [duel] : []) : [...foes.filter(e => e.hp > 0 && (!e.boss || fightOn())), ...WATCH.foes()], inReach = () => WILDS.aloft() && !P.jump ? [] : [...alive(), ...WATCH.marks()].filter(e => !P.jump || P.y - height(e.x, e.z) < 2.6); // inReach: also the people of the city, see guards.js
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const nearest = (r, from = P) => { let b = null, bd = r; for (const e of alive()) { const d = dist(e, from) - e.rad; if (d < bd) { bd = d; b = e; } } return b; };
 const collide = (o, rad) => {
   if (indoors()) return INDOORS.collide(o, rad);
-  if (o.z > 1200) { if (CHESTS) CHESTS.push(o, rad); return CAVES.collide(o, rad); }
+  if (o.z > CAVES.NORTH) { if (CHESTS) CHESTS.push(o, rad); return CAVES.collide(o, rad); }
   if (joined()) { const q = Math.hypot(o.x, o.z); if (q < 200) CITY.collide(o, rad); if (q < 170) return; }
   WILDS.collide(o, rad); for (const s of solids) { const dx = o.x - s[0], dz = o.z - s[1], d = Math.hypot(dx, dz), m = s[2] + rad; if (d < m && d > .001) { o.x = s[0] + dx / d * m; o.z = s[1] + dz / d * m; } }
   const dx = o.x - F.x, dz = o.z - F.z, d = Math.hypot(dx, dz), e = edge(Math.atan2(dz, dx)) - 1.6; if (d <= e) return; const q = joined() ? Math.hypot(o.x, o.z) : 1e9; if (q <= 191) return;
@@ -2030,8 +2041,8 @@ const flashTick = (e, dt) => {
 };
 const FIELD = 26; // enemies on the open land
 const rouse = e => { // a guardian notices somebody
-  const by = dist(e, P) < 19.5 && state !== 'dead' && !live(); e.awake = true; if (by) { riseUp(); if (strolling()) setFP(true); } if (!afar(e)) BOSSES.wake(e, standing().length); // friends count in net.js (MORE)
-  banner(e.name, 'Level ' + e.B.lvl + (e.rerun ? ', back for one last fight' : ' guardian of ' + ISLES[S.isle].name), 3.2); sfx.heavy(); e.cd = 1.2; e.yell = [[.55, 'roar']]; if (by && state === 'play') play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); };
+  const by = inLair(P) && state !== 'dead' && !live(); e.awake = true; if (by) { riseUp(); if (strolling()) setFP(true); } if (!afar(e)) BOSSES.wake(e, standing().length); // friends count in net.js (MORE)
+  if (by || inLair(P)) { banner(e.name, 'Level ' + e.B.lvl + (e.rerun ? ', back for one last fight' : ' guardian of ' + ISLES[S.isle].name), 3.2); sfx.heavy(); } e.cd = 1.2; e.yell = [[.55, 'roar']]; if (by && state === 'play') play('boss', e, 3.4, () => { yaw = Math.atan2(P.x - e.x, P.z - e.z); shake = .4; sfx.heavy(); }); };
 const MOB_EXTRA_RECOVERY = 1.25, MOB_ATTACK_GAP = .85, LIZARD_FOLLOW_UP = .9;
 const nextMobAttack = new WeakMap();
 let mobCombatTime = 0;
@@ -2055,14 +2066,15 @@ const tickFoes = dt => {
       e.aggro=0;e.cd=.75;e.wind=0;e.charge=0;e.then=null;
     } else if (e.called && e.k === 'knight' && boss && !boss.awake) {
       e.aggro = 0; e.cd = e.hx < ARENA.x ? 1 : 1.65;
-    } else if (e.boss && !e.awake) { if (d < 15 && (state === 'play' || live() && P !== ME)) rouse(e); }
+    } else if (e.boss && !e.awake) { if (d < 15 && inLair(P) && (state === 'play' || live() && P !== ME)) rouse(e); }
+    else if (e.boss && !inLair(P)) { e.cd = Math.max(e.cd, .75); e.wind = 0; e.charge = 0; e.then = null; } // nobody left in the chamber: it waits there
     else if (e.stag > 0) { e.stag -= dt; if (e.stag <= 0) e.cd = Math.max(e.cd, .6); }
     else if (e.charge && e.wind <= 0) { if (!e.charge.d0) e.charge.d0 = e.charge.d; e.charge.d -= dt; e.x += Math.sin(e.charge.a) * e.charge.v * dt; e.z += Math.cos(e.charge.a) * e.charge.v * dt; if (Math.random() < dt * 30) dust(e.x, e.z, 2); if (e.charge.d <= 0) { e.charge = 0; e.rel = 1; if (e.k === 'boar' && BOAR) { e.hold = BOAR.HOLD; e.cd = Math.max(e.cd, BOAR.HOLD + .15); } } }
     else if (e.hold > 0) e.hold -= dt; // the boar plants its feet and rips upward with its tusks
     else if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0 && e.k === 'boar' && BOAR) BOAR.slam(e); if (e.wind <= 0 && !e.charge) { e.rel = 1; if (!e.boss) sfx.swing(); } if (e.wind <= 0 && e.then) { const f = e.then; e.then = null; f(); } }
     else if (e.tired > 0) BOSSES.tire(e, dt); // a guardian getting its breath back: it neither walks nor turns
     else if (state === 'play' || state === 'dead' || live()) { const off = P === ME && state !== 'play'; // nobody here to fight: you are in a menu or down
-      if (!off && !e.boss && !duel && (d < 12 || (e.called && e.k === "knight" && boss?.awake)) && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); cry(e, 'alert'); } e.aggro = 1; } if (!e.boss && ((d > 26 && !e.called) || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || off)) e.aggro = 0;
+      if (!off && !e.boss && !duel && (d < 12 && (e.aggro || !e.den || CAVES.clear(e, P)) || (e.called && e.k === "knight" && boss?.awake)) && Math.hypot(P.x - CAMP.x, P.z - CAMP.z) > 11) { if (!e.aggro) { e.alert = .45; e.cd = Math.max(e.cd, .5); cry(e, 'alert'); } e.aggro = 1; } if (!e.boss && ((d > 26 && !e.called) || Math.hypot(e.x - e.hx, e.z - e.hz) > 30 || off)) e.aggro = 0;
       const kobold = e.k === 'knight';
       const rush = kobold && d > 3.1 && d < 4.65;
       const reach = e.boss ? 6 : rush ? 4.1 : e.F.reach;
@@ -2549,7 +2561,7 @@ const tick = dt => {
     if (!WILDS.aloft()) for (const e of alive()) { const q = dist(e, P), m = e.rad + (fp() ? P.mv ? 1.2 : .8 : .35); if (q < m && q > .01 && P.dodge <= 0 && (!P.mv || fp())) { const k = fp() && !(P.mv && P.mv.dash) ? Math.max(e.rad + .35, Math.min(m, q + dt * 9)) : m; P.x = e.x + (P.x - e.x) / q * k; P.z = e.z + (P.z - e.z) / q * k; } }
   }
   if (cave && boss && boss.hp > 0 && state === 'play' && !going && !cine && !sealed() &&
-      Math.hypot(P.x - ARENA.x, P.z - ARENA.z) <= ARENA_R && teach('boss', false, boss)) return;
+      Math.hypot(P.x - ARENA.x, P.z - ARENA.z) <= ARENA_R && inLair(P) && teach('boss', false, boss)) return;
   if(cave&&state==='play')checkGates(dt);
   if(state!=='dead')WILDS.foot(dt);
   if(cave && state==='play' && P.inv<=0 && P.y>=0 && P.y<1.38){
@@ -2580,11 +2592,11 @@ const tick = dt => {
   if (PALS) PALS.tick(dt); dungeonTick(); tickHunters(dt); tickFoes(dt); tickHaz(dt); if (FX) FX.tick(dt); if (BOAR) BOAR.tick(dt);
   // interactions
   near = null; if (inTown()) { if (state === 'play' && !WATCH.hot) { townNpc = CITY.reach(P); near = townNpc ? 'town' : (townNpc = CITY.passer(P)) ? 'passer' : null; if (window.INDOORS) { const q = indoors() ? INDOORS.near(P) : null, d = !indoors() && INDOORS.doorNear(P); if (indoors()) { near = q ? q[0] : null; townNpc = q && q[1] || null; } else if (d) { near = 'door'; townDoor = d; } } } }
-  else if (state === 'play' && !duel && !(boss && boss.awake)) { nearNpc = npcs.find(c => dist(c, P) < 2.8) || null; if (nearNpc) near = 'npc'; if (world.userData.tam && Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 4.5) near = 'shop'; else if (portal.visible && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 3.5) near = 'portal'; if (CHESTS && CHESTS.near()) near = 'chest'; if (WILDS.at2) near = 'hop'; if(cacheInReach())near='cache'; }
+  else if (state === 'play' && !duel && !fightOn()) { nearNpc = npcs.find(c => dist(c, P) < 2.8) || null; if (nearNpc) near = 'npc'; if (world.userData.tam && Math.hypot(P.x - CAMP.x - 5, P.z - CAMP.z + 3) < 4.5) near = 'shop'; else if (portal.visible && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < 3.5) near = 'portal'; if (CHESTS && CHESTS.near()) near = 'chest'; if (WILDS.at2) near = 'hop'; if(cacheInReach())near='cache'; }
   if (CHESTS) CHESTS.tick(dt);
   if (state === 'play' && !near && !P.sit && inTown() && (indoors() ? INDOORS : CITY).seat(P)) near = 'bench';
   stone = stones.reduce((a, b) => dist(b, P) < dist(a, P) ? b : a); if (!cave) { stone.tick(dt); if (state === 'play' && !duel && !WATCH.hot && !(boss && boss.awake) && Math.hypot(P.x - stone.x, P.z - stone.z) < 3.4) near = 'stone'; if (P.sit) near = 'up'; if (wayT > 0 && (wayT -= dt) <= 0 && near === 'stone') wayMenu(); }
-  if (!sealed() && !(boss && boss.awake)) gate.visible = false; else { gate.visible = true; gate.material.opacity = .16 + Math.sin(time * 2) * .05; }
+  if (!sealed() && !fightOn()) gate.visible = false; else { gate.visible = true; gate.material.opacity = .16 + Math.sin(time * 2) * .05; }
   portal.children[0].rotation.y = time; passages(dt); fieldDiscovery(); if (cave) return music(dt);
   if (world.userData.fire) world.userData.fire.children.forEach((f, i) => { if (f.isLight) f.intensity = 1.1 + Math.sin(time * 11) * .15 + Math.sin(time * 23) * .1; else { f.scale.y = [.95, .75, .7, .55][i] * (1 + Math.sin(time * (9 + i * 3) + i * 2) * .16); f.rotation.set(Math.sin(time * 5 + i) * .08, time * (1 + i * .4), Math.sin(time * 6 + i * 2) * .1); } }); if (Math.random() < dt * 3 && dist(P, CAMP) < 20) burst(CAMP.x - 2, height(CAMP.x, CAMP.z) + 1, CAMP.z - 1, 1, 0xffb04a, .8, .05, 3.5);
   music(dt);
@@ -2784,7 +2796,7 @@ const hudTick = (dt = 0) => {
     txt('questN', qn);
   }
   artEls.forEach((e, n) => { const k = S.bar[n]; if (k === null) return; if (SUPPLIES.is(k)) { const c = SUPPLIES.count(S, k), w = SUPPLIES.wait(k), b = e.lastChild; e.querySelector('i').style.height = (c || w ? w * 100 : 0) + '%'; e.classList.toggle('on', !!SUPPLIES.meal && SUPPLIES.meal.q.id === k); e.classList.toggle('off', !c); if (b.textContent !== String(c)) b.textContent = c; return; } const a = ARTS[k], has = S.skills[k] > 0, f = !has ? 0 : k === 4 ? 1 - P.link / 100 : P.cds[k] / cdOf(k); e.querySelector('i').style.height = f * 100 + '%'; e.classList.toggle('on', !!P.mv && P.key === (k === 4 ? 'link' : 'art' + k)); e.classList.toggle('off', !has || P.en < a.cost); e.classList.toggle('full', has && k === 4 && P.link >= 100); });
-  const b = boss && boss.awake ? boss : duel; bossBar.sync(b, b && b.boss ? { level: b.B.lvl, tag: b.rerun ? `Floor ${i + 1} Boss, last fight` : `Floor ${i + 1} Boss`, dt, signs: BOSSES.signs(b, b.wind > 0 || hazards.some(h => h.src === b)) } : { tag: 'Duel', dt });
+  const b = fightOn() ? boss : duel; bossBar.sync(b, b && b.boss ? { level: b.B.lvl, tag: b.rerun ? `Floor ${i + 1} Boss, last fight` : `Floor ${i + 1} Boss`, dt, signs: BOSSES.signs(b, b.wind > 0 || hazards.some(h => h.src === b)) } : { tag: 'Duel', dt });
   if (window.FPV) { const w = strolling(), sat = !!P.sit; document.body.classList.toggle('stroll', w); $('fpH').hidden = !w && !(hintT > 0); txt('fpN', w ? 'First person' : 'Third person'); $('sitH').hidden = !w && !sat; txt('sitT', sat ? 'Stand up' : 'Sit down'); txt('pS', sat ? 'Stand' : 'Sit'); }
   if (CHESTS) CHESTS.hud(near === 'chest', vw, vh); $('prompt').hidden = !near || near === 'chest' || (near === 'up' && (!touch || strolling())); if (near && near !== 'chest') prompting((near === 'door' ? 'Enter ' + townDoor.name : near === 'exit' ? 'Go outside' : near === 'bed' ? 'Rest in the bed' : near === 'locked' ? 'Locked. Ask Osric for a room' : near === 'bench' ? indoors() ? 'Sit down' : (CITY.seat(P) || {}).table ? 'Sit at the table' : 'Sit on the bench' : near === 'up' ? 'Stand up' : (near === 'hop' || near === 'cache') ? 'Open Chest' : near === 'stone' ? (stone.lit ? 'Use the waystone' : 'Unlock the waystone') : near === 'town' || near === 'passer' ? 'Talk to ' + (townNpc.name || 'the townsfolk') : near === 'npc' ? 'Talk to ' + nearNpc.name : near === 'shop' ? 'Talk to Tam the trader' : i < 3 ? 'Ride the thread to ' + ISLES[i + 1].name : 'Log out'));
   // Only the minimap canvas needs repainting at this cadence. Keep the HUD live.
@@ -2831,7 +2843,7 @@ const camTick = dt => {
   if (state === 'title') { const a = Math.PI + .5 + Math.sin(time * .1) * .5; cam.position.set(P.x + Math.sin(a) * 3.9, P.y + 1.15, P.z + Math.cos(a) * 3.9); const w = vw > 700 ? 1.15 : 0; cam.lookAt(P.x - Math.cos(a) * w, P.y + 1.25, P.z + Math.sin(a) * w); sky.position.copy(cam.position); return; }
   if (keys.ArrowLeft) yaw += dt * 2.2; if (keys.ArrowRight) yaw -= dt * 2.2; if (keys.ArrowUp) pitch += dt; if (keys.ArrowDown) pitch -= dt;
   if (locked && target) yaw += angDiff(Math.atan2(P.x - target.x, P.z - target.z), yaw) * Math.min(1, dt * 4.5);
-  pitch = clamp(pitch, -.12, 1.15); const big = boss && boss.awake, dd = big ? 10.5 : duel ? 6.4 : P.sit ? 3.7 : 5.9, k = Math.min(1, dt * 14);
+  pitch = clamp(pitch, -.12, 1.15); const big = fightOn(), dd = big ? 10.5 : duel ? 6.4 : P.sit ? 3.7 : 5.9, k = Math.min(1, dt * 14);
   look.x = look.x === undefined ? P.x : lerp(look.x, P.x, k); look.z = look.z === undefined ? P.z : lerp(look.z, P.z, k); look.y = look.y === undefined ? P.y : lerp(look.y, P.y + P.hop * .5 - (P.sit ? P.sit.bench ? .35 : .65 : 0), k); look.d = lerp(look.d || 6.8, dd, Math.min(1, dt * 2));
   if (cave || outside() || indoors()) { const l = (cave ? CAVES : indoors() ? INDOORS : CITY).camDist(look.x, look.y + 1.6, look.z, Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch), dd); if (l < look.d) look.d = l; }
   const h = Math.cos(pitch) * look.d; shake = Math.max(0, shake - dt * 1.3); const s = calm ? 0 : shake * .35, x = look.x + Math.sin(yaw) * h, z = look.z + Math.cos(yaw) * h;
