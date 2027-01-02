@@ -11,12 +11,99 @@ globalThis.DUNGEON = (() => {
     const roll=random(),tier=roll<.7?0:roll<.95?1:2;
     const pool=['Darkness',null,'Monster nest','Treasure hoard','Elite guardians'];
     const mods=Array.from({length:2+int(2)},()=>pool.splice(int(pool.length),1)[0]);
-    const has=m=>mods.includes(m), side=sign(), x=-side*(3+int(7)), y=sign()*(3+int(7));
-    const turn=side*(27+int(11)), approach=sign()*(2+int(7));
-    const at=[[0,3,4.8,6],[sign()*int(7),-10,3.7,6],[x,-26+int(3),9+random(),9],
-      [turn,-48,5,8],[y,-68-int(3),9+random(),10],[approach,-84,4,6],[0,-114,24,16.5],
-      [turn,-27+int(4),5.6,8],[turn,-68-int(4),5.6,8]];
-    const links=[[0,1],[1,2],[2,7],[7,3],[3,8],[8,4],[4,5],[5,6]],rooms=[],packs=[],loot=[];
+    const has=m=>mods.includes(m);
+    // Two mazes, one either side of the double crossing. The floor boss waits
+    // beyond the second gate, more than a room's width from any other path.
+    const turn=sign()*random()*34, exitZ=-52-random()*7, pitZ=exitZ-4, landZ=pitZ-65;
+    const lastZ=landZ-52-random()*6, arenaX=sign()*random()*18, approach=arenaX+sign()*(2+int(6));
+    const at=[[0,3,4.8,6],[sign()*random()*5,-11,3.7,6],null,[turn,landZ+32.5,5,10],null,
+      [approach,lastZ,4,6],[arenaX,lastZ-30,24,16.5],[turn,exitZ+8.5,5.6,8],[turn,landZ-8,5.6,8]];
+    const links=[[0,1],[7,3],[3,8],[5,6]],rooms=[],packs=[],loot=[];
+    const gap=4; // rock between passages that do not meet
+    const closestOn=(p,a,b)=>{
+      const x=b[0]-a[0],z=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*z)/(x*x+z*z||1)));
+      return Math.hypot(a[0]+x*t-p[0],a[1]+z*t-p[1]);
+    };
+    // A tunnel from a to b that leaves every other room and tunnel alone.
+    // near and far: the z its half of the cave has to stay between.
+    const dig=(a,b,ids,tunnels,near,far)=>{
+      const A=at[a],B=at[b],length=Math.hypot(B[0]-A[0],B[1]-A[1]);
+      const t=.38+random()*.24,sway=(random()-.5)*Math.min(22,length*.7);
+      const bend=[A[0]+(B[0]-A[0])*t+(B[1]-A[1])/length*sway,A[1]+(B[1]-A[1])*t-(B[0]-A[0])/length*sway];
+      const r=3.3+random()*.7;
+      if(Math.abs(bend[0])>46||bend[1]+r>near||bend[1]-r<far)return null;
+      const path=[];
+      for(const [p,q] of [[A,bend],[bend,B]]){
+        const n=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/1.5));
+        for(let i=0;i<=n;i++)path.push([p[0]+(q[0]-p[0])*i/n,p[1]+(q[1]-p[1])*i/n]);
+      }
+      for(const id of ids)if(id!==a&&id!==b&&path.some(p=>Math.hypot(p[0]-at[id][0],p[1]-at[id][1])<at[id][2]+r+gap))return null;
+      // The way in from daylight runs alongside the first stretch.
+      if(ids.includes(1)&&path.some(p=>closestOn(p,at[0],at[1])<4+r+gap&&Math.hypot(p[0]-at[1][0],p[1]-at[1][1])>at[1][2]+10))return null;
+      for(const old of tunnels){
+        const shared=[a,b].filter(id=>id===old.a||id===old.b);
+        if(shared.length===2)return null;
+        const meet=shared.length?at[shared[0]]:null;
+        for(const p of path){
+          if(meet&&Math.hypot(p[0]-meet[0],p[1]-meet[1])<meet[2]+10)continue;
+          if(old.path.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<r+old.r+gap))return null;
+        }
+      }
+      return {a,b,r,bend,path};
+    };
+    // fixed: rooms already in place. wanted: [id, radius, roof] to scatter.
+    // Draws again until every room can be reached, so no layout is ever broken.
+    const maze=(fixed,wanted,last,near,far)=>{
+      for(;;){
+        for(const [id,r,h] of wanted){
+          at[id]=null;
+          for(let tries=0;tries<50&&!at[id];tries++){
+            const p=[(random()*2-1)*(46-r),far+r+random()*(near-far-2*r),r,h];
+            const others=[...fixed,...wanted.map(w=>w[0]),...last].filter(o=>o!==id&&at[o]);
+            if(others.every(o=>Math.hypot(p[0]-at[o][0],p[1]-at[o][1])>r+at[o][2]+gap+1))at[id]=p;
+          }
+          if(!at[id])break;
+        }
+        const ids=[...fixed,...wanted.map(w=>w[0]),...last];
+        if(ids.some(id=>!at[id])){for(const [id] of wanted)at[id]=null;continue;}
+        const pairs=[];
+        ids.forEach((a,i)=>ids.slice(i+1).forEach(b=>{
+          pairs.push([a,b,Math.hypot(at[a][0]-at[b][0],at[a][1]-at[b][1])*(.55+random()*.9)]);
+        }));
+        pairs.sort((a,b)=>a[2]-b[2]);
+        const tunnels=[],group=new Map(ids.map(id=>[id,id]));
+        const connect=([a,b])=>{
+          // Only one way leads to the second gate, and nothing lies beyond it but the boss.
+          if(b===5&&tunnels.some(t=>t.b===5))return false;
+          for(let i=0;i<4;i++){
+            const tunnel=dig(a,b,ids,tunnels,near,far);
+            if(tunnel){tunnels.push(tunnel);return true;}
+          }
+          return false;
+        };
+        for(const pair of pairs){
+          if(pair[1]===5)continue;
+          const from=group.get(pair[0]),to=group.get(pair[1]);
+          if(from!==to&&connect(pair))for(const id of ids)if(group.get(id)===from)group.set(id,to);
+        }
+        if(ids.includes(5)&&pairs.some(pair=>pair[1]===5&&connect(pair)))group.delete(5);
+        if(new Set(group.values()).size>1){for(const [id] of wanted)at[id]=null;continue;}
+        // Sometimes a second way round.
+        let loops=int(3);
+        for(const pair of pairs)if(loops&&!tunnels.some(t=>t.a===pair[0]&&t.b===pair[1])&&connect(pair))loops--;
+        return tunnels;
+      }
+    };
+    const vaultId=9,champId=10,sideRooms=[];
+    const extra=(count)=>Array.from({length:count},()=>{
+      const id=11+sideRooms.length;sideRooms.push(id);return [id,4.6+random()*1.6,6.5];
+    });
+    const halves=[
+      maze([1,7],[[2,9+random(),9],[vaultId,7.4+random(),8],...extra(1+int(2))],[],-7,exitZ+2),
+      maze([8],[[4,9+random(),9],[champId,7.4+random(),8],...extra(1+int(2))],[5],landZ-2,lastZ+1)];
+    for(const tunnels of halves)for(const {a,b,r,bend} of tunnels){
+      const id=at.length;at.push([...bend,r,5.8]);links.push([a,id],[id,b]);
+    }
     const offset=sign()*(.85+random()*.5);
     const makePit=(south,name,lateral,distances,upper=false)=>{
       // Signed travel makes paired stones approach each other, then separate.
@@ -32,29 +119,22 @@ globalThis.DUNGEON = (() => {
       });
       return {x:turn,south,north,name,steps};
     };
-    const pit=makePit(-40,'Broken span',[1.7,-1.4,-2.2,.9,2.1,-1.15,.8],
+    const pit=makePit(pitZ,'Broken span',[1.7,-1.4,-2.2,.9,2.1,-1.15,.8],
       [3.8,7.2,11.4,14.8,19.1,22.6,26.2]);
     const pits=[pit,makePit(pit.north-5,'Upper crossing',[-1.6,.9,2.25,-.9,-2.05,1.95,-.7],
       [3.6,7.7,11.1,15,18.6,22.7,26.4],true)];
-    const shift=z=>z<=-40?z-58:z;
-    at.forEach(point=>point[1]=shift(point[1]));
-    at[3]=[turn,pit.north-2.5,5,10];
     const room=(id,type)=>{let [x,z,r]=at[id];const o={id,x,z,r,type};rooms.push(o);return o};
-    const branch=(from,s,type)=>{
-      const [x,z]=at[from],id=at.length;
-      at.push([x+s*16,z+int(5)-2,type==='Hidden cache'?2.6:3.4,5.7],[x+s*(29+int(5)),z+int(7)-3,7.4+random(),8]);
-      links.push([from,id],[id,id+1]);return room(id+1,type);
-    };
     room(0,'Entrance');const first=room(2,'Patrol'),second=room(4,'Guard post');
-    const vault=branch(2,-side,'Hidden cache'),champ=branch(4,-side,'Champion');
+    const vault=room(vaultId,'Hidden cache'),champ=room(champId,'Champion');
     room(3,'Crossing rest');
     room(7,int(2)||tier||has('Treasure hoard')?'Treasury':'Lookout');
     room(8,int(2)||tier===2?'Elite patrol':'Landing');
-    const gates=[{x:turn,z:-36,rooms:[first.id],label:'Patrol'},
-      {x:approach,z:shift(-84),rooms:[second.id,champ.id],label:'Guard post and Champion'}];
+    const gates=[{x:turn,z:exitZ,rooms:[first.id],label:'Patrol'},
+      {x:approach,z:lastZ,rooms:[second.id,champ.id],label:'Guard post and Champion'}];
+    for(const id of sideRooms)room(id,int(3)?'Side cave':'Lair');
     room(6,'Guardian');
     for(const r of rooms){
-      const major=r===champ,elite=r.type==='Elite patrol',combat=r===vault||r.type==='Treasury'||r===first||r===second||major||elite;
+      const major=r===champ,elite=r.type==='Elite patrol',combat=r===vault||r.type==='Treasury'||r.type==='Lair'||r===first||r===second||major||elite;
       if(combat){
         const count=major?1:2+int(2)+(has('Monster nest')?1:0);
         const angle=random()*6.283;
