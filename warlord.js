@@ -3,7 +3,7 @@
 function makeWarlord(THREE, DATA) {
   const { meta, bin, tex } = DATA, raw = Uint8Array.from(atob(bin), c => c.charCodeAt(0)).buffer;
   const V = a => new THREE.Vector3(...a), J = meta.bones, mir = a => [-a[0], a[1], a[2]];
-  const kept = DATA.kept || (DATA.kept = { geo: [] }), map = kept.map || (kept.map = new THREE.Texture()); map.encoding = THREE.sRGBEncoding; map.flipY = false; map.anisotropy = 8;
+  const kept = DATA.kept || (DATA.kept = { geo: [] }), map = kept.map || (kept.map = new THREE.Texture()); map.encoding = THREE.sRGBEncoding; map.flipY = false; map.anisotropy = 16;
   const img = kept.img || new Image(); const ready = kept.ready || (kept.ready = new Promise(r => { img.onload = () => { map.image = img; map.needsUpdate = true; r(); }; })); if (!kept.img) { kept.img = img; img.src = tex; }
   const ramp = new THREE.DataTexture(new Uint8Array([70, 118, 176, 226, 255]), 5, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true;
   const eye = { value: 1 }, blaze = { value: 0 };

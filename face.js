@@ -137,7 +137,7 @@ const li = lum(iris), gl = li > .55 ? .92 : 1, dark = mix(mul(iris, .10), [20, 1
   };
   const mat = (T, o = {}) => {
     const size = o.size || 1024, cv = document.createElement('canvas'); cv.width = cv.height = size; paint(cv.getContext('2d'), size, o);
-    const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = o.anisotropy || 8;
+    const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = o.anisotropy || 16;
     const m = CEL.mat(T, { map: t, kind: 'skin' }), base = m.onBeforeCompile, key = m.customProgramCacheKey, sex = o.sex ? 1 : 0; const moT = { value: new T.Vector3(...teeth(o.mood)) }; m.userData.moT = moT; m.side = T.FrontSide; m.shadowSide = T.BackSide; // the far side of the head casts, so the face never shadows itself in patches
     m.onBeforeCompile = (s, r) => { base(s, r); shader(T, s, sex, moT); }; m.customProgramCacheKey = () => key() + 'face3' + sex; return m;
   };

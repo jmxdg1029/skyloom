@@ -13,33 +13,34 @@
 window.ATMOS = (() => {
 let T, K, ren, on = false, ok = false, deep = true, W = 0, H = 0; const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
 const TIERS = { // ao: slices of contact shade, 0 is none. far, near: sides of the two shadow pictures. sky: side of the sky picture. steps: samples along each ray of light. half: how much smaller that picture is. many: share of the particles
-  high: { sky: 1536, steps: 20, half: 2, many: 1, msaa: 4, ao: 2, far: 2048, near: 3072 }, medium: { sky: 1152, steps: 14, half: 3, many: .65, msaa: 4, ao: 1, far: 2048, near: 2048 }, low: { sky: 768, steps: 8, half: 4, many: .35, msaa: 2, ao: 0, far: 1024, near: 2048 }, classic: null };
-const ORDER = ['high', 'medium', 'low'], KEY = 'skyloom-graphics'; let pick = 'auto', tier = 'high';
+  ultra: { sky: 2048, steps: 24, half: 2, many: 1, msaa: 4, ao: 3, aoHalf: 1, far: 3072, near: 4096, mirror: .75 },
+  high: { sky: 1536, steps: 20, half: 2, many: 1, msaa: 4, ao: 2, far: 2048, near: 3072, mirror: .5 }, medium: { sky: 1152, steps: 14, half: 3, many: .65, msaa: 4, ao: 1, far: 2048, near: 2048 }, low: { sky: 768, steps: 8, half: 4, many: .35, msaa: 2, ao: 0, far: 1024, near: 2048 }, classic: null };
+const ORDER = ['ultra', 'high', 'lean', 'medium', 'low'], KEY = 'skyloom-graphics'; let pick = 'auto', tier = 'high';
 
 // Automatic keeps full-resolution geometry, skies and foliage. Filter high
 // contrast edges in the existing grading pass instead of multisampling HDR.
-const balanced = { ...TIERS.high, msaa: 0, near: 2048, steps: 16, half: 3, ao: 1 };
+// It starts at 'high', fully multisampled, and only falls back to 'lean' on a computer that can't keep up.
+const balanced = { ...TIERS.high, msaa: 0, near: 2048, steps: 16, half: 3, ao: 1, mirror: 0 }; TIERS.lean = balanced;
 const balancedMedium = { ...TIERS.medium, msaa: 0 };
-const quality = () => pick === 'auto' && deep && tier==='high' ? balanced :
-  pick === 'auto' && deep && tier==='medium' ? balancedMedium : TIERS[tier];
+const quality = () => pick === 'auto' && deep && tier==='medium' ? balancedMedium : TIERS[tier];
 
 /* ---------- The mood of each place ---------- */
 // cover: how much of the sky is cloud. mist: how thick the air is. low: metres the mist reaches up. shaft: strength of the light beams. glow: bloom. from: brightness where bloom starts
 const MOOD = [
-  { cover: .42, mist: .00155, low: 9, shaft: .96, glow: .52, from: 1.52, tint: 0xfff2e3 },
-  { cover: .46, mist: .0024, low: 6, shaft: .6, glow: .62, from: 1.6, tint: 0xffffff },
-  { cover: .52, mist: .0016, low: 6, shaft: .8, glow: .45, from: 1.9, tint: 0xffffff },
-  { cover: .48, mist: .0034, low: 5, shaft: .8, glow: .85, from: 1.1, tint: 0xffffff },
-], TOWN = { cover: .43, mist: .00135, low: 11, shaft: .82, glow: .68, from: 1.42, tint: 0xfff1dc }, CAVE = { cover: 0, mist: .024, low: 1.5, shaft: 0, glow: .7, from: .9, tint: 0xffffff }, ROOM = { cover: 0, mist: .02, low: 6, shaft: .55, glow: .6, from: .85, tint: 0xffffff };
+  { cover: .41, mist: .0007, low: 8, shaft: .44, glow: .30, from: 2.1, tint: 0xffffff },
+  { cover: .45, mist: .0014, low: 6, shaft: .5, glow: .38, from: 2.0, tint: 0xffffff },
+  { cover: .52, mist: .0016, low: 6, shaft: .6, glow: .32, from: 2.1, tint: 0xffffff },
+  { cover: .46, mist: .0021, low: 5, shaft: .7, glow: .62, from: 1.3, tint: 0xffffff },
+], TOWN = { cover: .40, mist: .0006, low: 10, shaft: .42, glow: .30, from: 2.0, tint: 0xffffff }, CAVE = { cover: 0, mist: .024, low: 1.5, shaft: 0, glow: .7, from: .9, tint: 0xffffff }, ROOM = { cover: 0, mist: .02, low: 6, shaft: .55, glow: .6, from: .85, tint: 0xffffff };
 /* The light of each floor. sun: [colour, strength, height in degrees, direction in degrees]. sky: overhead and at the horizon. ring: the glow around the sun. sky2: light from the sky, its strength. ground: light thrown back by the sunny ground
    air: [how much the distance fills in per metre, metres of height over which the air thins out, colour that gets lost on the way: red, green, blue]. grade: [exposure, contrast, saturation, white balance, tint of the shadows, tint of the light parts] */
 const LIGHT = [
-  { sun: [0xffd39a, 2.08, 29, 55], sky: [0x5789c6, 0xffdfb3], ring: [0xffcb86, .72], sky2: [0xa4c4f4, .66], ground: [0x8a8450, .8], air: [.00029, 423, .64, .84, 1.18], grade: [.99, 1.105, 1.16, [1.055, 1, .948], 0x28334e, 0xffefd3], stars: 0 },
-  { sun: [0xffb066, 2.1, 19, 38], sky: [0x3c629c, 0xf6c698], ring: [0xffa860, 1.1], sky2: [0xb4b4dc, .68], ground: [0xa87a48, .8], air: [.00042, 380, .8, 1.0, 1.3], grade: [.96, 1.08, 1.03, [1.04, 1, .95], 0x1c1c40, 0xffe6c4], stars: 0 },
-  { sun: [0xfff0da, 1.35, 27, 62], sky: [0x2a62b0, 0xc4dcf0], ring: [0xfff2e0, .55], sky2: [0x9cc0f8, .54], ground: [0xa8bcd4, .72], air: [.00034, 460, .62, .95, 1.5], grade: [.90, 1.12, 1.06, [1.0, 1, 1.02], 0x10244c, 0xfff6ec], stars: 0 },
-  { sun: [0xff9a80, 1.5, 14, 48], sky: [0x101a50, 0x94588e], ring: [0xff7c62, 1.25], sky2: [0x8a98e4, .80], ground: [0x5a5a8c, .8], air: [.00060, 260, .9, 1.05, 1.2], grade: [1.12, 1.06, 1.06, [1.02, .98, 1.04], 0x1a1450, 0xffe0e4], stars: 1.7 },
+  { sun: [0xfff0d4, 2.25, 40, 55], sky: [0x1f6fdc, 0xbfe3fb], ring: [0xfff0d2, .34], sky2: [0xa9ceff, .80], ground: [0x8fa468, .8], air: [.00026, 420, .62, .92, 1.34], grade: [.91, 1.15, 1.17, [1.0, 1, 1.005], 0x183a78, 0xfffaf0], stars: 0 },
+  { sun: [0xffc184, 2.25, 24, 38], sky: [0x2f6cc0, 0xffd3a0], ring: [0xffb46c, .86], sky2: [0xb2c4f0, .74], ground: [0xb07f4a, .8], air: [.00034, 380, .74, .98, 1.3], grade: [.92, 1.13, 1.13, [1.015, 1, .985], 0x22306a, 0xfff0d8], stars: 0 },
+  { sun: [0xfff3e2, 1.45, 30, 62], sky: [0x1d62c8, 0xc4e2fa], ring: [0xfff2e0, .55], sky2: [0x9cc0f8, .54], ground: [0xa8bcd4, .72], air: [.00034, 460, .62, .95, 1.5], grade: [.84, 1.15, 1.08, [1.0, 1, 1.02], 0x10244c, 0xfff6ec], stars: 0 },
+  { sun: [0xff9a80, 1.5, 14, 48], sky: [0x131f66, 0xa8609c], ring: [0xff7c62, 1.25], sky2: [0x94a2f4, .92], ground: [0x6464a0, .8], air: [.00048, 260, .9, 1.05, 1.2], grade: [1.04, 1.11, 1.10, [1.02, .98, 1.04], 0x1a1450, 0xffe0e4], stars: 1.7 },
 ];
-const TOWNL = { ring: [0xffcb86, .72], air: [.00032, 375, .74, .95, 1.24], grade: [.95, 1.035, 1.05, [1.045, 1, .953], 0x302a43, 0xffebcc], stars: 0 };
+const TOWNL = { ring: [0xffeccc, .36], air: [.00026, 400, .62, .92, 1.34], grade: [.91, 1.13, 1.16, [1.0, 1, 1.0], 0x1c3c78, 0xfffaf0], stars: 0 };
 const mood = {}; let where = '';
 
 /* ---------- Shader parts ---------- */
@@ -82,7 +83,12 @@ const patch = t => { T = t; if (F.patched || !T.DepthTexture) return; F.patched 
   c[k] = c[k].replace('float getShadow(', `uniform highp sampler2D farSh; uniform sampler2D cloudSh; uniform mat4 farM; uniform vec4 cloudK;
   float farLit(vec3 q){ float m = max(max(abs(q.x - .5), abs(q.y - .5)), abs(q.z - .5)); if (m > .495) return 1.; float N = float(textureSize(farSh, 0).x), e = 1. / N, z = q.z - .0007; vec2 t = q.xy * N, f = fract(t), b = (floor(t) + .5) * e; vec3 wx = vec3(1. - f.x, 1., f.x), wy = vec3(1. - f.y, 1., f.y); float s = 0.;
     for (int y = 0; y < 3; y++) { vec2 r = b + vec2(0., float(y - 1) * e); s += wy[y] * (step(z, texture2D(farSh, r - vec2(e, 0.)).r) * wx.x + step(z, texture2D(farSh, r).r) + step(z, texture2D(farSh, r + vec2(e, 0.)).r) * wx.z); } return mix(s * .25, 1., smoothstep(.42, .49, m)); }
-  float getShadow(`).replace('return shadow;', 'if (shadowRadius < 1.) { vec2 far2 = abs(shadowCoord.xy - .5) * 2.; float fk = shadowCoord.z > 1. ? 1. : smoothstep(shadowRadius, .97, max(far2.x, far2.y)); vec3 fq = (farM * vec4(shadowCoord.xyz, 1.)).xyz; if (fk > 0.) shadow = mix(shadow, farLit(fq), fk); if (cloudK.x > .5) shadow *= texture2D(cloudSh, (fq.xy - .5) * cloudK.y + .5).r; } return shadow;');
+  // The sun is not a point: a shadow is crisp at the foot of what throws it and melts with distance. Eight looks find how far away the caster is, then a turned spiral of sixteen soft looks fills that width
+  float sunSoft(sampler2D map, vec2 size, vec3 q){ float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853, n = 0., far = 0.; vec2 e = 1. / size; float wide = size.x / 2048.;
+    for (int i = 0; i < 8; i++) { float r = sqrt((float(i) + .5) / 8.) * 7. * wide, t = a + float(i) * 2.3999632; float d = unpackRGBAToDepth(texture2D(map, q.xy + vec2(cos(t), sin(t)) * r * e)); if (d < q.z - .0006) { far += d; n++; } }
+    if (n < .5) return 1.; float w = clamp((q.z - far / n) * 129. * .62, .85, 6.5) * wide, s = 0.;
+    for (int i = 0; i < 16; i++) { float r = sqrt((float(i) + .5) / 16.) * w, t = a + float(i) * 2.3999632; s += step(q.z - .00035 * r / wide, unpackRGBAToDepth(texture2D(map, q.xy + vec2(cos(t), sin(t)) * r * e))); } s *= .0625; return s * s * (3. - 2. * s); }
+  float getShadow(`).replace('if ( frustumTest ) {', 'if (frustumTest && shadowRadius < 1.) shadow = sunSoft(shadowMap, shadowMapSize, shadowCoord.xyz);\n else if ( frustumTest ) {').replace('return shadow;', 'if (shadowRadius < 1.) { vec2 far2 = abs(shadowCoord.xy - .5) * 2.; float fk = shadowCoord.z > 1. ? 1. : smoothstep(shadowRadius, .97, max(far2.x, far2.y)); vec3 fq = (farM * vec4(shadowCoord.xyz, 1.)).xyz; if (fk > 0.) shadow = mix(shadow, farLit(fq), fk); if (cloudK.x > .5) shadow *= texture2D(cloudSh, (fq.xy - .5) * cloudK.y + .5).r; } return shadow;');
 };
 const stV = {}; const basis = sd => { stV.L = (stV.L || new T.Vector3()).copy(sd); stV.R = (stV.R || new T.Vector3()).set(sd.z, 0, -sd.x).normalize(); stV.U = (stV.U || new T.Vector3()).crossVectors(stV.L, stV.R); };
 const solidOf = new Map(); let flatM = null; // what the shadow pictures are drawn with. Closed things show their back to the sun, so lit walls never shade themselves
@@ -199,7 +205,7 @@ const makeAir = () => {
       else { float rest = max(min(D, 420.) - R, 0.), haze = mist * .42 * rest * exp(-max(eye.y + d.y * (R + rest * .4) - base, 0.) / 46.); if (sky) { S *= .45; haze *= .3; } S += haze * .16; F += haze * .4; ph = .22 + .85 * pow(max(co, 0.), 3.5) + .8 * pow(max(co, 0.), 22.); L = sc * S * ph * shaft + mix(amb, fogc, .5) * F * .15; }
       for (int i = 0; i < ${LAMPS}; i++) { vec4 l = lp[i]; if (l.w <= 0.) continue; vec3 o = eye - l.xyz; float b = dot(d, o), c = dot(o, o), h2 = max(c - b * b, .0025), s = inversesqrt(h2), G = s * (atan((D + b) * s) - atan(b * s)); float fall = 1. - smoothstep(l.w * .25, l.w, sqrt(h2)); L += lc[i] * G * fall * fall; }
       float a = exp(-F * .55); float m = max(L.r, max(L.g, L.b)) / .62; L /= sqrt(1. + m * m); /* a beam never burns out to flat white */ gl_FragColor = vec4(L, a); }`, un);
-  half = pass('varying vec2 u; uniform highp sampler2D dp; uniform vec2 nf; void main(){ float z = texelFetch(dp, min(ivec2(gl_FragCoord.xy) * 2 + 1, textureSize(dp, 0) - 1), 0).r; gl_FragColor = vec4(nf.x * nf.y / (nf.y - z * (nf.y - nf.x)), 0., 0., 1.); }', { dp: { value: null }, nf: { value: new T.Vector2(.1, 1500) } });
+  half = pass('varying vec2 u; uniform highp sampler2D dp; uniform vec2 nf; uniform int step2; void main(){ float z = texelFetch(dp, min(ivec2(gl_FragCoord.xy) * step2 + step2 - 1, textureSize(dp, 0) - 1), 0).r; gl_FragColor = vec4(nf.x * nf.y / (nf.y - z * (nf.y - nf.x)), 0., 0., 1.); }', { dp: { value: null }, nf: { value: new T.Vector2(.1, 1500) }, step2: { value: 2 } });
   // contact shade, after Jimenez and others (GTAO): along a few lines on the screen it looks how high the surroundings stand up around each point. r: how open the point is, g: small shadows of the sun that no shadow picture is fine enough for, b: distance
   aoP = pass(SUNLIT.replace('uniform sampler2D sh', '#define OUT 1.\nuniform highp sampler2D farSh; uniform mat4 farW; uniform sampler2D sh') + `varying vec2 u; uniform highp sampler2D zh; uniform vec2 pj; uniform vec3 sv, eye; uniform float slices, rad, open; uniform mat4 cw; const float PI = 3.14159265;
     vec3 at(vec2 p){ float z = texture2D(zh, p).r; return vec3((p * 2. - 1.) * pj * z, -z); }
@@ -234,7 +240,7 @@ const makeBloom = () => {
    The curve is Uchimura's from Gran Turismo: straight through the middle, so painted colours stay what they are, with a toe that makes shade deep and a shoulder that keeps clouds and sun from burning out.
    Three parts of it run per colour, one part keeps the hue. Rooms, caves and the menu were lit for the older curve and keep it (old = 1). */
 const makeFinal = () => {
-  final = pass(GLSL_AIR + `varying vec2 u; uniform sampler2D t, v, bm, ao, ev; uniform highp sampler2D dp, zh; uniform vec3 lo, hi, wb, gr; uniform vec4 k; uniform vec3 ln; uniform vec2 vs, zs, nf, one, swing; uniform vec3 turnBlur; uniform vec4 bladeLine; uniform mat4 iv; uniform float asp, foc, hz, glow, far0, aoK, old, crisp, smoothEdges;
+  final = pass(GLSL_AIR + `varying vec2 u; uniform sampler2D t, v, bm, ao, ev; uniform highp sampler2D dp, zh; uniform vec3 lo, hi, wb, gr; uniform vec4 k; uniform vec3 ln; uniform vec2 vs, zs, nf, one, swing; uniform vec3 turnBlur; uniform vec4 bladeLine; uniform mat4 iv; uniform float asp, foc, hz, glow, far0, aoK, old, crisp, smoothEdges, lumaA;
     vec3 px(vec2 p){ vec3 v = texture2D(t, p).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p + vec2(.003, 0.)).rgb; if (v.r + v.g + v.b >= 0.) return v; v = texture2D(t, p - vec2(.003, 0.)).rgb; return v.r + v.g + v.b >= 0. ? v : vec3(.1); }
     float zl(float z){ return nf.x * nf.y / (nf.y - z * (nf.y - nf.x)); }
     vec4 soft(sampler2D q, vec2 qs, vec2 p, float z){ vec2 g = p * qs - .5, f = fract(g), b = (floor(g) + .5) / qs, o = 1. / qs; vec4 s = vec4(0.); float n = 0.; for (int i = 0; i < 4; i++) { vec2 e = vec2(float(i & 1), float(i >> 1)), c = b + e * o, m = mix(1. - f, f, e); float w = (m.x * m.y + .002) / (.02 + abs(texture2D(zh, c).r - z) / z); s += texture2D(q, c) * w; n += w; } return s / n; }
@@ -270,8 +276,8 @@ const makeFinal = () => {
       if (old > .5) { c *= k.y; c = c * (1. + c * .12) / (1. + c * .34); float l = dot(c, vec3(.25, .6, .15)); c = mix(vec3(l), c, k.x); c += lo * (1. - smoothstep(0., .3, l)) * .16; c *= mix(vec3(1.), hi * 1.12, smoothstep(.15, .8, l) * .75); c = mix(c, c * c * (3. - 2. * c), .42 * step(max(c.r, max(c.g, c.b)), 1.)); c *= vg; }
       else { c *= gr.x * texture2D(ev, vec2(.5)).r * wb * vg; c = max(c, 0.); c = .20 * pow(c / .20, vec3(gr.y)); float m = max(c.r, max(c.g, c.b)) + 1e-5; c = mix(c * (gt(vec3(m)).r / m), gt(c), .78); float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, gr.z), 0.); c += lo * (1. - smoothstep(0., .22, l)) * .10; c *= mix(vec3(1.), hi, smoothstep(.2, .85, l) * .6); }
       if (ln.z > .001) { float e = smoothstep(.16, 1.5, dot(q * q, vec2(4.4, 2.6))); vec3 d = c * mix(vec3(1.), c * .35 + vec3(.40, .43, .49), e); c = mix(c, d, ln.z * .9); }
-      c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(c, vec3(.41667)) - .055, step(.0031308, c)); c += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5) / 255.; gl_FragColor = vec4(c, 1.); }`,
-    Object.assign({ t: { value: null }, v: { value: null }, dp: { value: null }, zh: { value: null }, ao: { value: null }, ev: { value: null }, bm: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, wb: { value: new T.Vector3(1, 1, 1) }, gr: { value: new T.Vector3(1, 1, 1) }, k: { value: new T.Vector4() }, ln: { value: new T.Vector3() }, vs: { value: new T.Vector2() }, zs: { value: new T.Vector2() }, one: { value: new T.Vector2() }, iv: { value: new T.Matrix4() }, nf: { value: new T.Vector2(.1, 1500) }, asp: { value: 1.6 }, foc: { value: 0 }, turnBlur: { value: new T.Vector3() }, swing: { value: new T.Vector2() }, bladeLine: { value: new T.Vector4() }, hz: { value: 0 }, glow: { value: .6 }, far0: { value: 0 }, aoK: { value: 0 }, old: { value: 0 }, smoothEdges: { value: 0 }, crisp: { value: 0 } }, airU));
+      c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(c, vec3(.41667)) - .055, step(.0031308, c)); c += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5) / 255.; gl_FragColor = vec4(c, mix(1., dot(c, vec3(.299, .587, .114)), lumaA)); }`,
+    Object.assign({ t: { value: null }, v: { value: null }, dp: { value: null }, zh: { value: null }, ao: { value: null }, ev: { value: null }, bm: { value: null }, lo: { value: new T.Color() }, hi: { value: new T.Color() }, wb: { value: new T.Vector3(1, 1, 1) }, gr: { value: new T.Vector3(1, 1, 1) }, k: { value: new T.Vector4() }, ln: { value: new T.Vector3() }, vs: { value: new T.Vector2() }, zs: { value: new T.Vector2() }, one: { value: new T.Vector2() }, iv: { value: new T.Matrix4() }, nf: { value: new T.Vector2(.1, 1500) }, asp: { value: 1.6 }, foc: { value: 0 }, turnBlur: { value: new T.Vector3() }, swing: { value: new T.Vector2() }, bladeLine: { value: new T.Vector4() }, hz: { value: 0 }, glow: { value: .6 }, far0: { value: 0 }, aoK: { value: 0 }, old: { value: 0 }, smoothEdges: { value: 0 }, lumaA: { value: 0 }, crisp: { value: 0 } }, airU));
 };
 
 /* ---------- Things that float around you. The graphics card moves them, so a thousand cost almost nothing ---------- */
@@ -378,16 +384,27 @@ let look = null; const sight = (p, cam) => {
   airU.airK.value.set(lerp(L.air[0], N.air[0], k) * (1 + low * .5), 1 / lerp(L.air[1], N.air[1], k), 0, airU.airK.value.w); airU.airX.value.set(lerp(L.air[2], N.air[2], k), lerp(L.air[3], N.air[3], k), lerp(L.air[4], N.air[4], k));
   const g = L.grade, h = N.grade; look.exp = lerp(g[0], h[0], k) * lerp(1, 1.05, n); look.con = lerp(g[1], h[1], k); look.sat = lerp(g[2], h[2], k); look.wb.set(lerp(g[3][0], h[3][0], k), lerp(g[3][1], h[3][1], k), lerp(g[3][2], h[3][2], k)); look.lo.set(g[4]).lerp(c.set(h[4]), k); look.hi.set(g[5]).lerp(c.set(h[5]), k);
   // Low sun warms lit surfaces while the shadows retain a cool violet bounce.
-  look.wb.x += .07*low; look.wb.z -= .07*low;
-  look.lo.lerp(c.set(0x513147),.52*low); look.hi.lerp(c.set(0xffcd95),.45*low);
+  look.wb.x += .045*low; look.wb.z -= .035*low;
+  look.lo.lerp(c.set(0x3c3474),.55*low); look.hi.lerp(c.set(0xffdcb0),.45*low);
   look.con -= .018*low;
   const s = skyM.uniforms; s.stars.value = p.isle ? L.stars : n * 1.1; s.tw.value = K.time(); s.sunk.value.copy(K.sun.color).multiplyScalar(K.sun.intensity * .55);
 };
 
+/* ---------- Smoothing the finished picture ---------- */
+// Walks along every step it finds to both of its ends and blends by how far away they are, so that a slanted line turns into an even ramp (the idea of Timothy Lottes' FXAA).
+// Single dots that stand out from all their neighbours, as in far leaves, are pulled towards them. t: the picture as you will see it, its brightness in alpha
+const EDGES = `varying vec2 u; uniform sampler2D t; uniform vec2 one; uniform float sub; float L(vec2 p){ return texture2D(t, p).a; }
+  void main(){ vec4 m = texture2D(t, u); float M = m.a, N = L(u + vec2(0., one.y)), S = L(u - vec2(0., one.y)), E = L(u + vec2(one.x, 0.)), W = L(u - vec2(one.x, 0.)); float hi = max(M, max(max(N, S), max(E, W))), lo = min(M, min(min(N, S), min(E, W))), r = hi - lo; if (r < max(.030, hi * .085)) { gl_FragColor = vec4(m.rgb, 1.); return; }
+    float NW = L(u + vec2(-one.x, one.y)), NE = L(u + one), SW = L(u - one), SE = L(u + vec2(one.x, -one.y)); float eh = abs(NW + SW - 2. * W) + 2. * abs(N + S - 2. * M) + abs(NE + SE - 2. * E), ev = abs(NW + NE - 2. * N) + 2. * abs(W + E - 2. * M) + abs(SW + SE - 2. * S); bool flat1 = eh >= ev;
+    float sc = clamp(abs((2. * (N + S + E + W) + NW + NE + SW + SE) / 12. - M) / r, 0., 1.); sc = sc * sc * (3. - 2. * sc); sc = sc * sc * sub; float len = flat1 ? one.y : one.x, l1 = flat1 ? S : W, l2 = flat1 ? N : E, g1 = abs(l1 - M), g2 = abs(l2 - M), gr = max(g1, g2) * .25; bool neg = g1 >= g2; float av = .5 * ((neg ? l1 : l2) + M); if (neg) len = -len;
+    vec2 st = flat1 ? vec2(one.x, 0.) : vec2(0., one.y), p = u + (flat1 ? vec2(0., len * .5) : vec2(len * .5, 0.)), a = p - st, b = p + st; float da = L(a) - av, db = L(b) - av; bool ea = abs(da) >= gr, eb = abs(db) >= gr;
+    for (int i = 0; i < 10; i++) { if (ea && eb) break; float k = i < 3 ? 1. : i < 4 ? 1.5 : i < 8 ? 2. : i < 9 ? 4. : 8.; if (!ea) { a -= st * k; da = L(a) - av; ea = abs(da) >= gr; } if (!eb) { b += st * k; db = L(b) - av; eb = abs(db) >= gr; } }
+    float na = flat1 ? u.x - a.x : u.y - a.y, nb = flat1 ? b.x - u.x : b.y - u.y; bool left = na < nb; bool good = (left ? da : db) < 0. != (M - av) < 0.; float off = good ? .5 - min(na, nb) / (na + nb) : 0.; off = max(off, sc) * len; gl_FragColor = vec4(texture2D(t, u + (flat1 ? vec2(0., off) : vec2(off, 0.))).rgb, 1.); }`;
+
 /* ---------- One picture ---------- */
 const peekV = {};
-let main = null, halfs = null, evN = 0; const depthTex = () => { const d = new T.DepthTexture(4, 4, T.UnsignedInt248Type); d.format = T.DepthStencilFormat; d.minFilter = d.magFilter = T.NearestFilter; return d; };
-const size = (w, h) => { W = w; H = h; if (!ok) return; const q = quality() || TIERS.low, z = (t, k) => t.setSize(on ? Math.max(2, W / k | 0) : 2, on ? Math.max(2, H / k | 0) : 2); if (main && main.samples !== q.msaa * soft) { main.dispose(); main.samples = q.msaa * soft; } z(main, 1); if (halfs) halfs.forEach(t => z(t, 2)); if (F.front && F.front.width !== q.far) { [F.front, F.back].forEach(t => t.setSize(q.far, q.far)); F.fresh = true; F.busy = false; } mips.forEach((t, i) => z(t, 2 << i)); air.forEach(t => z(t, q.half)); C.t.forEach(t => { const s = on ? q.sky : TILES; if (t.width !== s) { t.setSize(s, s); C.fresh = true; } }); };
+let main = null, shown = null, edgeP = null, halfs = null, evN = 0; const depthTex = () => { const d = new T.DepthTexture(4, 4, T.UnsignedInt248Type); d.format = T.DepthStencilFormat; d.minFilter = d.magFilter = T.NearestFilter; return d; };
+const size = (w, h) => { W = w; H = h; if (!ok) return; const q = quality() || TIERS.low, z = (t, k) => t.setSize(on ? Math.max(2, W / k | 0) : 2, on ? Math.max(2, H / k | 0) : 2); if (main && main.samples !== AA.samples(q)) { main.dispose(); main.samples = AA.samples(q); } z(main, 1); if (shown) { const k = on && AA.smooth ? 1 : 1e9; z(shown, k); } if (halfs) halfs.forEach(t => z(t, q.aoHalf || 2)); if (half) half.uniforms.step2.value = q.aoHalf === 1 ? 1 : 2; if (F.front && F.front.width !== q.far) { [F.front, F.back].forEach(t => t.setSize(q.far, q.far)); F.fresh = true; F.busy = false; } mips.forEach((t, i) => z(t, 2 << i)); air.forEach(t => z(t, q.half)); C.t.forEach(t => { const s = on ? q.sky : TILES; if (t.width !== s) { t.setSize(s, s); C.fresh = true; } }); };
 let soft = 1; // 0 once smoothing had to be given up
 const M = { iv: null, s: null };
 const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is in view, haze, focus, lens, exposure }
@@ -404,7 +421,7 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
     M.sunDir=(M.sunDir||new T.Vector3()).copy(K.sunDir);
     M.shadowAt=now;
   } else M.shadowAt=-Infinity;
-  if (!view) { shadows(out,!reuse); if (window.FLORA && FLORA.U.shM) { FLORA.shade(K.sun); } } ren.setRenderTarget(main); // Cull whole character rigs before Three traverses their skinned meshes.
+  if (!view) { shadows(out,!reuse); if (window.FLORA && FLORA.U.shM) { FLORA.shade(K.sun); } } if (out && deep && window.WATER && WATER.reflect) { if (q.mirror) WATER.reflect({ ren, scene, cam, hide: [K.skyO, drift, fxO], W, H, k: q.mirror, sun: K.sun }); else WATER.un.mirOn.value = 0; } ren.setRenderTarget(main); // Cull whole character rigs before Three traverses their skinned meshes.
   // Leave participants in the sun's shadow volume alone on shadow updates.
   const hidden=M.hidden||(M.hidden=[]);
   if(out){
@@ -468,12 +485,12 @@ const render = o => { // o: { scene, cam, view, grade, sun: how much the sun is 
   if (out) { const e = eyeP.uniforms, c = cam.position, far = !M.e || M.e.distanceTo(c) > 9 || Math.abs(w - M.t) > 3; e.t.value = main.texture; e.was.value = tones[evN].texture; e.k.value = far ? 1 : 1 - Math.exp(-Math.min(.1, Math.max(0, w - M.t)) / .9); M.e = (M.e || new T.Vector3()).copy(c); M.t = w; e.top.value = lerp(1.4, 1, p.night); draw(eyeP, tones[1 - evN]); evN = 1 - evN; }
   first.uniforms.t.value = main.texture; first.uniforms.v.value = a.texture; first.uniforms.d.value.set(1 / W, 1 / H); first.uniforms.from.value = view ? 1.1 : mood.from; draw(first, mips[0]); for (let i = 1; i < 6; i++) { down.uniforms.t.value = mips[i - 1].texture; down.uniforms.d.value.set(1 / mips[i - 1].width, 1 / mips[i - 1].height); draw(down, mips[i]); }
   const was = ren.autoClear; ren.autoClear = false; for (let i = 5; i > 0; i--) { up.uniforms.t.value = mips[i].texture; up.uniforms.d.value.set(1 / mips[i].width, 1 / mips[i].height); up.uniforms.k.value = .82; draw(up, mips[i - 1]); } ren.autoClear = was;
-  const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.smoothEdges.value = !q.msaa ? 1 : 0; f.crisp.value = view ? 0 : q.many > .5 ? .064 : .04;
+  const f = final.uniforms, g = o.grade; f.t.value = main.texture; f.v.value = a.texture; f.dp.value = main.depthTexture; f.zh.value = halfs[0].texture; f.ao.value = halfs[2].texture; f.ev.value = tones[evN].texture; f.bm.value = mips[0].texture; f.vs.value.set(a.width, a.height); f.zs.value.set(halfs[0].width, halfs[0].height); f.one.value.set(1 / W, 1 / H); f.nf.value.set(cam.near, cam.far); f.iv.value.copy(M.iv); f.old.value = out ? 0 : 1; f.far0.value = out && deep ? 1 : 0; f.aoK.value = !view && deep && q.ao ? p.room ? .75 : p.cave ? .9 : 1 : 0; f.smoothEdges.value = 0; f.crisp.value = view ? 0 : q.many > .5 ? .064 : .04;
   if (out) { f.gr.value.set(look.exp, look.con, look.sat * (1 - .45 * o.haze)); f.wb.value.copy(look.wb); f.lo.value.copy(look.lo); f.hi.value.copy(look.hi); } else { f.lo.value.set(g[0]); f.hi.value.set(g[1]); }
   if (o.motion) {
     f.turnBlur.value.copy(o.motion.turn); f.swing.value.copy(o.motion.swing); f.bladeLine.value.copy(o.motion.line);
   } else { f.turnBlur.value.set(0,0,0); f.swing.value.set(0,0); }
-  f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .34 : .5) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; draw(final, null); return info;
+  f.k.value.set(g[2] * (1 - .45 * o.haze), g[3] * (!view && p.cave ? .80 : 1), (out ? .16 : .36) + .45 * o.haze, 0); f.asp.value = W / H; f.foc.value = o.focus; f.hz.value = o.haze; f.ln.value.fromArray(o.lens); f.glow.value = (view ? .4 : mood.glow) * .36; if (on && AA.smooth) { f.lumaA.value = 1; draw(final, shown); edgeP.uniforms.one.value.set(1 / shown.width, 1 / shown.height); draw(edgeP, null); } else { f.lumaA.value = 0; draw(final, null); } return info;
 };
 let still = false;
 
@@ -482,13 +499,25 @@ const testDepth = () => { const sc = new T.Scene(), m = new T.Mesh(new T.PlaneGe
 const apply = () => { const was = on; tier = pick === 'auto' ? tier === 'classic' ? 'high' : tier : pick; on = ok && tier !== 'classic'; if (window.SURF) SURF.un.sfRich.value = tier === 'low' || tier === 'classic' ? 0 : 1; if (!ok) return; where = ''; C.fresh = true; F.fresh = true; if (!on && F.patched) { F.M.copy(F.off); F.ck.x = 0; airU.airK.value.w = 0; airU.farOn.value = 0; } if (skyM) { if (skyM.fragmentShader !== DOME) oldSky = skyM.fragmentShader; skyM.fragmentShader = on ? DOME : oldSky; skyM.needsUpdate = true; } drift.visible = fxO.visible = on; size(W || 8, H || 8); if (K.changed) K.changed(on, was); };
 const init = k => { K = k; T = k.T; ren = k.ren; try { pick = localStorage.getItem(KEY) || 'auto'; } catch (e) {} if (!(pick in TIERS)) pick = 'auto'; tier = pick === 'auto' ? k.small ? 'low' : 'high' : pick; if (!ren.capabilities.isWebGL2 || !ren.extensions.get('EXT_color_buffer_float')) return false;
   try { quad = new T.Mesh(new T.PlaneGeometry(2, 2)); quad.frustumCulled = false; qs = new T.Scene(); qs.add(quad); qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); tc.v = new T.Color(); M.iv = new T.Matrix4(); M.s = new T.Vector3(); ['sc', 'amb', 'tint'].forEach(q => { CL[q].value = new T.Color(); }); ['s', 'eye'].forEach(q => { CL[q].value = new T.Vector3(); });
+    shown = rt(4, 4, { type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); edgeP = pass(EDGES, { t: { value: shown.texture }, one: { value: new T.Vector2() }, sub: { value: .8 } });
     main = rt(4, 4, { depthBuffer: true, stencilBuffer: true, samples: 4, depthTexture: depthTex() }); deep = testDepth(); if (!deep) { main.dispose(); main.samples = 0; soft = 0; deep = testDepth(); if (!deep) { main.dispose(); main.samples = 4; soft = 1; } }
     halfs = [rt(4, 4, { type: T.FloatType, format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter }), rt(4, 4, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }), rt(4, 4, { type: T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter })]; makeNoise(); CL.nz.value = noise.texture; makeSky(); makeFar(); makeAir(); air = [rt(), rt(), rt(2, 2)]; air[2].setSize = () => {}; C.t = [0, 1, 2].map(() => rt(TILES, TILES)); makeBloom(); makeFinal(); makeDrift(); makeFx(); ok = true; apply(); } catch (e) { console.warn('atmos', e); ok = on = false; if (skyM && oldSky) skyM.fragmentShader = oldSky; } return on; };
-return {
+/* How finely the picture is drawn, as a multiple of the screen's own dots. Automatic uses every dot of a sharp screen and draws an ordinary one a quarter finer, then shrinks it, which is what makes edges look clean.
+   RES.ratio(slow) is what three.js wants. game.js lowers it step by step on a computer that can't keep up, but only on Automatic. */
+const RES = (() => { const K2 = 'skyloom-resolution', L = [['auto', 'Automatic'], ['1', 'Native'], ['1.25', 'HD+ (125%)'], ['1.5', 'Ultra HD (150%)'], ['2', 'Super HD (200%)'], ['.75', 'Fast (75%)']]; let p = 'auto'; try { p = localStorage.getItem(K2) || 'auto'; } catch (e) {} if (!L.some(q => q[0] === p)) p = 'auto';
+  const ratio = small => { const d = devicePixelRatio || 1, px = innerWidth * innerHeight, most = Math.sqrt((p === 'auto' ? 8.3e6 : 1.9e7) / px); return p === 'auto' ? Math.max(1, Math.min(small ? Math.min(d, 1.75) : d < 1.25 ? 1.25 : Math.min(d, 2), most)) : Math.min(+p * d, most); };
+  return { ratio, get auto() { return p === 'auto'; }, get label() { return L.find(q => q[0] === p)[1]; }, next: () => { p = L[(L.findIndex(q => q[0] === p) + 1) % L.length][0]; try { localStorage.setItem(K2, p); } catch (e) {} if (RES.changed) RES.changed(); } }; })();
+/* Anti-aliasing. Two things work together: several samples for every dot (MSAA, also along the cut edges of leaves and grass), and a pass over the finished picture that finds
+   the steps that are left, in leaves, reflections, glowing edges and thin lines, and smooths along them. Automatic takes as many samples as the graphics setting asks for. */
+const AA = (() => { const K2 = 'skyloom-antialias', L = [['auto', 'Automatic'], ['max', 'Maximum (8×)'], ['high', 'High (4×)'], ['fast', 'Fast'], ['off', 'Off']]; let p = 'auto'; try { p = localStorage.getItem(K2) || 'auto'; } catch (e) {} if (!L.some(q => q[0] === p)) p = 'auto';
+  return { samples: q => soft * (p === 'auto' ? q.msaa : p === 'max' ? Math.min(8, ren.capabilities.maxSamples || 4) : p === 'high' ? 4 : 0), get smooth() { return p !== 'off'; }, get mode() { return p; }, set mode(v) { if (L.some(q => q[0] === v)) { p = v; AA.keep(); } }, get label() { return L.find(q => q[0] === p)[1]; },
+    keep: () => { try { localStorage.setItem(K2, p); } catch (e) {} if (RES.changed) RES.changed(); }, next: () => { AA.mode = L[(L.findIndex(q => q[0] === p) + 1) % L.length][0]; } }; })();
+return { RES, AA, get samples() { return main ? main.samples : 0; }, get mirror() { const q = on && deep && quality(); return q && q.mirror || 0; }, // how large the picture in still water is, against the screen
+ 
   get shadowDue() { return quality()===balanced && performance.now()-M.shadowAt >= 39; },
   init, tick, render, size, burst, strike, shed, puff, ring, pillar, shards, rise, emit, apply,
-  set: v => { pick = v in TIERS ? v : 'auto'; if (pick === 'auto') tier = 'high'; try { localStorage.setItem(KEY, pick); } catch (e) {} apply(); }, next: () => { const l = ['auto', 'high', 'medium', 'low', 'classic']; ATMOS.set(l[(l.indexOf(pick) + 1) % l.length]); },
-  lower: () => { const i = ORDER.indexOf(tier); if (!on || pick !== 'auto' || i < 0 || i > 1) return false; tier = ORDER[i + 1]; apply(); return true; }, // one step down when the game runs slowly
+  set: v => { pick = v in TIERS ? v : 'auto'; if (pick === 'auto') tier = 'high'; try { localStorage.setItem(KEY, pick); } catch (e) {} apply(); }, next: () => { const l = ['auto', 'ultra', 'high', 'medium', 'low', 'classic']; ATMOS.set(l[(l.indexOf(pick) + 1) % l.length]); },
+  lower: () => { const i = ORDER.indexOf(tier); if (!on || pick !== 'auto' || i < 0 || i > ORDER.length - 2) return false; tier = ORDER[i + 1]; apply(); return true; }, // one step down when the game runs slowly
   peek: at => { if (!on) return; const c = mood.cover, t = mood.tint, p = peekV.p || (peekV.p = new T.Vector3()), q = peekV.t || (peekV.t = new T.Color(TOWN.tint)); mood.cover = TOWN.cover; mood.tint = q; p.copy(K.cam.position); K.cam.position.set(at.x, 1.6, at.z); clouds(); K.cam.position.copy(p); mood.cover = c; mood.tint = t; }, // the sky over town, for the windows of the stores
   hide: v => { if (ok) { drift.visible = !v && on; fxO.visible = !v && on; } }, dev: { TIERS, get dome() { return DOME; }, run: (t, k) => { T = t; K = k; noise = { texture: null }; tc.v = new T.Color(); patch(t); makeSky(); makeFar(); makeAir(); makeFinal(); return ATMOS.dev.all(); }, all: () => ({ march, sky: skyM, vol, aoP, aoB, final, eyeP, blurV, half, cl: F.cl }) }, TOWNL, fresh: () => { C.fresh = true; F.fresh = true; }, patch, LIGHT, GLSL_AIR, airU, F, get far() { return F.patched ? airU : null; }, get near() { return on && TIERS[tier] ? quality().near : 0; }, get on() { return on; }, get able() { return ok; }, get pick() { return pick; }, get tier() { return tier; }, get deep() { return deep; }, get label() { const l = pick === 'auto' ? 'automatic' : pick; return l[0].toUpperCase() + l.slice(1); }, mood, MOOD, TOWN, CAVE, ROOM, C, get dbg() { return { main, air, mips, vol, final, march, noise, CL, driftM, fxM }; } };
 })();

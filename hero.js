@@ -64,8 +64,8 @@ function heroSkin(THREE, m, relief, C, plain) {
 //   The armour can come later in a file of its own: h.armor(HERO_ARMOR), then h.gear('full')
 function makeHero(THREE, DATA) {
   const { meta, tex } = DATA, J = meta.j, packs = [], unpack = D => packs.push({ groups: D.meta.groups, raw: Uint8Array.from(atob(D.bin), c => c.charCodeAt(0)).buffer }), C = J.CHIN, vec = a => new THREE.Vector3(...a), V = (x, y, z) => new THREE.Vector3(x, y, z), waits = [];
-  const load = src => { const t = new THREE.Texture(), i = new Image(); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; waits.push(new Promise(r => { i.onload = () => { t.image = i; t.needsUpdate = true; r(); }; })); i.src = src; return t; };
-  const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 8; return t; };
+  const load = src => { const t = new THREE.Texture(), i = new Image(); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 16; waits.push(new Promise(r => { i.onload = () => { t.image = i; t.needsUpdate = true; r(); }; })); i.src = src; return t; };
+  const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 16; return t; };
 
   const faceArt = mood => canvas(1024, 1024, x => heroFace(x, mood));
   const faces = {}, faceTex = k => faces[k] || (faces[k] = window.FOLK && FOLK.pieces ? heroLook.face(THREE, k) : faceArt(k));
@@ -360,5 +360,5 @@ const heroLook = (T, { parts, mats, skel, b, bones }) => {
   mk('hair', 'h/hero'); mk('t0', 'neck hand forearm sleeve_rolled'); mk('t1', 'tunic belt trousers_cut boots'); mk('under', 'shirt'); mk('legs', 'trousers'); const boots = mk('keepboots', 'trousers_cut boots');
   const show = (plain, shod) => { parts.t1.visible = plain; parts.under.visible = !plain; parts.legs.visible = !shod; boots.visible = shod && !plain; }; show(true, true); return { show, boots, feel, src, ink: ink0 };
 };
-heroLook.face = (T, mood) => { const cv = document.createElement('canvas'); cv.width = cv.height = 1024; FACE.paint(cv.getContext('2d'), 1024, { sex: 0, skin: '#f6cfae', hair: '#4a2a1e', eye: '#b8741e', eyeShape: 1, brow: 2, mood }); const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t; };
+heroLook.face = (T, mood) => { const cv = document.createElement('canvas'); cv.width = cv.height = 1024; FACE.paint(cv.getContext('2d'), 1024, { sex: 0, skin: '#f6cfae', hair: '#4a2a1e', eye: '#b8741e', eyeShape: 1, brow: 2, mood }); const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.anisotropy = 16; return t; };
 window.heroLook = heroLook;

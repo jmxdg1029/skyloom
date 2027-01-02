@@ -951,7 +951,7 @@ const faceC = {}, faceTex = (o, mood) => faceC[o.id + mood] || (faceC[o.id + moo
   const line = css(o.skin, .42); x.strokeStyle = line; x.lineWidth = 3; x.globalAlpha = .55; path(252, 358, 255, 362, 259, 362, 262, 359); x.stroke(); x.globalAlpha = 1; // nose
   x.lineWidth = 4; if (mood === 'happy') { x.fillStyle = '#7c2c2e'; path(226, 402, 242, 408, 270, 408, 286, 402, 282, 432, 230, 432, 226, 402); x.fill(); x.stroke(); x.fillStyle = '#e88a86'; x.beginPath(); x.ellipse(256, 423, 14, 6, 0, 0, 7); x.fill(); }
   else if (mood === 'fierce') { x.fillStyle = '#fff'; path(234, 406, 246, 400, 268, 400, 280, 405, 276, 420, 240, 420, 234, 406); x.fill(); x.stroke(); } else if (mood === 'hurt') { path(236, 414, 246, 404, 264, 404, 276, 416); x.stroke(); } else { path(234, 408, 246, 414, 264, 414, 279, 406); x.stroke(); x.globalAlpha = .35; path(248, 424, 252, 426, 260, 426, 264, 424); x.stroke(); x.globalAlpha = 1; }
-  const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t;
+  const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 16; return t;
 })());
 const inkM = c => { const m = new T.MeshBasicMaterial({ color: c, side: T.BackSide }); m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float od = -(modelViewMatrix * vec4(position, 1.)).z; transformed += normalize(normal) * clamp(od * .0011, .0014, .011);'); }; return m; };
 // People: a jointed body with smooth-blended poses. pose(speed, dt, action) drives everything.
@@ -1152,6 +1152,7 @@ function updateActiveRig(force) {
 const makeFoe = (type, col, distant = false) => {
   if (type === 'knight') return window.KNIGHT.make();
   if (type === 'boar' && BOAR) return BOAR.make(new T.Group());
+  if (window.MOBS && MOBS.has(type)) return MOBS.make(type, distant); // modelled in Blender. What follows stands in when their files are missing
   const g = new T.Group(), b = group(g), mats = [], m = (c, o) => { const x = S_M(c, o); mats.push(x); return x; };
   const eyes = (p, y, z, w, s, c = 0x1d2a30) => [-w, w].forEach(x => add(p, ball(), new T.MeshBasicMaterial({ color: c }), x, y, z, s, s * 1.3, s * .6));
   let anim = () => {};
@@ -1418,6 +1419,7 @@ const makeBoss = B => {
   if (B.top === 'ox') return makeOx(B);
   if (B.top === 'warlord') return makeRatWarlord();
   if (B.top === 'ogre') return makeOgre(B);
+  if (window.MOBS && MOBS.has(B.top)) return MOBS.make(B.top);
   const g = new T.Group(), b = group(g), mats = [], m = (c, o) => { const x = W_M(c, 'rock', .3, o); mats.push(x); return x; };
   const s = m(B.color), d = m(new T.Color(B.color).multiplyScalar(.7)), gl = new T.MeshBasicMaterial({ color: B.glow });
   const t = group(b, 0, 3.1, 0); add(t, boulder(), s, 0, .5, 0, 2.1, 1.9, 1.6); add(t, boulder(), d, 0, -.8, 0, 1.3, 1, 1.1); add(t, ball(), gl, 0, .45, 1.32, .5, .5, .35);
@@ -1908,7 +1910,7 @@ const roomy = (x, z, inDen, gap) => !foes.some(f => f.hp > 0 && !f.boss && !f.du
 let fieldBatch = null;
 const rigParts = body => {
   const parts = [];
-  body.traverse(o => { if (o.isMesh) parts.push(o); });
+  body.traverse(o => { if (o.isMesh && !o.userData.fx) parts.push(o); });
   return parts;
 };
 const clearFieldBatch = () => {
@@ -2854,7 +2856,8 @@ let dressed = ''; const dress = () => { const q = S && S.gear, a = q ? q.ai || 0
 const fpsE = $('fps'); let fpsT = 0, fpsN = 0; const fps = t => { fpsN++; if (t - fpsT < 500) return; if (t - fpsT < 2000) fpsE.textContent = Math.round(fpsN * 1000 / (t - fpsT)) + ' FPS'; fpsT = t; fpsN = 0; };
 // When the game runs slowly it gives up what you notice least, one thing at a time: extra sharpness first, how far the grass stands last
 let eased = 0; const ease = () => {
-  if (ratio > 1.2) { ratio = Math.max(1.2, ratio * .84); size(); } else if (airy() && AIR.lower()) { /* clouds and light beams, one step simpler */ } else if (ratio > .75) { ratio = Math.max(.75, ratio * .88); size(); } else if (!lite) { lite = true; thin(); if (post) { post.main.dispose(); post.main.samples = 0; } } else return;
+  const free = !AIR || !AIR.RES || AIR.RES.auto; // a resolution you chose yourself stays
+  if (free && ratio > 1.2) { ratio = Math.max(1.2, ratio * .84); size(); } else if (airy() && AIR.lower()) { /* clouds and light beams, one step simpler */ } else if (free && ratio > .75) { ratio = Math.max(.75, ratio * .88); size(); } else if (!lite) { lite = true; thin(); if (post) { post.main.dispose(); post.main.samples = 0; } } else return;
   slow = .0165; eased = time; };
 const frame = t => {
   requestAnimationFrame(frame); fps(t); const raw = (t - last) / 1000; last = t; let dt = clamp(raw, 0, .05); if (readying) return; if (online()) PALS.frame();
@@ -2883,7 +2886,7 @@ const showPanel = (h, html) => { $('panel').classList.toggle('talk', !!talking);
 // Escape resumes without grabbing the mouse yet: the browser drops the grab on that same key press, which would reopen the menu. Letting go of Escape grabs it, or else the next key.
 let slung = false; const resume = (grab = true) => { P.hold = null; camHeld = false; if (slung) { slung = false; FPV.sheathe(true, true); } if (panelVoice) { VX.hush(); panelVoice = false; } talking = null; if (MAPS.isOpen) MAPS.hide(); MENU.hide(); SHOP.hide(); if (TUTOR) TUTOR.hide(); bars(!!cine); $('panel').hidden = true; state = 'play'; for (const k in keys) keys[k] = false; view.focus(); if (grab) lock(); };
 const pause = () => { if (state !== 'play') return; state = 'pause'; guardOn(false); unlock(); pausePanel(); };
-const pausePanel = () => { showPanel(online() ? 'Menu' : 'Paused', (online() ? '<p>The game goes on while you are in here. Enemies leave you alone until you are back.</p>' : '') + `<div class="keys" style="margin:0 0 14px">${keysHTML()}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${S.bar.some(i => i !== null) ? S.bar.map((i, n) => i === null ? '' : `<span><b>${KL(HOTBAR.KEYS[n])}</b> ${SUPPLIES.is(i) ? `${SUPPLIES.get(i).name} (${SUPPLIES.count(S, i)})` : `${ARTS[i].name} (rank ${S.skills[i]})`}</span>`).join('') : `<span style="grid-column:1/-1">Your hotbar is empty. Fill it from your bag or the skill tree.</span>`}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="sound">Sound${SOUND.st.all.on ? '' : ' (off)'}</button><button data-a="controls">Controls</button>${TUTOR ? '<button data-a="howto">How to play</button>' : ''}${AIR && AIR.able ? `<button data-a="gfx">Graphics: ${AIR.label}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}${PALS && PALS.ready() ? `<button data-a="mates">${online() ? 'Room ' + PALS.code : 'Play with friends'}</button>` : ''}<button data-a="title">Main menu</button></div>`); };
+const pausePanel = () => { showPanel(online() ? 'Menu' : 'Paused', (online() ? '<p>The game goes on while you are in here. Enemies leave you alone until you are back.</p>' : '') + `<div class="keys" style="margin:0 0 14px">${keysHTML()}</div><div class="keys" style="margin:0 0 20px;padding-top:12px;border-top:1px solid rgba(170,215,250,.25)">${S.bar.some(i => i !== null) ? S.bar.map((i, n) => i === null ? '' : `<span><b>${KL(HOTBAR.KEYS[n])}</b> ${SUPPLIES.is(i) ? `${SUPPLIES.get(i).name} (${SUPPLIES.count(S, i)})` : `${ARTS[i].name} (rank ${S.skills[i]})`}</span>`).join('') : `<span style="grid-column:1/-1">Your hotbar is empty. Fill it from your bag or the skill tree.</span>`}</div><div class="row"><button class="go" data-a="resume">Keep playing</button><button data-a="char">Character</button><button data-a="bag">Bag</button><button data-a="skills">Skill tree${ARTS.some((a, i) => canLearn(i)) ? ` (${points()})` : ''}</button><button data-a="map">Map</button><button data-a="sound">Sound${SOUND.st.all.on ? '' : ' (off)'}</button><button data-a="controls">Controls</button>${TUTOR ? '<button data-a="howto">How to play</button>' : ''}${AIR && AIR.able ? `<button data-a="gfx">Graphics: ${AIR.label}</button><button data-a="res">Resolution: ${AIR.RES.label}</button><button data-a="aa">Anti-aliasing: ${AIR.AA.label}</button>` : ''}<button data-a="party">Party list: ${hud.showParty ? 'on' : 'off'}</button>${window.FPV ? `<button data-a="view">View: ${FPV.on ? 'first' : 'third'} person</button>` : ''}${PALS && PALS.ready() ? `<button data-a="mates">${online() ? 'Room ' + PALS.code : 'Play with friends'}</button>` : ''}<button data-a="title">Main menu</button></div>`); };
 const controlsPanel = () => { showPanel('Controls', `<div class="cMenu">${CTRL.html()}</div><div class="row" style="margin-top:16px"><button class="go" data-a="paused">Back</button><button data-a="keysReset">Reset</button></div>`); CTRL.wire($('pB'), () => sfx.coin()); };
 const soundPanel = () => {
   showPanel('Sound', SOUND.html() + '<div class="row" style="margin-top:16px"><button class="go" data-a="paused">Back</button><button data-a="soundReset">Reset</button></div>');
@@ -3035,7 +3038,7 @@ $('panel').onclick = ev => {
   if (a === 'howto') return teach('hello', true); if (a === 'controls') return controlsPanel(); if (a === 'keysReset') return CTRL.reset($('pB')); if (a === 'title') { store(); return TITLE.back(); }
   if (a === 'sound') soundPanel(); if (a === 'paused') { VX.hush(); CTRL.done(); pausePanel(); } if (a === 'soundReset') { SOUND.reset($('pB')); if (MUSIC) MUSIC.want(themeHere()); }
   if (a === 'view') { const was = FPV.on; setFP(!FPV.on); ev.target.textContent = was && FPV.on ? 'In combat: first person only' : `View: ${FPV.on ? 'first' : 'third'} person`; render(0); }
-  if (a === 'gfx') { AIR.next(); ev.target.textContent = 'Graphics: ' + AIR.label; }
+  if (a === 'gfx') { AIR.next(); ev.target.textContent = 'Graphics: ' + AIR.label; } if (a === 'res') { AIR.RES.next(); ev.target.textContent = 'Resolution: ' + AIR.RES.label; } if (a === 'aa') { AIR.AA.next(); ev.target.textContent = 'Anti-aliasing: ' + AIR.AA.label; }
   if (a === 'goods') return tamGoods();
   if (a.startsWith('go')) travel(ISLES[+a[2]].name, () => { enter(+a[2]); resume(); arrive(); }); if (a === 'fresh' && online()) PALS.leave(true); if (a === 'fresh') travel(CITY ? CITY.NAME : ISLES[0].name, () => { S = newSave({ den: S.den, spots: S.spots }); TUTOR?.resetPractice(); townT = 0; SUPPLIES.reset(); enter(0, true); drawArts(); resume(false); firstTime(); arrive(); }).then(() => { if (state === 'play' && !teach('hello', true)) lock(); });
 };
@@ -3106,7 +3109,7 @@ if (PALS) PALS.init({ grantCache, pack:tunePack, partyRest: receivePartyRest, P,
 const LOAD = window.SKYLOAD; // loading.js: the loading bar. Each LOAD.step moves it by the work just done and lets it show
 const start = async d => {
   try { ren = new T.WebGLRenderer({ canvas: view, antialias: !window.WebGL2RenderingContext, powerPreference: 'high-performance' }); } catch (e) { return fail('This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration, then reload.'); }
-  T.ColorManagement.enabled = true; ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ratio = Math.min(devicePixelRatio || 1, 1.75);
+  T.ColorManagement.enabled = true; ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ratio = window.ATMOS && ATMOS.RES ? ATMOS.RES.ratio(touch) : Math.min(devicePixelRatio || 1, 1.75); if (window.ATMOS && ATMOS.RES) ATMOS.RES.changed = () => { ratio = ATMOS.RES.ratio(touch); slow = .0165; eased = time; size(); };
   if (window.ATMOS && ATMOS.patch) ATMOS.patch(T); // far shadows and cloud shadows in every lit material, see atmos.js
   else { // shadows fade out softly where their picture ends. radius < 1 says where that starts; this kind of shadow has no other use for it
     const k = 'shadowmap_pars_fragment', a = 'return shadow;', s = T.ShaderChunk[k]; T.ShaderChunk[k] = s.replace(a, 'if (shadowRadius < 1.) { vec2 far2 = abs(shadowCoord.xy - .5) * 2.; shadow = mix(shadow, 1., smoothstep(shadowRadius, .97, max(far2.x, far2.y))); } ' + a); }
@@ -3155,6 +3158,7 @@ const start = async d => {
   await LOAD.step(0.12);
   hero = makeFolk(HERO); scene.add(hero.g); if (window.FPV) FPV.init({ T, height, hero: () => hero, cam: () => cam, can: () => state !== 'title' && state !== 'dead' && !cine && !talking, back: () => { look.x = look.y = look.z = undefined; } });
   await LOAD.step(0.15);
+  if (window.MOBS) MOBS.from(() => cam.position);
   WILDS.init({ spanGround,spanCeiling:(p,y)=>{if(cave)DUNGEON.blockCeiling(activePit,p,y,CAVES.CAVE_Z)},onStone:p=>{if(cave&&activePit)footing=DUNGEON.surface(activePit,p.x,p.z-CAVES.CAVE_Z,p.y)}, T, townGreen: () => townGreen, G, M, W_M, S_M, TX, detail, leafTex, windU, F, CAMP, MOUTH, ROAD, ISLES, P, scene, sun, hemi, sunDir, cam, sky: sky.material.uniforms, skyM: sky.material, noise: vnoise, raw: rawHeight, height, edge, inland, pathD, roadD, roadX, city: (x, z) => CITY.height(x, z), joined, burst: (...a) => burst(...a), banner: (...a) => banner(...a), tone, noiseS: noise, store, woodM: W_M(0x8a6248, 'bark', .7),
     get S() { return S; }, get R() { return R; }, get cave() { return cave || indoors(); }, get lite() { return lite; }, way: () => wayAt(S.isle), px: () => vh * ratio, audio: () => ({ ac: AC, fx: bus.fx }), calm: () => state === 'play' && !near && banT <= 0,
     hopped: () => { P.sit = null; noise(.14, 700, .12); hero.pose && dust(P.x, P.z, 3); }, landed: (hard, dropHeight, waterDepth) => {

@@ -4,7 +4,7 @@
 function makeMinotaur(THREE, DATA) {
   const { meta, bin } = DATA, raw = Uint8Array.from(atob(bin), c => c.charCodeAt(0)).buffer, J = meta.at, V3 = THREE.Vector3, Q4 = THREE.Quaternion;
   const V = a => new V3(a[0], a[1], a[2]), mir = a => [-a[0], a[1], a[2]], cl = x => Math.max(0, Math.min(1, x)), wait = [];
-  const tex = (src, srgb) => { const t = new THREE.Texture(), i = new Image(); t.flipY = false; t.anisotropy = 8; if (srgb) t.encoding = THREE.sRGBEncoding; wait.push(new Promise(r => { i.onload = () => { t.image = i; t.needsUpdate = true; r(); }; })); i.src = src; return t; };
+  const tex = (src, srgb) => { const t = new THREE.Texture(), i = new Image(); t.flipY = false; t.anisotropy = 16; if (srgb) t.encoding = THREE.sRGBEncoding; wait.push(new Promise(r => { i.onload = () => { t.image = i; t.needsUpdate = true; r(); }; })); i.src = src; return t; };
   const map = tex(DATA.tex, true), aux = tex(DATA.aux), glow = { value: 1 }, blaze = { value: 0 };
   // aux: red is metal, green is height, blue glows
   const mat = new THREE.MeshStandardMaterial({ map, bumpMap: aux, bumpScale: .012, roughness: 1, metalness: 0, side: THREE.DoubleSide });

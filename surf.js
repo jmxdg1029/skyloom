@@ -13,7 +13,7 @@ let T = null, ready = false, side = 1024;
 // The order is the picture's place in the stack. Only add at the end.
 const LAYERS = ['turf', 'meadow', 'soil', 'litter', 'path', 'gravel', 'cliff', 'boulder', 'snow', 'sand', 'autumn', 'moss', 'cobble', 'slab', 'ashlar', 'rubble', 'tile', 'slate', 'plaster', 'plank', 'beam', 'oak', 'pine', 'birch'];
 const at = k => { const i = typeof k === 'number' ? k : LAYERS.indexOf(k); if (i < 0) throw new Error('no surface called ' + k); return i; };
-const un = { sfA: { value: null }, sfB: { value: null }, sfMean: { value: null }, sfRich: { value: 1 } }; // sfRich: 1 all detail, 0 on slow computers
+const un = { sfA: { value: null }, sfB: { value: null }, sfMean: { value: null }, sfRich: { value: 1 }, sfCell: { value: null }, sfCau: { value: null }, sfTm: { value: 0 } }; // sfRich: 1 all detail, 0 on slow computers
 // sfA: colour (sRGB) and height. sfB: roughness, bend y, shade in the cracks, bend x (this order packs best; surfTap puts them right)
 const GLSL = `
 precision highp sampler2DArray; uniform sampler2DArray sfA, sfB; uniform vec3 sfMean[${LAYERS.length}]; uniform float sfRich;
@@ -38,13 +38,29 @@ const SHINE = `
 float sfGGX(vec3 n, vec3 v, vec3 l, float r){ vec3 h = normalize(v + l); float a = r * r, a2 = a * a, nh = max(dot(n, h), 0.), nl = max(dot(n, l), 0.), nv = max(dot(n, v), .02), lh = max(dot(l, h), .05), d = nh * nh * (a2 - 1.) + 1.; return nl * a2 / (d * d * lh * lh * (r + .5) * 4.) ; }
 `;
 // What every surface needs at the end of its shader: its own bend, dark cracks, shine. Expects a Surf called sfS. k: how strong the shine is
-const glow = (fs, k) => fs.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(sfS.n, 0.)).xyz);')
+// Close to the eye the pictures run out of detail, so fine grain is worked out on the card: pores, chips and threads, with their own small bend and roughness.
+// Next to a lake or the moat (sfCau: x, z, radius, level. radius < 0: the ring of the moat) the waves throw their moving net of light on walls, trunks and stones
+const FINE = `
+uniform sampler2D sfCell; uniform vec4 sfCau; uniform float sfTm;
+float fnH(vec3 p){ p = fract(p * .3183099 + vec3(.71, .113, .419)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+vec4 fnN(vec3 x){ vec3 i = floor(x), f = fract(x), u = f * f * (3. - 2. * f), du = 6. * f * (1. - f); float a = fnH(i), b = fnH(i + vec3(1., 0., 0.)), c = fnH(i + vec3(0., 1., 0.)), d = fnH(i + vec3(1., 1., 0.)), e = fnH(i + vec3(0., 0., 1.)), g = fnH(i + vec3(1., 0., 1.)), h = fnH(i + vec3(0., 1., 1.)), j = fnH(i + vec3(1.));
+  float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + j; return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z, du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y)); }
+float fine(inout Surf s, vec3 p, float far){ float k = (1. - smoothstep(3.5, 11., far)) * sfRich * smoothstep(.1, .3, s.rough); if (k < .01) return 1.; p = mod(p, 64.); vec4 a = fnN(p * 31.), b = fnN(p * 83. + 4.7); float g = (a.x - .5) * .6 + (b.x - .5) * .4; vec3 d = a.yzw * .11 + b.yzw * .09; s.n = normalize(s.n - (d - dot(d, s.n) * s.n) * k); s.rough = clamp(s.rough + g * .22 * k, .05, 1.); s.ao *= 1. - smoothstep(-.05, -.4, g) * .35 * k; return 1. + g * .30 * k; }
+float cauA(vec2 q, float t){ vec2 r = vec2(q.x * .819 - q.y * .574, q.x * .574 + q.y * .819) * 1.13; float m = smoothstep(.16, .66, min(texture2D(sfCell, q + t * vec2(.018, .011)).r, texture2D(sfCell, r - t * vec2(.013, .019)).r)); return m * m; }
+vec3 cauOn(vec3 p, vec3 n, float far){ float up = p.y - sfCau.w; if (abs(sfCau.z) < .01 || up < -1.2 || up > 5.5 || far > 60.) return vec3(0.); float d = sfCau.z < 0. ? abs(length(p.xz) - 157.25) + sfCau.z : length(p.xz - sfCau.xy) - sfCau.z, k = smoothstep(5.5, .3, d) * smoothstep(5.5, .4, up) * (1. - smoothstep(40., 60., far)); if (k < .01) return vec3(0.);
+  float side = up < 0. ? 1. : 1. - max(n.y, 0.) * .85; vec2 q = (abs(n.y) > .7 ? p.xz : vec2(p.x * abs(n.z) + p.z * abs(n.x), p.y * .8) + p.xz * .06) * .17; vec2 o = vec2(.0025, .002); return vec3(cauA(q - o, sfTm), cauA(q, sfTm), cauA(q + o, sfTm)) * k * side; }
+`;
+const glow = (fs, k, own) => fs.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb *= fine(sfS, vSp, length(vViewPosition)); normal = normalize((viewMatrix * vec4(sfS.n, 0.)).xyz);')
   .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= sfS.ao; reflectedLight.directDiffuse *= mix(1., sfS.ao, .35);')
   .replace('#include <output_fragment>', `{ vec3 vv = normalize(vViewPosition), dc = max(diffuseColor.rgb, vec3(.004)); float ro = clamp(sfS.rough, .06, 1.), fl = 1. - ro;
       #if NUM_DIR_LIGHTS > 0
         float sl = dot(normal, directionalLights[0].direction); if (sl > 0.) outgoingLight += .04 * sfGGX(normal, vv, directionalLights[0].direction, ro) * ${k} * (reflectedLight.directDiffuse / (dc * max(sl, .02))) * mix(1., sfS.ao, .5);
       #endif
-      float sr = pow(1. - max(dot(normal, vv), 0.), 5.); outgoingLight += reflectedLight.indirectDiffuse / dc * (.04 + (1. - .04) * sr) * fl * fl * ${k}; }
+      float sr = pow(1. - max(dot(normal, vv), 0.), 5.); outgoingLight += reflectedLight.indirectDiffuse / dc * (.04 + (1. - .04) * sr) * fl * fl * ${k};
+      ${own ? '' : `#if NUM_DIR_LIGHTS > 0
+        outgoingLight += dc * directionalLights[0].color * smoothstep(.0, .25, directionalLights[0].direction.y + .2) * cauOn(vSp, sfS.n, length(vViewPosition)) * .55;
+      #endif
+`} }
       #include <output_fragment>`);
 /* o: layer      name, or a second one with blend
       size       metres one picture covers (3)
@@ -64,7 +80,7 @@ const wear = (m, o = {}) => {
         sm = modelMatrix * instanceMatrix;
       #endif
       vSp = ${q.from === 'own' ? 'mat3(sm) * transformed' : '(sm * vec4(transformed, 1.)).xyz'}; vec3 sc = vec3(dot(sm[0].xyz, sm[0].xyz), dot(sm[1].xyz, sm[1].xyz), dot(sm[2].xyz, sm[2].xyz)); vSn = mat3(sm) * (objectNormal / sc); ${q.from === 'uv' ? 'vSu = uv;' : ''} }`);
-    sh.fragmentShader = glow(GLSL + SHINE + `varying vec3 vSp, vSn; ${q.from === 'uv' ? 'varying vec2 vSu;' : ''} uniform float sfL; uniform vec4 sfP, sfQ; ${top ? 'uniform vec4 sfT; uniform vec3 sfTC; uniform float sfTK;' : ''} Surf sfS; float dv;\n` + sh.fragmentShader
+    sh.fragmentShader = glow(GLSL + SHINE + FINE + `varying vec3 vSp, vSn; ${q.from === 'uv' ? 'varying vec2 vSu;' : ''} uniform float sfL; uniform vec4 sfP, sfQ; ${top ? 'uniform vec4 sfT; uniform vec3 sfTC; uniform float sfTK;' : ''} Surf sfS; float dv;\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 wn = normalize(vSn) * (float(gl_FrontFacing) * 2. - 1.); int li = int(sfL + .5);
         sfS = ${q.from === 'uv' ? 'surfUV(vSu * sfQ.z, vSp, wn, sfL, sfP.y)' : 'surfTri(vSp * sfP.x, wn, sfL, sfP.y)'};
@@ -72,7 +88,7 @@ const wear = (m, o = {}) => {
         if (sfRich > .5 && sfQ.y > 0.) { ${q.from === 'uv' ? 'vec2 fq = vSu * sfQ.z / sfQ.y + .37;' : 'vec2 fq = (abs(wn.y) > .7 ? vSp.xz : abs(wn.x) > abs(wn.z) ? vSp.zy : vSp.xy) * sfP.x / sfQ.y + .37;'} float fl = dot(texture(sfA, vec3(fq, sfL)).rgb, vec3(.33)); fl = fl * fl / max(dot(sfMean[li], vec3(.33)), .01); float fk = mix(1., clamp(fl, .55, 1.6), .5); rel *= fk; own *= fk; }
         diffuseColor.rgb *= mix(own, rel, sfP.z); dv = sfS.h;
         ${top ? `float tk = surfOver(sfS.h, .5, smoothstep(sfT.z, sfT.w, wn.y * .7 + sfS.n.y * .3 + (sfS.h - .5) * .25)); if (tk > .003) { Surf t2 = surfFlat(vSp.xz * sfT.y, wn, sfT.x, sfP.y); vec3 tc = mix(t2.col, t2.col / sfMean[int(sfT.x + .5)] * sfTC, sfTK); tk = surfOver(sfS.h, t2.h, tk); diffuseColor.rgb = mix(diffuseColor.rgb, tc, tk); sfS = surfMix(sfS, t2, tk); }` : ''}
-        diffuseColor.rgb *= mix(1., .55, sfQ.x); sfS.rough = mix(sfS.rough, sfS.rough * .3 + .05, sfQ.x); }`), 'sfP.w');
+        diffuseColor.rgb *= mix(1., .55, sfQ.x); sfS.rough = mix(sfS.rough, sfS.rough * .3 + .05, sfQ.x); }`), 'sfP.w', q.from === 'own');
   }; m.customProgramCacheKey = () => def + '|' + (was && was !== T.Material.prototype.onBeforeCompile ? key0() : ''); return m;
 };
 const mat = (o = {}) => wear(new T.MeshLambertMaterial(Object.assign({ color: o.color === undefined ? 0xffffff : o.color, vertexColors: !!o.vertexColors, side: o.side || T.FrontSide }, o.more)), o);
@@ -121,7 +137,7 @@ const GROUNDED = `#include <color_fragment>
   sfS = G; diffuseColor.rgb = G.col * gdP.z; }`;
 const ground = (o = {}) => { const L = Object.assign({}, LAND[o.isle || 0], o.more), f = o.field || { x0: 0, z0: 0, S: 1 }, m = new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
   const U = m.userData.ground = { gdC: { value: o.control }, gdN: { value: blotch() }, gdF: { value: new T.Vector4(f.x0, f.z0, 1 / f.S, 0) }, gdP: { value: new T.Vector4(L.puddle, L.frost, L.bright || 1, o.tint === undefined ? .8 : o.tint) }, gdM: { value: new T.Vector3(...(o.mid || [.5, .5, .5])) }, gdL: { value: L.set.map(([k, s, b]) => new T.Vector4(at(k), 1 / s, b, 0)) }, gdT: { value: L.set.map(q => new T.Color(q[3]).convertSRGBToLinear()) } };
-  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, un, U); sh.vertexShader = 'varying vec3 vSp, vSn;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSp = (modelMatrix * vec4(transformed, 1.)).xyz; vSn = mat3(modelMatrix) * objectNormal;'); sh.fragmentShader = glow(GLSL + SHINE + GROUND + sh.fragmentShader.replace('#include <color_fragment>', GROUNDED), '1.'); }; m.customProgramCacheKey = () => 'sfground'; return m; };
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, un, U); sh.vertexShader = 'varying vec3 vSp, vSn;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSp = (modelMatrix * vec4(transformed, 1.)).xyz; vSn = mat3(modelMatrix) * objectNormal;'); sh.fragmentShader = glow(GLSL + SHINE + FINE + GROUND + sh.fragmentShader.replace('#include <color_fragment>', GROUNDED), '1.'); }; m.customProgramCacheKey = () => 'sfground'; return m; };
 
 /* ---------- Getting the pictures onto the graphics card ---------- */
 // The card packs them itself, four dots by four, into its own small format (S3TC): a quarter of the memory and faster to read. Cards that can't do that get them plain.

@@ -74,13 +74,13 @@ window.FOLK = window.FOLK_DATA && window.CEL && window.FACE && window.heroFace ?
   const MOOD = { open: 'calm', shut: 'shut', hurt: 'shut', happy: 'grin', fierce: 'shout' };
   const faceOf = o => { const h = hash(o.id), grey = [0x9a9088, 0xd9d4c8].includes(o.hair); return Object.assign({ sex: o.lash ? 1 : 0, skin: css(tone(o.skin)), hair: css(o.hair), eye: css(o.eye), eyeShape: o.lash ? h % 3 : 1 + h % 2, brow: (h >> 2) % 3, age: grey ? 'old' : 'adult', stubble: !o.lash && !o.beard && (h >> 5) % 4 === 0 ? .7 : 0, freckles: (h >> 7) % 6 === 0 }, o.face); };
   const moodOf = (o, mood) => { const m = MOOD[mood] || 'calm'; return m === 'calm' && (o.mood || o.weapon || o.kit) ? o.mood || 'stern' : m; };
-  const tex = (T, o, mood, light) => { const m = moodOf(o, mood), k = o.id + m, N = light ? 512 : 1024; if (pics[k]) return pics[k]; const cv = document.createElement('canvas'); cv.width = cv.height = N; FACE.paint(cv.getContext('2d'), N, Object.assign(faceOf(o), { mood: m })); const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.anisotropy = 8; return pics[k] = t; };
+  const tex = (T, o, mood, light) => { const m = moodOf(o, mood), k = o.id + m, N = light ? 512 : 1024; if (pics[k]) return pics[k]; const cv = document.createElement('canvas'); cv.width = cv.height = N; FACE.paint(cv.getContext('2d'), N, Object.assign(faceOf(o), { mood: m })); const t = new T.CanvasTexture(cv); t.flipY = false; t.encoding = T.sRGBEncoding; t.anisotropy = 16; return pics[k] = t; };
   const skin = (T, o, light) => { const m = FACE.mat(T, { sex: o.lash ? 1 : 0, size: 8, blank: 1 }); m.map.dispose(); m.map = tex(T, o, 'open', light); FACE.mood(m, moodOf(o, 'open')); return m; };
   const feel = (T, o, mood, light, m, meshes) => { m.map = tex(T, o, mood, light); const k = moodOf(o, mood), g = headGeo(T, o, light, k); FACE.mood(m, k); meshes.forEach(q => { q.geometry = g; }); };
   // the two meshes of a head (skin, thin outline), bound to the same joints as the body
   const head = (T, o, light, m) => { const g = headGeo(T, o, light, moodOf(o, 'open')), l = [new T.SkinnedMesh(g, m)]; l[0].castShadow = l[0].receiveShadow = true; if (!light) l.push(new T.SkinnedMesh(g, headLine(T))); return l; };
   let hLine = null; const headLine = T => hLine = hLine || FACE.ink(T, .8, 0xa06a50);
-  let sheet = null; const pic = T => { if (sheet) return sheet; sheet = new T.Texture(); sheet.flipY = false; sheet.anisotropy = 8; const i = new Image(); i.onload = () => { sheet.image = i; sheet.needsUpdate = true; }; i.src = PEOPLE_SHEET; return sheet; };
+  let sheet = null; const pic = T => { if (sheet) return sheet; sheet = new T.Texture(); sheet.flipY = false; sheet.anisotropy = 16; const i = new Image(); i.onload = () => { sheet.image = i; sheet.needsUpdate = true; }; i.src = PEOPLE_SHEET; return sheet; };
   const cloth = T => CEL.mat(T, { sheet: pic(T), kind: 'all' });
   // the same pieces for the main character, whose own skeleton has a few more joints (hero.js). list: names of pieces, bones: the names of his joints
   const pieces = (T, list, col, bones) => {

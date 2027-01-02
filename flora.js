@@ -155,7 +155,7 @@ const silk = R => shader(`
    float belt=sin(g.x*.055+sin(g.y*.12)*.86+g.y*.074)+.57*sin(g.x*.18-g.y*.112)+.21*sin(g.y*.57+g.x*.31);
    float patchiness=smoothstep(-.48,.69,belt);
    vec4 soil=texture2D(cm,uv0);
-   float density=smoothstep(.57,.96,soil.a)*patchiness;
+   float density=smoothstep(.57,.96,soil.a)*patchiness*patchiness*smoothstep(.05,.62,patchiness)*.86;
    if(rn>density*thick || fade<.001 || min(uv0.x,uv0.y)<0. || max(uv0.x,uv0.y)>1.){
      gl_Position=vec4(0.,0.,2.,1.); vSilk=vC=vec3(0.); vF=0.; return;
    }
@@ -168,15 +168,16 @@ const silk = R => shader(`
    vec2 axis=g+bend*h*t*t+vec2(.8,.55)*position.z;
    axis+=right*(r-.5)*.34*smoothstep(.59,1.,t)*t;
    float scale=fade*smoothstep(0.,.14,density-rn+.055);
-   float width=position.x*h*(.55+.33*seed+.012*d)*scale;
+   float width=position.x*h*(.55+.33*seed+.012*d)*scale*mix(1.,mix(.46,.72,smoothstep(8.,40.,d)),smoothstep(.55,.66,t));
    vec3 p=vec3(axis.x,gy-.035+h*t*inversesqrt(1.+.62*dot(bend,bend)*t*t),axis.y);
    p.xz+=right*width;
    float light=lit(p+vec3(0.,.07,0.));
    float translucency=pow(max(0.,dot(normalize(p-eye),sunD)),3.);
    vec3 key=sunC*light*(.56+.28*sunD.y+.43*translucency+.12*wind.x);
-   vec3 down=mix(vec3(.42,.46,.49),vec3(.87,.83,.69),seed);
+   // warm silk: rose at the foot of the plume, cream and gold where the sun shines through the tip
+   vec3 down=mix(mix(vec3(.56,.40,.36),vec3(.62,.50,.28),seed),mix(vec3(.78,.69,.53),vec3(.88,.70,.40),seed),smoothstep(.64,.9,t));
    vec3 hue=mix(soil.rgb*soil.rgb*.76,down,smoothstep(.61,.73,t));
-   vC=hue*(key+hemA*.73)*(.45+.55*t)*(.86+.17*r);
+   vC=hue*(key*.80+hemA*.60)*(.45+.55*t)*(.80+.22*r)+hue*vec3(1.35,.98,.55)*sunC*light*translucency*.55*smoothstep(.6,.9,t);
    vSilk=vec3(sign(position.x),t,r);
    vF=haze(p);
    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -408,10 +409,10 @@ const light = (sun, hemi, fog, dir, eye) => { if (G) { const d = window.ATMOS &&
 const shade = sun => { const m = sun.shadow.map; U.shOn.value = m ? 1 : 0; if (m) { U.sh.value = m.texture; U.shM.value.copy(sun.shadow.matrix); } }; // called while drawing, after the shadows are done
 // the colours of leaves and grass on each floor, laid over LOOKS in wilds.js. Real leaves are duller than you think: the light does the rest
 const HUES = [
-  { grass: [0x579036, 0x95bb45, 0x246743], tip: 0xc8db69, straw: 0xe7c977, leaf: [0x347c42, 0x5b9b35, 0x1e6548, 0x81a635], gold: [0x96ae37, 0x7a9e3f], pine: [0x40592f, 0x4a6236, 0x374f30], shrub: [0x587330, 0x6a7d36, 0x4c6a30], fern: [0x5a7d30, 0x4c7034], bloom: [0xf4f2ea, 0xe8c24a, 0x8d86c8, 0xd48aa8], kinds: ['oak0', 'birch0', 'tall0', 'spruceP0', 'oak1', 'spruceP1', 'oak2', 'birch1', 'spruce1', 'tall1'] },
-  { grass: [0xaa803a, 0xc99c50, 0x777335], tip: 0xf5ce75, straw: 0xc8a55e, leaf: [0xc64c1d, 0xdd8820, 0xad371e, 0xeba12a, 0xc86117], gold: [0xc79a2c, 0xc27a26], pine: [0x4a5a2c, 0x59622e], shrub: [0x9a5226, 0x8a7030, 0x6d6a30], fern: [0x9a6c2a, 0x7d6a2c], bloom: [0xd88a3a, 0xc8603a, 0xe6d2a0], kinds: ['oak0', 'tall0', 'birch0', 'oak2', 'oak1', 'spruceP0', 'birch1', 'tall1', 'spruce0'] },
-  { grass: [0x9fb0ae, 0xbccac8, 0x86a09c], tip: 0xd8e4e4, straw: 0xb0a88c, leaf: [0xa9b8bc, 0xb6c2c4, 0x98a9b2], gold: [0xb8c4c8, 0xaebcc4], pine: [0x4a625a, 0x587066, 0x3e5652], shrub: [0xa8b6ba, 0x94a6ac], fern: [0x8a9a86, 0xa0aa92], bloom: [0xe8eef4, 0xa9c0e0, 0xb8a8d0], kinds: ['spruce0', 'spruce1', 'spruceP0', 'spruce1', 'birch0', 'spruce0', 'spruceP1', 'spruce1', 'dead0'] },
-  { grass: [0x2f7068, 0x4c8c7c, 0x35557a], tip: 0x97e0bc, straw: 0x8a7ab0, leaf: [0xd8618b, 0xe592ad, 0x985aa0, 0x7053a1], gold: [0x3f8f88, 0x5aa39a], pine: [0x2c5a60, 0x2c4c66, 0x3a5a70], shrub: [0x3f7f78, 0x7a4a7c], fern: [0x2f7a6c, 0x3a6480], bloom: [0xc070a0, 0x9080d0, 0xc8c0e0, 0x60b8c8], kinds: ['oak0', 'tall0', 'oak1', 'birch0', 'oak2', 'tall1', 'spruce0', 'birch1', 'spruceP0'] },
+  { grass: [0x579036, 0x95bb45, 0x246743], tip: 0xc8db69, straw: 0xe7c977, leaf: [0x347c42, 0x5b9b35, 0x1e6548, 0x81a635], gold: [0x96ae37, 0x7a9e3f], pine: [0x40592f, 0x4a6236, 0x374f30], shrub: [0x587330, 0x6a7d36, 0x4c6a30], fern: [0x5a7d30, 0x4c7034], bloom: [0xfff6e4, 0xffc62e, 0x7a6cf0, 0xff6f9f, 0xff5a3c, 0x59a6ff], kinds: ['oak0', 'birch0', 'tall0', 'spruceP0', 'oak1', 'spruceP1', 'oak2', 'birch1', 'spruce1', 'tall1'] },
+  { grass: [0xaa803a, 0xc99c50, 0x777335], tip: 0xf5ce75, straw: 0xc8a55e, leaf: [0xc64c1d, 0xdd8820, 0xad371e, 0xeba12a, 0xc86117], gold: [0xc79a2c, 0xc27a26], pine: [0x4a5a2c, 0x59622e], shrub: [0x9a5226, 0x8a7030, 0x6d6a30], fern: [0x9a6c2a, 0x7d6a2c], bloom: [0xff9a2e, 0xe8452c, 0xffdf8c, 0xd0418a], kinds: ['oak0', 'tall0', 'birch0', 'oak2', 'oak1', 'spruceP0', 'birch1', 'tall1', 'spruce0'] },
+  { grass: [0x9fb0ae, 0xbccac8, 0x86a09c], tip: 0xd8e4e4, straw: 0xb0a88c, leaf: [0xa9b8bc, 0xb6c2c4, 0x98a9b2], gold: [0xb8c4c8, 0xaebcc4], pine: [0x4a625a, 0x587066, 0x3e5652], shrub: [0xa8b6ba, 0x94a6ac], fern: [0x8a9a86, 0xa0aa92], bloom: [0xf0f8ff, 0x7fb8ff, 0xb08cf0], kinds: ['spruce0', 'spruce1', 'spruceP0', 'spruce1', 'birch0', 'spruce0', 'spruceP1', 'spruce1', 'dead0'] },
+  { grass: [0x2f7068, 0x4c8c7c, 0x35557a], tip: 0x97e0bc, straw: 0x8a7ab0, leaf: [0xd8618b, 0xe592ad, 0x985aa0, 0x7053a1], gold: [0x3f8f88, 0x5aa39a], pine: [0x2c5a60, 0x2c4c66, 0x3a5a70], shrub: [0x3f7f78, 0x7a4a7c], fern: [0x2f7a6c, 0x3a6480], bloom: [0xff62b0, 0x8f6cff, 0xe6d8ff, 0x46e0e6], kinds: ['oak0', 'tall0', 'oak1', 'birch0', 'oak2', 'tall1', 'spruce0', 'birch1', 'spruceP0'] },
 ];
 const load = async (ren, t, o) => { if (!G) return; await G.load(ren, t, o); if (!G.ready) return; Object.assign(SMALL, G.SMALL); TREES.giant = () => G.tree('giant', 0); };
 return { HUES, driftLeaves, load, get green() { return G && G.ready ? G : null; }, init, melting, light, shade, U, seeded, paint, maker, rgb, TREES, SMALL, rock, islet, leafy, cutout, mossy, grass, lay, Crowd, water, falls, puffs, beams, wings, sky, mats, get blades() { return blades; } };
